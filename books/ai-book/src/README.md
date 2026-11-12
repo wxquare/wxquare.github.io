@@ -109,6 +109,7 @@ Coding Agent、企业知识助手、真实开源项目分析、训练故障、�
 
 | 第23章 | [DeepSeek Super-agent：面向自主协作的事件驱动架构](part4/05-deepseek-superagent.md) | 分析事件驱动、多任务调度、授权与执行边界。 |
 | 第24章 | [DeepSeek Harness：一切皆插件的智能体运行时](part4/06-deepseek-harness.md) | 分析插件化运行时、会话、工具、安全边界与扩展生态。 |
+| 第25章 | [Agent 构建中的开源组件调研报告](part4/07-open-source-agent-components.md) | 构建 agent 时有哪些开源组件可用，它们分别提供什么、机制如何、边界在哪里。 |
 
 ### 第五部分：前沿研究与工程展望
 
@@ -116,7 +117,7 @@ Coding Agent、企业知识助手、真实开源项目分析、训练故障、�
 
 | 章 | 章节 | 一句话概述 |
 | --- | --- | --- |
-| 第25章 | [AI 智能体研究现状、工程瓶颈与未来理想能力架构报告](part5/01-agent-frontier-research.md) | 从研究和工程两条线梳理智能体的现状、瓶颈与未来方向。 |
+| 第26章 | [AI 智能体研究现状、工程瓶颈与未来理想能力架构报告](part5/01-agent-frontier-research.md) | 从研究和工程两条线梳理智能体的现状、瓶颈与未来方向。 |
 
 ### 附录
 
