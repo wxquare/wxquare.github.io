@@ -1,7 +1,7 @@
 ---
 title: Agent Harness 学习报告：从概念边界到工程落地
 date: 2026-11-14
-permalink: /2026/11/14/AI/agent-harness-study/
+permalink: /2026/11/14/AI/09-agent-harness-study/
 description: 系统梳理 Agent Harness 的定义、九层架构、工程难点、解决思路与落地路径，并区分研究证据和工程判断。
 categories:
   - AI 与 Agent
@@ -12,6 +12,7 @@ tags:
   - llm
   - evaluation
 toc: true
+heading_numbering: hierarchical
 ---
 
 从概念边界到工程落地，梳理当前 Agent 系统的组成、主要难点与解决思路。报告区分论文和实验中的证据、厂商或作者自报数据，以及需要进一步核实的判断，便于读者结合自己的任务与预算使用这些结论。

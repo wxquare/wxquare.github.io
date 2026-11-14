@@ -106,6 +106,36 @@ test('post heading validator rejects manual section numbering', () => {
   assert.equal(errors.filter((error) => error.includes('手工序号')).length, 3);
 });
 
+test('post heading validator allows explicitly declared hierarchical numbering', () => {
+  const source = [
+    '---',
+    'title: Numbered report',
+    'heading_numbering: hierarchical',
+    '---',
+    '## 1 Main section',
+    '### 1.1 Subsection',
+    '#### 1.1.1 Detail',
+    '## 附录 D Appendix',
+    '### D.1 Appendix section',
+    '#### D.1.1 Appendix detail'
+  ].join('\n');
+
+  assert.deepEqual(validatePostHeadings(source), []);
+});
+
+test('post heading validator rejects hierarchical numbers that do not match their parent', () => {
+  const source = [
+    '---',
+    'title: Numbered report',
+    'heading_numbering: hierarchical',
+    '---',
+    '## 1 Main section',
+    '### 2.1 Misnumbered subsection'
+  ].join('\n');
+
+  assert.ok(validatePostHeadings(source).some((error) => error.includes('手工序号')));
+});
+
 test('all blog posts follow the heading format', () => {
   const errors = collectMarkdownFiles(postsRoot).flatMap((file) =>
     validatePostHeadings(fs.readFileSync(file, 'utf8')).map((error) =>

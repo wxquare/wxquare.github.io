@@ -12,6 +12,42 @@ const SEQUENCE_PARENT = /(?:步骤|流程|工作流|执行顺序|操作顺序)/;
 const QUESTION_ENDING = /[?？](?:[)\]`*_]*)$/;
 const ORDERED_SECTION = /^(?:案例|原则|实践)\s*[一二三四五六七八九十百\d]+\s*[:：]/;
 
+function usesHierarchicalNumbering(markdown) {
+  const lines = markdown.split(/\r?\n/);
+  if (lines[0]?.trim() !== '---') return false;
+  const end = lines.indexOf('---', 1);
+  if (end < 0) return false;
+  return lines
+    .slice(1, end)
+    .some((line) => /^heading_numbering:\s*hierarchical\s*$/.test(line.trim()));
+}
+
+function hasHierarchicalPrefix(level, text, parent) {
+  if (level === 2) return /^\d+\s+\S/.test(text);
+
+  if (level === 3) {
+    const section = text.match(/^(\d+)\.\d+\s+\S/);
+    if (section) return (parent?.text || '').startsWith(`${section[1]} `);
+
+    const appendixSection = text.match(/^([A-D])\.\d+\s+\S/);
+    return appendixSection
+      ? (parent?.text || '').startsWith(`附录 ${appendixSection[1]} `)
+      : false;
+  }
+
+  if (level === 4) {
+    const detail = text.match(/^(\d+\.\d+)\.\d+\s+\S/);
+    if (detail) return (parent?.text || '').startsWith(`${detail[1]} `);
+
+    const appendixDetail = text.match(/^(D\.\d+)\.\d+\s+\S/);
+    return appendixDetail
+      ? (parent?.text || '').startsWith(`${appendixDetail[1]} `)
+      : false;
+  }
+
+  return false;
+}
+
 function scanPostMarkdown(markdown) {
   const lines = markdown.split(/\r?\n/);
   const headings = [];
@@ -71,6 +107,7 @@ function validatePostHeadings(markdown) {
   const { headings, unclosedFenceLine } = scanPostMarkdown(markdown);
   const errors = [];
   const headingStack = [];
+  const hierarchicalNumbering = usesHierarchicalNumbering(markdown);
   let previousLevel = 0;
 
   if (unclosedFenceLine > 0) {
@@ -100,7 +137,10 @@ function validatePostHeadings(markdown) {
       hasOrdinal &&
       (EXPLICIT_STEP.test(text) || SEQUENCE_PARENT.test(parent?.text || '') || ORDERED_SECTION.test(text));
 
-    if (hasOrdinal && !isOrderedQuestion && !isOrderedStep) {
+    const hasDeclaredHierarchicalPrefix =
+      hierarchicalNumbering && hasHierarchicalPrefix(level, text, parent);
+
+    if (hasOrdinal && !hasDeclaredHierarchicalPrefix && !isOrderedQuestion && !isOrderedStep) {
       errors.push(`第 ${line} 行：章节标题不得带手工序号“${text}”`);
     }
 

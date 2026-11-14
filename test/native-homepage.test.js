@@ -53,22 +53,29 @@ test('featured posts inherit article titles through canonical post links', () =>
   }
   assert.doesNotMatch(homepage, /\]\(\/20\d{2}\/\d{2}\/\d{2}\//);
   for (const slug of [
+    'AI/09-agent-harness-study',
     'AI/01-vibe-coding-vs-spec-coding',
-    'system-design/04-ddd-pricing-practice',
     'other/03-ecommerce-agent-research-report'
   ]) {
     assert.ok(references.includes(slug), `missing featured post: ${slug}`);
   }
 });
 
-test('featured topics include delivery review and AI model experiments', () => {
+test('featured topics include delivery review and current Agent engineering posts', () => {
   for (const slug of [
     'system-design/05-architecture-code-review-checklist',
+    'AI/09-agent-harness-study',
+    'AI/01-vibe-coding-vs-spec-coding'
+  ]) {
+    assert.ok(homepage.includes(`{% post_link ${slug} %}`), `missing featured post: ${slug}`);
+  }
+  for (const slug of [
+    'system-design/04-ddd-pricing-practice',
     'AI/05-video-object-tracking-practice',
     'AI/07-tensorflow-model-optimization',
     'AI/08-tvm-operator-optimization-practice'
   ]) {
-    assert.ok(homepage.includes(`{% post_link ${slug} %}`), `missing featured post: ${slug}`);
+    assert.ok(!homepage.includes(`{% post_link ${slug} %}`), `removed featured post: ${slug}`);
   }
 });
 

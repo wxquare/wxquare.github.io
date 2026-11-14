@@ -21,6 +21,7 @@ const publishedPaths = new Map([
   ['AI/06-opencl-mobile-performance-testing', '2020/08/13/AI/06-opencl-mobile-performance-testing/'],
   ['AI/07-tensorflow-model-optimization', '2026/09/22/AI/07-tensorflow-model-optimization/'],
   ['AI/08-tvm-operator-optimization-practice', '2026/09/22/AI/08-tvm-operator-optimization-practice/'],
+  ['AI/09-agent-harness-study', '2026/11/14/AI/09-agent-harness-study/'],
   ['fundamentals/01-operating-system-fundamentals', '2024/03/01/fundamentals/01-operating-system-fundamentals/'],
   ['fundamentals/02-computer-network-fundamentals', '2024/03/02/fundamentals/02-computer-network-fundamentals/'],
   ['fundamentals/03-bash-shell-practice', '2024/03/03/fundamentals/03-bash-shell-practice/'],
