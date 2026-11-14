@@ -43,7 +43,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-07babfd2.js";
+            window.path_to_searchindex_js = "../searchindex-c59a0b14.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-057db858.js"></script>
@@ -689,8 +689,8 @@ changelog: "补充日志查询失败时的降级路径"
 </thead>
 <tbody>
 <tr><td>Tools</td><td>动作名称、描述、输入/输出 Schema、handler</td><td><code>loki_search</code> 查询日志，<code>create_incident_ticket</code> 建单</td><td>参数、结果、副作用、幂等与错误沿用 16.2 的工具契约</td></tr>
-<tr><td>Resources</td><td>URI 或 URI 模板、名称、内容类型与读取实现</td><td>按获准资源标识读取 Runbook 内容</td><td>列举不等于正文可读，URI 不能绕过对象授权</td></tr>
-<tr><td>Prompts</td><td>模板名称、参数与模板生成实现</td><td>生成带证据位置和限制说明的诊断报告模板</td><td>返回模板不执行动作，也不授予建单权限</td></tr>
+<tr><td>Resources</td><td>URI 或 URI 模板、名称、内容类型与读取实现</td><td>调查 <code>ALR-20260429-017</code> 的 <code>prod/order-service</code> P95 告警时，读取当前主体获准访问的延迟排查 Runbook 和依赖说明，先补足稳定的服务背景；实时指标与日志仍由 Tool 查询</td><td>列举不等于正文可读，URI 不能绕过对象授权</td></tr>
+<tr><td>Prompts</td><td>模板名称、参数与模板生成实现</td><td>调查 <code>ALR-20260429-017</code> 时，由 Host 选择 <code>incident_report</code> 并填入告警 ID、调查对象和观察窗；模板返回调查目标、证据引用格式、限制和报告结构，Agent 再按需调用只读 Tool，获批后才调用建单 Tool</td><td>返回模板不执行动作，也不授予建单权限</td></tr>
 </tbody>
 </table>
 </div>
@@ -828,6 +828,8 @@ changelog: "补充日志查询失败时的降级路径"
 </tbody>
 </table>
 </div>
+<p><a href="../images/mcp-protocol-version-flow.svg"><img src="../images/mcp-protocol-version-flow.svg" alt="MCP 旧版握手与 2026-07-28 逐请求版本声明对照"></a></p>
+<p><em>图 16-12：MCP 旧版握手与 2026-07-28 逐请求版本声明对照。</em></p>
 <p>旧传输的兼容细节分别参照对应规范，不能把多个版本的会话、通知与恢复字段混在同一条路径。<a href="#ref-18">[18]</a><a href="#ref-19">[19]</a><a href="#ref-20">[20]</a> Tasks 扩展的版本独立演进，发布时需固定兼容范围，不把它当作所有 Server 的必需功能。<a href="#ref-21">[21]</a></p>
 <div class="table-wrapper">
 <table>
@@ -841,8 +843,14 @@ changelog: "补充日志查询失败时的降级路径"
 </tbody>
 </table>
 </div>
+<p><a href="../images/mcp-transport-deployment-boundaries.svg"><img src="../images/mcp-transport-deployment-boundaries.svg" alt="stdio 本地工具、本地桥接与 Streamable HTTP 的部署边界"></a></p>
+<p><em>图 16-13：stdio 本地工具、本地桥接与 Streamable HTTP 的部署边界。</em></p>
 <p>stdio 与 HTTP 各自遵循协议与认证边界，不能给 stdio 套用 HTTP OAuth 流程。Server 所需环境与凭证引用应明确交付，Host 的实际注入、子进程启动与隔离见<a href="04-agent-runtime.html#runtime-bootstrap-mcp">17.3.5</a>。HTTP 响应流与订阅的具体契约见传输规范。<a href="#ref-22">[22]</a><a href="#ref-23">[23]</a> API Gateway 继续承担原有入口的认证、配额与审计，增加 MCP 接口不能绕过业务网关或默认取得数据库超级权限。</p>
 <p>发现响应的 <code>ttlMs</code> 与 <code>cacheScope</code> 表达缓存约定，返回集合仍取决于本次授权；Server 不依赖连接上此前的请求保存隐式身份。<a href="#ref-3">[3]</a> 部署说明应分别写明服务可用性、工具目录变化与业务效果保证，不能将 HTTP 可连通或请求级取消解释成任务完成、写入撤销或自动重试安全；消费端恢复见<a href="04-agent-runtime.html#runtime-mcp-recovery">17.6.1</a>。</p>
+<h4 id="场景一用-stdio-桥接做本地只读排查"><a class="header" href="#场景一用-stdio-桥接做本地只读排查">场景一：用 stdio 桥接做本地只读排查</a></h4>
+<p>值班工程师复查 <code>ALR-20260429-017</code> 时，Host 启动固定版本的本地 MCP Server，通过 stdio 查询 <code>prod/order-service</code> 在指定观察窗内的日志。Server 再经只读 Connector 访问远端日志 API，凭证按当前用户和任务范围提供。协议消息写入标准输出，诊断写入标准错误；Host 另行限制子进程可读文件、网络目标和凭证范围。这里的“本地”描述 Client 与 Server 的传输位置，查询条件和日志结果仍会经过网络。该路径不使用 HTTP OAuth；逐请求版本和能力仍按选定协议基线校验。</p>
+<h4 id="场景二通过远程-http-共享查询与获批建单"><a class="header" href="#场景二通过远程-http-共享查询与获批建单">场景二：通过远程 HTTP 共享查询与获批建单</a></h4>
+<p>多个值班成员共用受保护的 MCP HTTP 服务时，<code>server/discover</code> 按当前请求授权返回能力目录。随后每次 HTTP 请求都校验版本元数据、身份和目标资源，并经过 TLS、Origin 检查及原有 API Gateway 的认证、配额与审计。Agent 先用 <code>loki_search</code> 只读取证；只有有效批准绑定了工单草稿和目标项目后，才调用 <code>create_incident_ticket</code>。若建单请求派发后连接断开或收到取消，消费端按原 <code>operation_id</code> 查询效果并核对回执；不能把断流当作未写入，也不能据此盲目重试。</p>
 <p><a id="16511-mcp-接入的认证授权与输出边界"></a>
 <a id="认证与授权"></a>
 <a id="本地-server-的安全"></a>

@@ -1,0 +1,66 @@
+<svg xmlns='http://www.w3.org/2000/svg' width='1440' height='900' viewBox='0 0 1440 900' role='img' aria-labelledby='title desc'>
+<title id='title'>MCP 协议版本如何进入每个请求</title>
+<desc id='desc'>并列比较旧版握手与 2026-07-28 逐请求声明版本和能力的路径，并说明会话和授权边界。</desc>
+<style>text{font-family:Helvetica Neue,Helvetica,Arial,PingFang SC,Microsoft YaHei,sans-serif}</style>
+<defs><marker id='blue' markerWidth='10' markerHeight='8' refX='9' refY='4' orient='auto'><path d='M0,0 L10,4 L0,8 Z' fill='#2563eb'/></marker><marker id='green' markerWidth='10' markerHeight='8' refX='9' refY='4' orient='auto'><path d='M0,0 L10,4 L0,8 Z' fill='#059669'/></marker><marker id='green-start' markerWidth='10' markerHeight='8' refX='1' refY='4' orient='auto'><path d='M10,0 L0,4 L10,8 Z' fill='#059669'/></marker></defs>
+<rect width='1440' height='900' fill='#ffffff'/>
+<text x='56' y='54' text-anchor='start' font-size='18' font-weight='600' fill='#2563eb'>MCP / VERSIONED REQUESTS</text>
+<text x='56' y='98' text-anchor='start' font-size='34' font-weight='600' fill='#111827'>协议版本如何进入每个请求</text>
+<text x='56' y='128' text-anchor='start' font-size='19' font-weight='400' fill='#475569'>关键差别：旧版在连接启动时协商；2026-07-28 主线在每次请求中声明并校验。</text>
+<rect x='56' y='158' width='620' height='650' rx='12' fill='#f8fafc' stroke='#cbd5e1' stroke-width='1.5'/>
+<rect x='704' y='158' width='680' height='650' rx='12' fill='#f8fafc' stroke='#cbd5e1' stroke-width='1.5'/>
+<text x='84' y='202' text-anchor='start' font-size='23' font-weight='600' fill='#111827'>2025-11-25 及更早：握手选版本</text>
+<text x='84' y='232' text-anchor='start' font-size='16' font-weight='400' fill='#64748b'>按协商结果处理后续请求；HTTP 会话依具体旧版传输契约。</text>
+<text x='738' y='202' text-anchor='start' font-size='23' font-weight='600' fill='#111827'>2026-07-28：逐请求声明</text>
+<text x='738' y='232' text-anchor='start' font-size='16' font-weight='400' fill='#64748b'>每次请求都校验版本、能力、身份与目标资源。</text>
+<rect x='119' y='258' width='142' height='46' rx='8' fill='#eff6ff' stroke='#bfdbfe' stroke-width='1.5'/>
+<text x='190' y='287' text-anchor='middle' font-size='18' font-weight='600' fill='#1e3a8a'>Client</text>
+<rect x='449' y='258' width='142' height='46' rx='8' fill='#f0fdf4' stroke='#bbf7d0' stroke-width='1.5'/>
+<text x='520' y='287' text-anchor='middle' font-size='18' font-weight='600' fill='#14532d'>Server</text>
+<line x1='190' y1='304' x2='190' y2='666' stroke='#94a3b8' stroke-width='1.5' stroke-dasharray='6 6'/>
+<line x1='520' y1='304' x2='520' y2='666' stroke='#94a3b8' stroke-width='1.5' stroke-dasharray='6 6'/>
+<rect x='778' y='258' width='142' height='46' rx='8' fill='#eff6ff' stroke='#bfdbfe' stroke-width='1.5'/>
+<text x='849' y='287' text-anchor='middle' font-size='18' font-weight='600' fill='#1e3a8a'>Client</text>
+<rect x='1225' y='258' width='142' height='46' rx='8' fill='#f0fdf4' stroke='#bbf7d0' stroke-width='1.5'/>
+<text x='1296' y='287' text-anchor='middle' font-size='18' font-weight='600' fill='#14532d'>Server</text>
+<line x1='849' y1='304' x2='849' y2='666' stroke='#94a3b8' stroke-width='1.5' stroke-dasharray='6 6'/>
+<line x1='1296' y1='304' x2='1296' y2='666' stroke='#94a3b8' stroke-width='1.5' stroke-dasharray='6 6'/>
+<rect x='195' y='331' width='320' height='26' rx='4' fill='#ffffff' stroke='#ffffff' stroke-width='1.5'/>
+<text x='355' y='350' text-anchor='middle' font-size='14' font-weight='400' fill='#334155'>initialize：版本 + Client 能力</text>
+<line x1='261' y1='362' x2='449' y2='362' stroke='#2563eb' stroke-width='2' marker-end='url(#blue)'/>
+<rect x='205' y='399' width='300' height='26' rx='4' fill='#ffffff' stroke='#ffffff' stroke-width='1.5'/>
+<text x='355' y='418' text-anchor='middle' font-size='14' font-weight='400' fill='#334155'>选定版本 + Server 能力</text>
+<line x1='449' y1='430' x2='261' y2='430' stroke='#059669' stroke-width='2' marker-end='url(#green)'/>
+<rect x='225' y='467' width='260' height='26' rx='4' fill='#ffffff' stroke='#ffffff' stroke-width='1.5'/>
+<text x='355' y='486' text-anchor='middle' font-size='14' font-weight='400' fill='#334155'>notifications/initialized</text>
+<line x1='261' y1='498' x2='449' y2='498' stroke='#2563eb' stroke-width='2' marker-end='url(#blue)'/>
+<rect x='235' y='535' width='240' height='26' rx='4' fill='#ffffff' stroke='#ffffff' stroke-width='1.5'/>
+<text x='355' y='554' text-anchor='middle' font-size='14' font-weight='400' fill='#334155'>tools/list / tools/call</text>
+<line x1='261' y1='566' x2='449' y2='566' stroke='#2563eb' stroke-width='2' marker-end='url(#blue)'/>
+<rect x='275' y='603' width='160' height='26' rx='4' fill='#ffffff' stroke='#ffffff' stroke-width='1.5'/>
+<text x='355' y='622' text-anchor='middle' font-size='14' font-weight='400' fill='#334155'>协议结果</text>
+<line x1='449' y1='634' x2='261' y2='634' stroke='#059669' stroke-width='2' marker-end='url(#green)'/>
+<rect x='897' y='335' width='350' height='26' rx='4' fill='#ffffff' stroke='#ffffff' stroke-width='1.5'/>
+<text x='1072' y='354' text-anchor='middle' font-size='14' font-weight='400' fill='#334155'>server/discover：版本 + Client 能力</text>
+<line x1='920' y1='366' x2='1225' y2='366' stroke='#2563eb' stroke-width='2' marker-end='url(#blue)'/>
+<rect x='897' y='403' width='350' height='26' rx='4' fill='#ffffff' stroke='#ffffff' stroke-width='1.5'/>
+<text x='1072' y='422' text-anchor='middle' font-size='14' font-weight='400' fill='#334155'>本次授权可见目录 + ttlMs / cacheScope</text>
+<line x1='1225' y1='434' x2='920' y2='434' stroke='#059669' stroke-width='2' marker-end='url(#green)'/>
+<rect x='917' y='485' width='310' height='26' rx='4' fill='#ffffff' stroke='#ffffff' stroke-width='1.5'/>
+<text x='1072' y='504' text-anchor='middle' font-size='14' font-weight='400' fill='#334155'>tools/call：逐请求声明元数据</text>
+<line x1='920' y1='516' x2='1225' y2='516' stroke='#2563eb' stroke-width='2' marker-end='url(#blue)'/>
+<rect x='952' y='567' width='240' height='26' rx='4' fill='#ffffff' stroke='#ffffff' stroke-width='1.5'/>
+<text x='1072' y='586' text-anchor='middle' font-size='14' font-weight='400' fill='#334155'>complete / input_required</text>
+<line x1='1225' y1='598' x2='920' y2='598' stroke='#059669' stroke-width='2' marker-end='url(#green)'/>
+<text x='1045' y='544' text-anchor='middle' font-size='13' font-weight='400' fill='#64748b'>HTTP 版本头须与请求元数据一致</text>
+<rect x='84' y='690' width='564' height='86' rx='9' fill='#fff7ed' stroke='#fed7aa' stroke-width='1.5'/>
+<text x='106' y='722' text-anchor='start' font-size='16' font-weight='600' fill='#7c2d12'>旧版会话字段只用于对应版本的兼容路径。</text>
+<text x='106' y='750' text-anchor='start' font-size='15' font-weight='400' fill='#7c2d12'>不要把旧握手、通知与恢复字段拼进新版请求。</text>
+<rect x='732' y='690' width='624' height='86' rx='9' fill='#f0fdfa' stroke='#99f6e4' stroke-width='1.5'/>
+<text x='754' y='722' text-anchor='start' font-size='16' font-weight='600' fill='#134e4a'>无协议会话；业务状态使用显式句柄。</text>
+<text x='754' y='750' text-anchor='start' font-size='15' font-weight='400' fill='#134e4a'>Tasks 是独立扩展；发现缓存不替代本次授权检查。</text>
+<line x1='56' y1='850' x2='102' y2='850' stroke='#2563eb' stroke-width='2' marker-end='url(#blue)'/>
+<text x='114' y='856' text-anchor='start' font-size='14' font-weight='400' fill='#64748b'>请求</text>
+<line x1='190' y1='850' x2='236' y2='850' stroke='#059669' stroke-width='2' marker-end='url(#green)'/>
+<text x='248' y='856' text-anchor='start' font-size='14' font-weight='400' fill='#64748b'>响应</text>
+</svg>
