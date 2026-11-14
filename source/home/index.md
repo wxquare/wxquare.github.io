@@ -22,17 +22,14 @@ wxquare 的技术知识库，聚焦可靠系统设计、复杂业务架构与 AI
 
 ### AI 工程与 Agent
 
+- {% post_link AI/09-agent-harness-study %}
 - {% post_link AI/01-vibe-coding-vs-spec-coding %}
 - {% post_link other/03-ecommerce-agent-research-report %}
-- {% post_link AI/07-tensorflow-model-optimization %}
-- {% post_link AI/08-tvm-operator-optimization-practice %}
-- {% post_link AI/05-video-object-tracking-practice %}
 
 ### 系统设计与复杂业务
 
 - {% post_link system-design/01-system-design-methodology %}
 - {% post_link system-design/02-clean-architecture-ddd-cqrs %}
-- {% post_link system-design/04-ddd-pricing-practice %}
 - {% post_link system-design/03-clean-code-practice %}
 - {% post_link system-design/05-architecture-code-review-checklist %}
 - {% post_link system-design/06-system-reliability-engineering %}

@@ -554,8 +554,8 @@ Connector 是业务集成，MCP 是暴露接口：同一 Connector 可以直接�
 | 原语 | 服务端定义与实现 | ALR 示例 | 契约要点 |
 | --- | --- | --- | --- |
 | Tools | 动作名称、描述、输入/输出 Schema、handler | `loki_search` 查询日志，`create_incident_ticket` 建单 | 参数、结果、副作用、幂等与错误沿用 16.2 的工具契约 |
-| Resources | URI 或 URI 模板、名称、内容类型与读取实现 | 按获准资源标识读取 Runbook 内容 | 列举不等于正文可读，URI 不能绕过对象授权 |
-| Prompts | 模板名称、参数与模板生成实现 | 生成带证据位置和限制说明的诊断报告模板 | 返回模板不执行动作，也不授予建单权限 |
+| Resources | URI 或 URI 模板、名称、内容类型与读取实现 | 调查 `ALR-20260429-017` 的 `prod/order-service` P95 告警时，读取当前主体获准访问的延迟排查 Runbook 和依赖说明，先补足稳定的服务背景；实时指标与日志仍由 Tool 查询 | 列举不等于正文可读，URI 不能绕过对象授权 |
+| Prompts | 模板名称、参数与模板生成实现 | 调查 `ALR-20260429-017` 时，由 Host 选择 `incident_report` 并填入告警 ID、调查对象和观察窗；模板返回调查目标、证据引用格式、限制和报告结构，Agent 再按需调用只读 Tool，获批后才调用建单 Tool | 返回模板不执行动作，也不授予建单权限 |
 
 对应协议方法分别包括 `tools/list` / `tools/call`、`resources/list` / `resources/read`、`prompts/list` / `prompts/get`；它们的能力与内容结构按规范实现。[[3]](#ref-3)[[14]](#ref-14)[[15]](#ref-15) 本场景不必全部启用：已有工具能够按需交付 Runbook 时，可以先不增加 Resource 暴露面。
 
@@ -688,6 +688,10 @@ Server 仅请求当前缺少的输入，不在 `form` 中索取密码、API Key 
 | 通知与断流 | 可选旧 SSE 入口、事件恢复机制 | 按新版响应流与订阅契约实现，不提供旧 SSE 重投承诺 |
 | Client 特性 | Roots、Sampling、Logging 的旧生命周期 | 部分旧能力已弃用，兼容时明确支持边界 |
 
+[![MCP 旧版握手与 2026-07-28 逐请求版本声明对照](../images/mcp-protocol-version-flow.svg)](../images/mcp-protocol-version-flow.svg)
+
+*图 16-12：MCP 旧版握手与 2026-07-28 逐请求版本声明对照。*
+
 旧传输的兼容细节分别参照对应规范，不能把多个版本的会话、通知与恢复字段混在同一条路径。[[18]](#ref-18)[[19]](#ref-19)[[20]](#ref-20) Tasks 扩展的版本独立演进，发布时需固定兼容范围，不把它当作所有 Server 的必需功能。[[21]](#ref-21)
 
 | 传输/部署 | 服务提供方准备什么 | 不能由传输保证什么 |
@@ -696,9 +700,21 @@ Server 仅请求当前缺少的输入，不在 `form` 中索取密码、API Key 
 | stdio 本地桥接 | 本地协议适配与远端 API 的 Connector | 本地传输不等于数据不外发 |
 | Streamable HTTP | HTTP 端点、TLS、Origin 检查、逐请求认证、限流与响应流 | 连接存在不授予用户或资源权限 |
 
+[![stdio 本地工具、本地桥接与 Streamable HTTP 的部署边界](../images/mcp-transport-deployment-boundaries.svg)](../images/mcp-transport-deployment-boundaries.svg)
+
+*图 16-13：stdio 本地工具、本地桥接与 Streamable HTTP 的部署边界。*
+
 stdio 与 HTTP 各自遵循协议与认证边界，不能给 stdio 套用 HTTP OAuth 流程。Server 所需环境与凭证引用应明确交付，Host 的实际注入、子进程启动与隔离见[17.3.5](04-agent-runtime.md#runtime-bootstrap-mcp)。HTTP 响应流与订阅的具体契约见传输规范。[[22]](#ref-22)[[23]](#ref-23) API Gateway 继续承担原有入口的认证、配额与审计，增加 MCP 接口不能绕过业务网关或默认取得数据库超级权限。
 
 发现响应的 `ttlMs` 与 `cacheScope` 表达缓存约定，返回集合仍取决于本次授权；Server 不依赖连接上此前的请求保存隐式身份。[[3]](#ref-3) 部署说明应分别写明服务可用性、工具目录变化与业务效果保证，不能将 HTTP 可连通或请求级取消解释成任务完成、写入撤销或自动重试安全；消费端恢复见[17.6.1](04-agent-runtime.md#runtime-mcp-recovery)。
+
+#### 场景一：用 stdio 桥接做本地只读排查
+
+值班工程师复查 `ALR-20260429-017` 时，Host 启动固定版本的本地 MCP Server，通过 stdio 查询 `prod/order-service` 在指定观察窗内的日志。Server 再经只读 Connector 访问远端日志 API，凭证按当前用户和任务范围提供。协议消息写入标准输出，诊断写入标准错误；Host 另行限制子进程可读文件、网络目标和凭证范围。这里的“本地”描述 Client 与 Server 的传输位置，查询条件和日志结果仍会经过网络。该路径不使用 HTTP OAuth；逐请求版本和能力仍按选定协议基线校验。
+
+#### 场景二：通过远程 HTTP 共享查询与获批建单
+
+多个值班成员共用受保护的 MCP HTTP 服务时，`server/discover` 按当前请求授权返回能力目录。随后每次 HTTP 请求都校验版本元数据、身份和目标资源，并经过 TLS、Origin 检查及原有 API Gateway 的认证、配额与审计。Agent 先用 `loki_search` 只读取证；只有有效批准绑定了工单草稿和目标项目后，才调用 `create_incident_ticket`。若建单请求派发后连接断开或收到取消，消费端按原 `operation_id` 查询效果并核对回执；不能把断流当作未写入，也不能据此盲目重试。
 
 <a id="16511-mcp-接入的认证授权与输出边界"></a>
 <a id="认证与授权"></a>
