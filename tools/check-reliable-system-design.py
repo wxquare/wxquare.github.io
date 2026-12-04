@@ -12,13 +12,14 @@ from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 BOOK_RELATIVE_ROOT = Path("books/reliable-system-design")
 SOURCE_RELATIVE_ROOT = BOOK_RELATIVE_ROOT / "src"
-EXPECTED_CHAPTERS = tuple(range(1, 16))
+EXPECTED_CHAPTERS = tuple(range(1, 17))
+CHAPTER_SPEC = {1: ('part01/01-system-design-guide-methodology.md', 10000, 12000), 2: ('part01/02-coding-principles-design-patterns.md', 10000, 12000), 3: ('part01/03-production-resilience-safeguards.md', 12000, 14000), 4: ('part01/04-data-modeling-evolution.md', 20000, 22000), 5: ('part01/05-reliable-write-invariants.md', 20000, 22000), 6: ('part01/06-cross-domain-transaction-orchestration.md', 20000, 22000), 7: ('part01/07-long-lifecycle-business-process.md', 20000, 22000), 8: ('part01/08-task-scheduling-reliable-execution.md', 20000, 22000), 9: ('part01/09-data-flow-complex-read.md', 20000, 22000), 10: ('part01/10-high-concurrency-hotspot-governance.md', 20000, 22000), 11: ('part02/11-ecommerce-overview.md', 8000, 10000), 12: ('part02/12-product-center-supply-governance.md', 25000, 30000), 13: ('part02/13-inventory-system.md', 20000, 25000), 14: ('part02/14-marketing-pricing-system.md', 25000, 30000), 15: ('part02/15-ecommerce-discovery-checkout.md', 18000, 22000), 16: ('part02/16-ecommerce-order-fulfillment.md', 28000, 35000)}
 CHAPTER_LINK_RE = re.compile(
     r"\[第\s*(\d+)\s*章[^\]]*\]\((part0[12]/[^)]+\.md)\)"
 )
 CHAPTER_FILE_RE = re.compile(r"^(\d+)-[^/]+\.md$")
 H1_RE = re.compile(r"^#\s+(.+?)\s*$")
-H2_RE = re.compile(r"^##\s+(.+?)\s*$")
+H2_RE = re.compile(r"^ {0,3}##\s+(.+?)\s*$")
 REFERENCE_HEADING_RE = re.compile(r"^#{1,6}\s+.*(?:参考资料|参考文献|延伸阅读).*$")
 REFERENCE_ENTRY_RE = re.compile(r"^\s*\[(\d+)\]\s+")
 URL_RE = re.compile(r"https?://[^\s)>]+")
@@ -85,7 +86,7 @@ def validate_navigation(root: Path) -> List[str]:
         numbers = [number for number, _ in entries]
         if numbers != list(EXPECTED_CHAPTERS):
             errors.append(
-                f"{label} 必须按顺序各包含第 1–15 章一次，实际章节编号为：{numbers}"
+                f"{label} 必须按顺序各包含第 1–16 章一次，实际章节编号为：{numbers}"
             )
 
     summary_map = parse_summary(summary_text)
@@ -102,7 +103,7 @@ def validate_navigation(root: Path) -> List[str]:
     source_numbers = sorted(source_chapters)
     if source_numbers != list(EXPECTED_CHAPTERS):
         errors.append(
-            f"活动章节源码必须覆盖第 1–15 章一次，实际源码编号为：{source_numbers}"
+            f"活动章节源码必须覆盖第 1–16 章一次，实际源码编号为：{source_numbers}"
         )
 
     for number in EXPECTED_CHAPTERS:
@@ -122,20 +123,149 @@ def validate_navigation(root: Path) -> List[str]:
     return errors
 
 
-def strip_fenced_code_blocks(text: str) -> str:
-    """Remove fenced Markdown code blocks while retaining line boundaries."""
+def _visible_markdown(text: str) -> str:
+    """Remove metadata/comments while preserving source line numbers."""
+    def blank(match):
+        return "\n" * match.group(0).count("\n")
+    text = re.sub(r"\A---\s*\n.*?\n---\s*(?:\n|$)", blank, text, flags=re.S)
+    text = re.sub(r"<!--\s*cross-navigation:start\s*-->.*?<!--\s*cross-navigation:end\s*-->", blank, text, flags=re.S)
+    return text
 
-    output: List[str] = []
-    inside = False
-    for line in text.splitlines(keepends=True):
-        if re.match(r"^\s*(```|~~~)", line):
-            inside = not inside
-            output.append("\n" if line.endswith("\n") else "")
-        elif not inside:
-            output.append(line)
-        else:
-            output.append("\n" if line.endswith("\n") else "")
-    return "".join(output)
+
+def markdown_blocks(text: str):
+    """Parse fences before HTML comments so code literals cannot hide headings."""
+    lines = _visible_markdown(text).splitlines(keepends=True)
+    index = 0
+    comment = False
+    while index < len(lines):
+        line = lines[index]
+        opening = None if comment else re.match(r"^ {0,3}(`{3,}|~{3,})([^\n]*)", line)
+        if opening:
+            fence, info = opening.groups()
+            language = info.strip().split()[0].lower() if info.strip() else ""
+            first = index
+            index += 1
+            body = []
+            closing = re.compile(r"^ {0,3}" + re.escape(fence[0]) + "{" + str(len(fence)) + r",}\s*$")
+            while index < len(lines) and not closing.match(lines[index]):
+                body.append(lines[index])
+                index += 1
+            closed = index < len(lines)
+            yield "fence", language, "".join(body), first + 1, closed
+            if closed:
+                index += 1
+            continue
+        visible = []
+        rest = line
+        while rest:
+            if comment:
+                end = rest.find("-->")
+                if end < 0:
+                    break
+                rest = rest[end + 3:]
+                comment = False
+            else:
+                start = rest.find("<!--")
+                if start < 0:
+                    visible.append(rest)
+                    break
+                visible.append(rest[:start])
+                rest = rest[start + 4:]
+                comment = True
+        clean = "".join(visible)
+        if not clean.endswith("\n") and line.endswith("\n"):
+            clean += "\n"
+        kind = "indented-code" if re.match(r"^(?: {4}|\t)", clean) else "line"
+        yield kind, "", clean, index + 1, True
+        index += 1
+
+
+def strip_fenced_code_blocks(text: str) -> str:
+    """Hide all fences, including nested examples, retaining useful line positions."""
+    return "".join(content if kind == "line" else "\n" * (content.count("\n") + 2)
+                   for kind, _, content, _, _ in markdown_blocks(text))
+
+
+def _mermaid_lines(content: str) -> List[str]:
+    return [clean for row in content.splitlines()
+            if (clean := row.split("%%", 1)[0].strip())]
+
+
+def _substantive_mermaid(content: str, closed: bool = True) -> bool:
+    lines = _mermaid_lines(content)
+    known = r"^(?:flowchart|graph|sequenceDiagram|stateDiagram(?:-v2)?|erDiagram|classDiagram|gantt|journey|pie|mindmap|timeline|quadrantChart|xychart-beta|sankey-beta)\b"
+    if not closed or len(lines) < 2 or not re.match(known, lines[0]):
+        return False
+    # This is a source-level guard, not a replacement for renderer validation.
+    if re.match(r"^(?:flowchart|graph)\b", lines[0]):
+        return any(re.search(r"--|==|\.\.|\[[^\]]+\]|\([^)]*\)|\{[^}]+\}", row)
+                   for row in lines[1:])
+    return any(re.search(r"[\w\u4e00-\u9fff]", row) for row in lines[1:])
+
+
+def _diagram_label_content(content: str) -> str:
+    visible = "\n".join(_mermaid_lines(content))
+    # Remove only the definition identifier, never its displayed bracket label.
+    return re.sub(r"(?<![\w])([\w\u4e00-\u9fff]+)(?=\s*[\[({])", "", visible)
+
+
+def diagram_sections(path: Path) -> List[Dict[str, object]]:
+    """Inventory figures strictly inside the owning H2 range."""
+    sections = []
+    current = None
+    seen = set()
+    blocks = list(markdown_blocks(path.read_text(encoding="utf-8")))
+    for index, (kind, language, content, line, closed) in enumerate(blocks):
+        if kind == "line":
+            heading = H2_RE.match(content)
+            setext = (content.strip() and not content.lstrip().startswith("#") and index + 1 < len(blocks)
+                      and blocks[index + 1][0] == "line"
+                      and re.match(r"^ {0,3}-{3,}\s*$", blocks[index + 1][2]))
+            if heading or setext:
+                current = {"heading": heading.group(1) if heading else content.strip(), "line": line, "figures": [], "issues": []}
+                sections.append(current)
+            if current is None:
+                continue
+            content = INLINE_CODE_RE.sub("", content)
+            targets = re.findall(r"!\[[^\]]*\]\(([^\s)]+)(?:\s+[^)]*)?\)", content)
+            targets += re.findall(r'<img\b[^>]*\bsrc=[\"\x27]([^\"\x27]+)[\"\x27]', content, re.I)
+            for target in targets:
+                from urllib.parse import unquote, urlsplit
+                parts = urlsplit(target.strip("<>"))
+                if parts.scheme or parts.netloc:
+                    current["issues"].append(f"外部图片需本地可验证资源：{target}")
+                    continue
+                asset = path.parent / unquote(parts.path)
+                if not asset.is_file():
+                    current["issues"].append(f"图片不存在：{target}")
+                    continue
+                identity = "asset:" + str(asset.resolve())
+                if identity in seen:
+                    current["issues"].append(f"重复复用图片：{target}")
+                else:
+                    seen.add(identity)
+                    current["figures"].append(identity)
+        elif current is not None and language == "mermaid":
+            if not _substantive_mermaid(content, closed):
+                current["issues"].append("Mermaid 图为空、围栏未闭合或缺少有效图形语句")
+                continue
+            identity = "mermaid:" + re.sub(r"\s+", "", "\n".join(_mermaid_lines(content)))
+            if identity in seen:
+                current["issues"].append("重复复用 Mermaid 图")
+            else:
+                seen.add(identity)
+                current["figures"].append(identity)
+    return sections
+
+
+def validate_diagram_coverage(path: Path) -> List[str]:
+    errors = []
+    for section in diagram_sections(path):
+        label = f"{path}:{section['line']}: {section['heading']}"
+        if not section["figures"]:
+            errors.append(f"{label}：二级小节缺少有效图")
+        errors.extend(f"{label}：{issue}" for issue in section["issues"])
+    return errors
 
 
 def _body_before_references(text: str) -> str:
@@ -147,10 +277,16 @@ def _body_before_references(text: str) -> str:
 
 
 def strip_non_core_content(text: str) -> str:
-    """Remove code, references, URLs, and inline code from core manuscript text."""
-
-    text = strip_fenced_code_blocks(text)
-    text = _body_before_references(text)
+    """Count prose and diagram labels, not technical code or bibliography."""
+    visible = []
+    for kind, language, content, _, closed in markdown_blocks(text):
+        if kind == "line":
+            if REFERENCE_HEADING_RE.match(content):
+                break
+            visible.append(content)
+        elif language == "mermaid" and _substantive_mermaid(content, closed):
+            visible.append(_diagram_label_content(content))
+    text = re.sub(r"</?[A-Za-z][^>]*>", "", "".join(visible))
     text = URL_RE.sub("", text)
     return INLINE_CODE_RE.sub("", text)
 
@@ -185,37 +321,39 @@ def validate_headings(path: Path, chapter_number: int) -> List[str]:
     return errors
 
 
+def _references(text: str):
+    plain = strip_fenced_code_blocks(text)
+    body = _body_before_references(plain)
+    tail = plain[len(body):]
+    legacy = {int(m.group(1)) for row in tail.splitlines() if (m := REFERENCE_ENTRY_RE.match(row))}
+    anchors = re.findall(r'<a\b[^>]*\bid=[\"\x27](ref-\d+)[\"\x27]', tail)
+    linked_entries = {int(m.group(1)) for row in tail.splitlines()
+                      if (m := re.match(r"^\s*\d+\.\s+<a\b[^>]*\bid=[\"\x27]ref-(\d+)[\"\x27][^>]*></a>\s*(.+)$", row))
+                      and re.sub(r"<[^>]+>", "", m.group(2)).strip()}
+    numbers = legacy | linked_entries
+    return body, numbers, anchors, linked_entries
+
+
 def validate_citation_numbers(path: Path) -> List[str]:
-    """Ensure numeric citations in the body have numbered reference entries."""
-
-    text = strip_fenced_code_blocks(path.read_text(encoding="utf-8"))
-    body = _body_before_references(text)
-    cited = sorted({int(number) for number in re.findall(r"\[(\d+)\]", body)})
-
-    reference_text = text[len(body) :]
-    references = {
-        int(match.group(1))
-        for line in reference_text.splitlines()
-        if (match := REFERENCE_ENTRY_RE.match(line)) is not None
-    }
-    return [
-        f"{path}: 正文引用 [{number}] 没有对应的参考资料条目"
-        for number in cited
-        if number not in references
-    ]
+    body, references, anchors, linked_entries = _references(path.read_text(encoding="utf-8"))
+    body = INLINE_CODE_RE.sub("", body)
+    cited = {int(n) for n in re.findall(r"\[(\d+)\]", body)}
+    errors = [f"{path}: 正文引用 [{n}] 没有对应的参考资料条目" for n in sorted(cited - references)]
+    explicit_links = re.findall(r"\[\[(\d+)\]\]\(#(ref-\d+)\)", body)
+    for number, anchor in explicit_links:
+        if anchor not in anchors or int(number) not in linked_entries or anchor != f"ref-{number}":
+            errors.append(f"{path}: 正文引用锚点不存在或编号不匹配：{anchor}")
+    if anchors:
+        for anchor in sorted(set(anchors)):
+            if anchors.count(anchor) > 1:
+                errors.append(f"{path}: 参考锚点重复：{anchor}")
+        linked_used = {int(n) for n, a in explicit_links if a in anchors and a == f"ref-{n}" and int(n) in linked_entries}
+        errors.extend(f"{path}: 参考资料 [{n}] 未被正文引用" for n in sorted(references - linked_used))
+    return errors
 
 
 def _reference_count(path: Path) -> int:
-    text = strip_fenced_code_blocks(path.read_text(encoding="utf-8"))
-    body = _body_before_references(text)
-    reference_text = text[len(body) :]
-    return len(
-        {
-            int(match.group(1))
-            for line in reference_text.splitlines()
-            if (match := REFERENCE_ENTRY_RE.match(line)) is not None
-        }
-    )
+    return len(_references(path.read_text(encoding="utf-8"))[1])
 
 
 def _has_markdown_table(text: str) -> bool:
@@ -233,17 +371,14 @@ def _chapter_warnings(path: Path, text: str) -> List[str]:
         warnings.append(f"{path}: 未发现明显的约束表或方案选型表，请人工确认")
     if not re.search(r"\bADR\b|决策记录|架构决策", text, re.IGNORECASE):
         warnings.append(f"{path}: 未发现明显 ADR 结构，请人工确认关键取舍是否已记录")
-    if re.search(r"第三部分|第\s*(?:16|17)\s*章", text):
+    if re.search(r"第三部分|第\s*(?:17|18)\s*章", text):
         warnings.append(f"{path}: 出现疑似旧章节结构引用，请人工确认是否为历史说明")
     return warnings
 
 
 def _length_limits(chapter_number: int) -> Tuple[Optional[int], Optional[int]]:
-    if 1 <= chapter_number <= 9:
-        return 10_000, 20_000
-    if 11 <= chapter_number <= 15:
-        return None, 50_000
-    return None, None
+    spec = CHAPTER_SPEC.get(chapter_number)
+    return (spec[1], spec[2]) if spec else (None, None)
 
 
 def validate_book(root: Path) -> Tuple[List[str], List[str], Dict[str, int]]:
@@ -269,7 +404,10 @@ def validate_book(root: Path) -> Tuple[List[str], List[str], Dict[str, int]]:
             errors.append(f"无法读取章节文件 {path}：{error}")
             continue
 
+        if path.relative_to(source_root).as_posix() != CHAPTER_SPEC[chapter_number][0]:
+            errors.append(f"{path}: 活动路径不符合章节定义")
         errors.extend(validate_headings(path, chapter_number))
+        errors.extend(validate_diagram_coverage(path))
         errors.extend(validate_citation_numbers(path))
         warnings.extend(_chapter_warnings(path, text))
 
@@ -282,6 +420,8 @@ def validate_book(root: Path) -> Tuple[List[str], List[str], Dict[str, int]]:
         if maximum is not None and count > maximum:
             errors.append(f"{path}: 核心正文中文汉字数为 {count}，超过上限 {maximum}")
 
+    for support in [source_root / "README.md", *sorted((source_root / "appendix").glob("*.md"))]:
+        errors.extend(validate_diagram_coverage(support))
     return errors, warnings, counts
 
 

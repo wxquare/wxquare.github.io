@@ -101,12 +101,12 @@ test('active chapters no longer depend on archived question banks', () => {
     'SUMMARY.md',
     ...fs.readdirSync(path.join(bookRoot, 'part01'))
       .filter((file) => file.endsWith('.md')).map((file) => `part01/${file}`),
-    'part02/10-ecommerce-overview.md',
-    'part02/11-product-center-supply-lifecycle.md',
-    'part02/12-inventory-system.md',
-    'part02/13-marketing-pricing-system.md',
-    'part02/14-ecommerce-customer-lifecycle.md',
-    'part02/15-ecommerce-order-fulfillment.md',
+    'part02/11-ecommerce-overview.md',
+    'part02/12-product-center-supply-governance.md',
+    'part02/13-inventory-system.md',
+    'part02/14-marketing-pricing-system.md',
+    'part02/15-ecommerce-discovery-checkout.md',
+    'part02/16-ecommerce-order-fulfillment.md',
   ];
 
   for (const file of activeFiles) {
@@ -146,15 +146,15 @@ test('hot-inventory answer establishes authoritative reservations before promise
   assert.ok(!answer.includes('采用**Redis原子操作+异步同步DB**'));
 });
 
-test('search recovery belongs to chapter 14 and transaction ADR links back to it', () => {
-  const discovery = read('part02/14-ecommerce-customer-lifecycle.md');
-  const order = read('part02/15-ecommerce-order-fulfillment.md');
+test('search recovery belongs to chapter 15 and transaction ADR links back to it', () => {
+  const discovery = read('part02/15-ecommerce-discovery-checkout.md');
+  const order = read('part02/16-ecommerce-order-fulfillment.md');
 
   assert.ok(discovery.includes('<a id="搜索读链路的故障矩阵"></a>'));
   assert.ok(discovery.includes('| 重建索引失败 |'));
   assert.ok(!order.includes('| 重建索引失败 |'));
-  assert.ok(order.includes('14-ecommerce-customer-lifecycle.md#搜索读链路的故障矩阵'));
-  assert.ok(order.includes('15.6.3 ADR-02：订单保存不可变交易快照'));
+  assert.ok(order.includes('15-ecommerce-discovery-checkout.md#搜索读链路的故障矩阵'));
+  assert.ok(order.includes('16.8.3 ADR-02：订单保存不可变交易快照'));
   assert.ok(!order.includes('**坚决不选 2PC / XA**'));
   assert.ok(!order.includes('**只有金融级资管'));
 });

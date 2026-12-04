@@ -1,34 +1,21 @@
-# 第 2 章 编码、重构与 Code Review：构建可持续演进的代码
+# 第 2 章 编码、重构与 Code Review：让架构意图落到代码
 
-> 把架构意图写成可读、可测、可重构、可审查的代码，并通过高质量 Review 持续阻止系统走向腐化。
+架构意图最终由代码和变更行为承载。本章用一个用例的结构演进说明依赖、事务、失败处理和评审如何形成持续约束。
 
-第 1 章讨论的是系统设计与技术方案写作，回答了“为什么这样设计”和“如何把设计讲清楚”。但真正决定系统长期质量的，往往不是 PPT 上的架构图，而是每天进入仓库的代码。
+## 2.1 问题定义：架构在代码中失真
 
-很多团队在方案阶段讲得很好，落地时却迅速失真：
+图 2-1：问题定义：架构在代码中失真的关键关系。
 
-- 设计文档里分层清晰，代码里却出现跨层直连；
-- 领域边界在图里很优雅，提交里却把 Controller、Service、DAO 和第三方调用揉成一团；
-- 大家都知道要做幂等、超时、补偿和监控，但真正写代码时这些保障常常遗漏；
-- 团队也做 Code Review，但流于“看起来没问题”或“只是挑格式”，没有真正拦住设计偏移和线上风险。
-
-所以这一章不再把“编码”理解成语法熟练度，也不把“重构”理解成推倒重写，更不把“Code Review”理解成合并前的礼貌动作，而是把它们一起看成架构执行力的一部分。一个成熟的工程团队，至少要在三个层面上同时达标：
-
-- **编码阶段**：把复杂业务拆成清晰边界、稳定抽象和可验证实现。
-- **重构阶段**：在不停止交付的前提下，持续修复边界失真、抽象退化和历史包袱。
-- **评审阶段**：在缺陷、耦合和错误模式进入主干前，把问题尽可能提前暴露。
-
-这种闭环在 AI 辅助编码普及后反而更重要。代码生成工具可以快速补齐 DTO、适配器和测试骨架，却不会自动拥有当前业务的隐含约束，也不会替团队承担并发、幂等、数据一致性和回滚责任。代码越容易生成，团队越需要把边界和验证写成机器能够检查的规则。
-
-读完本章，你应该能建立四件事的共同语言：
-
-- 什么样的代码，才算真正支持系统长期演进。
-- 老代码开始腐化时，应该如何小步重构，而不是等到必须重写。
-- Code Review 到底在审什么，而不只是“帮忙看一眼”。
-- 架构师、开发者、Reviewer 分别应该承担什么责任。
-
----
-
-## 2.1 为什么架构最终会输在代码细节上
+```mermaid
+flowchart LR
+    N0["架构意图"]
+    N1["代码边界"]
+    N2["提交差异"]
+    N3["生产行为"]
+    N0 --> N1
+    N1 --> N2
+    N2 --> N3
+```
 
 ### 2.1.1 架构不是画出来的，是提交出来的
 
@@ -102,7 +89,17 @@ AI 辅助编码改变的是代码生产速度，不是业务约束本身。它�
 
 ---
 
-## 2.2 好代码首先是边界清楚
+## 2.2 核心模型：职责、依赖与契约
+
+图 2-2：核心模型：职责、依赖与契约的关键关系。
+
+```mermaid
+flowchart TB
+ API["接口适配"] --> APP["用例编排"]
+ APP --> DOMAIN["领域规则与端口"]
+ DB["存储适配"] -.实现端口.-> DOMAIN
+ EXT["外部服务适配"] -.实现端口.-> DOMAIN
+```
 
 ### 2.2.1 先问职责，再写函数
 
@@ -163,7 +160,7 @@ func (uc *PlaceOrderUseCase) Execute(ctx context.Context, cmd PlaceOrderCommand)
 - 流程顺序显式可读；
 - 下层依赖是抽象接口，便于测试和替换。
 
-但它仍然是教学用的最小骨架，不能被误读成完整的分布式事务方案。库存预留成功而订单保存失败时，必须有释放预留、进入待补偿状态或由后续任务重试的语义；重复请求时，`Reserve` 和 `Save` 也必须围绕同一个幂等键设计。第 4 章会系统讨论 Saga、Outbox 和补偿，这里只要求读者在 Review 时意识到这些边界不能被省略。
+但它仍然是教学用的最小骨架，不能被误读成完整的分布式事务方案。库存预留成功而订单保存失败时，必须有释放预留、进入待补偿状态或由后续任务重试的语义；重复请求时，`Reserve` 和 `Save` 也必须围绕同一个幂等键设计。第 6 章会系统讨论 Saga、Outbox 和补偿，这里只要求读者在 Review 时意识到这些边界不能被省略。
 
 ### 2.2.3 写“业务语言”，不要写“技术噪音”
 
@@ -221,85 +218,139 @@ type PriceQuoteQuery struct {
 
 ---
 
-## 2.3 重构不是推倒重来，而是持续纠偏
 
-很多团队嘴上都知道“代码要可维护”，但一旦老逻辑开始变形，第一反应要么是继续堆条件，要么是豪情万丈地说“找时间重写”。前者会让代码越改越烂，后者通常永远没有时间真正发生。对业务系统来说，真正可执行的路径往往只有一条：**在持续交付中小步纠偏。**
 
-重构的目标不是把代码变得“更漂亮”，而是降低未来每一次变更的摩擦成本，让系统重新回到可理解、可替换、可测试、可评审的状态。如果一段代码已经让团队不敢动、不愿改、每次修改都伴随高回归风险，那么它就已经不是局部实现问题，而是生产效率和系统演进能力的问题。
+<a id="261-目录结构本身就是第一份好代码"></a>
+### 2.2.5 目录结构本身就是第一份「好代码」
 
-### 2.3.1 什么信号说明已经不能再继续堆逻辑
 
-下面这些现象，通常意味着代码已经进入“继续堆功能比及时重构更危险”的阶段：
-
-- 一个函数同时处理校验、编排、持久化、远程调用和异常恢复。
-- 改一条业务规则要同时改多个层次，甚至多个服务。
-- 同一类逻辑在不同分支里复制粘贴，只是改了几个字段名。
-- 命名已经和真实业务语义对不上，只能靠口口相传理解。
-- Reviewer 看到代码时会说“能跑，但我不敢保证后面还好改”。
-
-这些信号的共同点是：代码已经不再帮助团队表达业务，而是在迫使团队绕着历史包袱工作。
-
-### 2.3.2 重构的第一原则：先收口边界，再优化内部实现
-
-很多失败的重构，不是因为方向不对，而是因为一上来就想把所有问题一起解决：顺手改命名、顺手换框架、顺手改协议、顺手统一抽象。结果系统还没变好，风险面先被扩大了。
-
-更稳妥的路径通常是：
-
-1. 先识别最关键的腐化点，到底是编排层缺失、依赖泄漏，还是领域规则散落。
-2. 先把边界收口，让调用关系清楚，职责归属明确。
-3. 再逐步替换内部实现，而不是先大面积重写细节。
-
-换句话说，重构优先级往往不是“把代码写得更优雅”，而是“让未来的改动先有一个正确的落点”。
-
-### 2.3.3 小步重构的常用路径
-
-对线上系统来说，最有价值的不是理想化重构，而是能在真实交付节奏里落地的重构路径。下面几种方式最常见，也最实用：
-
-| 重构路径 | 适用场景 | 关键动作 |
-| --- | --- | --- |
-| 抽输入模型 | 参数平铺、语义混乱 | 先把输入收拢成明确命令或查询对象 |
-| 补编排层 | 流程散落在 Handler / Service / Hook | 把主流程显式收敛到 Use Case / Application 层 |
-| 包装旧实现 | 老模块不能立刻替换 | 先加抽象隔离层，再逐步迁移调用方 |
-| 拆副作用 | 核心逻辑难测 | 把纯业务判断与数据库 / RPC / MQ 分开 |
-| 显式错误语义 | 失败路径模糊 | 把重复、超时、冲突、不可恢复错误区分开 |
-
-这些动作看起来不“宏大”，但恰恰因为它们足够小，才更容易进入日常交付节奏，而不是永远停留在重构计划里。
-
-Martin Fowler 将重构定义为保持外部行为不变、逐步调整内部结构的过程；重构的价值不在于一次性写出理想代码，而在于让每一步都足够小、足够可验证。[1]
-
-### 2.3.4 安全重构的落地方案：适配、切换与流量验证
-
-系统重构和架构重构有一个共同点：真正成熟的做法，往往不是停机重建，而是在线迁移。代码层面同样如此。很多时候，旧实现不能立刻删除，但可以先被包进一个更干净的抽象中，让新逻辑逐渐迁移到新边界。以下三种模式解决的是不同层次的问题，不能只因为都支持“渐进式迁移”就混为一谈：
-
-| 模式 | 适用前提 | 切换位置 | 必须先解决的问题 |
-| --- | --- | --- | --- |
-| 按抽象分支（Branch by Abstraction） | 新旧实现位于同一代码库 | 接口或应用服务内部 | 抽象契约、兼容行为和旧实现删除时间 |
-| 绞杀者模式（Strangler Fig） | 新旧模块可以由路由或边界隔离 | 请求路由、服务入口或领域边界 | 数据所有权、流量切分、回滚和双写风险 |
-| 并行双跑（Shadow Run） | 新实现可以抑制外部副作用 | 流量复制和结果比较 | 结果规范化、成本控制、隐私和副作用隔离 |
-
-**按抽象分支**适合先在代码库内部建立稳定的端口。调用方依赖接口，旧实现和新实现分别挂在接口后面，再通过配置或 Feature Flag 切换。它比长期维护一个大 Git 分支更容易持续合并，也能让新需求优先落到新边界。切换完成后必须删除旧适配器和临时开关，否则抽象层会从迁移工具变成永久复杂度。
-
-**绞杀者模式**适合边界已经足够清晰、可以按接口或流量逐步迁移的场景。它的核心不是“把旧服务复制一遍”，而是让新实现逐渐接管一个可验证的业务切片。每次迁移都应记录流量比例、错误率、延迟、数据差异和回滚条件；涉及写入时，还要先明确谁拥有权威事实，避免新旧系统长期双写却没有对账机制。Martin Fowler 将它与一次性切换重写进行对比时，强调的正是风险分散，而不是迁移本身更“时髦”。[2]
-
-**并行双跑**适合验证新旧实现的结果差异，但不等于让两条路径都执行真实副作用。计价、规则计算、搜索召回等相对容易做结果比较；库存扣减、余额变更、消息发送则必须使用只读查询、沙箱适配器或副作用抑制器。比较结果时不能只比较字符串，还要定义字段归一化、允许误差和差异处置，否则“有差异”无法转化为可行动的结论。
-
-一个常见步骤是：
+下面用一个商品服务的目录结构示意职责划分；它是讲解用的结构示例，不是可直接下载运行的项目：
 
 ```text
-识别腐化模块
-  -> 用特征测试锁住既有行为
-  -> 定义新接口与失败语义
-  -> 用适配层包装旧实现
-  -> 新需求优先走新接口
-  -> 小流量切换或并行比较
-  -> 用指标、测试和 Review 验证
-  -> 删除旧路径与临时开关
+product-service/
+├── cmd/main.go                    # 入口：只做组装，不写业务
+└── internal/
+    ├── domain/                    # 领域层：聚合根、值对象、领域事件、Repository 接口
+    ├── application/               # 应用层：用例编排、DTO
+    ├── infrastructure/            # 基础设施：Repository 实现、缓存、Kafka
+    └── interfaces/                # 接口层：HTTP、gRPC、Event 三种触发方式
 ```
 
-这种做法的意义在于，它允许团队在保持业务连续交付的同时，逐步让代码库重新变得可演进，而不是在“继续忍受”和“推倒重写”之间二选一。
+这个结构好在哪里，用 2.2 的视角看非常清楚：
 
-## 2.4 编码时真正应该守住的几个原则
-### 2.4.1 可读性优先于炫技
+- **职责归属没有歧义**。一个新需求来了，「这段代码该放哪」有明确答案，这是 2.2.1 的落地。
+- **依赖方向物理可见**。`domain` 不 import 任何其他 internal 包，`interfaces` 和 `infrastructure` 都依赖内层——Review 时一条 import 就能发现跨层泄漏。
+- **三种入口（HTTP/gRPC/Event）平级**，都只做协议转换后调用同一个 application service，不存在「Kafka 消费者里藏着一版业务逻辑」的隐式编排问题（2.2.2）。
+
+可以把这种清晰的分层结构与常见的反例对照：应用服务直接依赖持久化实现、业务规则散落在贫血对象之外。对照的重点是识别 2.3 所说的腐化信号，并根据当前约束确定足够清晰、可替换和可测试的目标形态，而不是照搬某个固定目录。
+
+
+<a id="262-领域模型业务规则内聚而不是散落在-setter-之外"></a>
+### 2.2.6 领域模型：业务规则内聚，而不是散落在 setter 之外
+
+
+下面的 `Product` 聚合根示意 2.2.3「写业务语言」中的上架规则：
+
+```go
+// OnShelf 上架
+func (p *Product) OnShelf() error {
+	if p.status == ProductStatusOnShelf {
+		return errors.New("商品已上架")
+	}
+	if p.basePrice.Amount() <= 0 {
+		return errors.New("商品价格必须大于0")
+	}
+	if len(p.images) == 0 {
+		return errors.New("商品必须有至少一张图片")
+	}
+
+	p.status = ProductStatusOnShelf
+	p.updatedAt = time.Now()
+
+	p.addDomainEvent(ProductOnShelfEvent{
+		SKUID:     p.skuID.Value(),
+		OnShelfAt: p.updatedAt,
+	})
+
+	return nil
+}
+```
+
+这段代码值得走读的四个点：
+
+1. **不变量由聚合行为集中校验**。通过 `OnShelf()` 上架时会检查价格与图片，减少调用方自行重复实现规则。这里「基础价必须大于 0」是此商品示例的业务前提，不代表第 16 章的合法零元订单不可存在；零元订单还可能由优惠或其他政策形成。
+2. **状态迁移表达为业务动词**。`OnShelf()`、`OffShelf(reason)`、`UpdateBasePrice(price)`，读代码就是在读业务流程，没有任何技术噪音。
+3. **每次状态变更留下领域事件**。事件在聚合内部积累，由应用层统一发布——「业务事实已经发生」这件事被显式建模，而不是散落在各处 `kafka.Send()`。
+4. **未导出字段 + 受控行为方法**。跨包调用者不能直接改写未导出状态，但同包代码和持久化恢复仍要遵守校验。Go 的包访问边界不是业务不变量的编译期证明，结构体零值也不会自动经过构造函数。[[1]](#ref-1)
+
+
+<a id="263-值对象让非法输入在构造时就失败"></a>
+### 2.2.7 值对象：让非法输入在构造时就失败
+
+
+金额值对象可以用下面的方式表达：
+
+```go
+// Price 值对象（使用分为单位，避免浮点精度问题）
+type Price struct {
+	amount   int64  // 金额（分）
+	currency string // 货币（CNY）
+}
+
+func NewPrice(amount int64, currency string) (Price, error) {
+	if currency == "" {
+		currency = "CNY"
+	}
+	price := Price{amount: amount, currency: currency}
+	if err := price.Validate(); err != nil {
+		return Price{}, err
+	}
+	return price, nil
+}
+
+func (p Price) Validate() error {
+	if p.amount < 0 {
+		return errors.New("价格不能为负数")
+	}
+	if p.currency != "CNY" {
+		return errors.New("此示例只支持币种 CNY")
+	}
+	return nil
+}
+```
+
+两个设计决策都值得在 Review 中坚持：
+
+- **此示例的 CNY 金额用「分」存 int64，不用 float64**。多币种系统需要显式管理最小货币单位、精度、舍入和溢出边界，不能把「分」推广到所有币种。第 14 章将进一步讨论计价和退款分摊。
+- **校验集中，但不假定构造入口不可绕过**。`NewPrice` 是推荐入口；`Price{}`、`var p Price` 仍能产生币种为空的零值，同包代码也可以直接构造字段。因此零值不代表有效交易价格，Repository 恢复后和进入交易计算前需要调用相同的校验。请求中省略币种可按本示例默认 CNY，但恢复一条缺失币种的历史记录时不能静默补成 CNY。[[1]](#ref-1)
+
+| 边界输入或动作 | 本示例应如何处理 |
+| --- | --- |
+| `NewPrice(-1, "CNY")` | 拒绝负价格 |
+| `Price{}.Validate()` | 拒绝未初始化币种 |
+| 从存储恢复金额但币种缺失 | 校验失败并进入数据修复，不推测币种 |
+| `NewPrice(0, "CNY")` | 允许零值金额；能否上架或成交由相应业务规则决定 |
+| 优惠减免或退款分录 | 使用各自语义与方向，不机械套用商品 Price 的非负规则 |
+
+这组校验用于降低非法状态入口，不宣称所有非法输入已经在类型系统中被排除。以下仍是教学片段，不是完整的多币种金额库。
+
+## 2.3 编码原则与事务边界
+
+图 2-3：编码原则与事务边界的关键关系。
+
+```mermaid
+sequenceDiagram
+ participant U as 用例服务
+ participant D as 本地数据库
+ participant E as 外部参与方
+ U->>D: 原子写事实与执行意图
+ D-->>U: 提交结果
+ U->>E: 事务外调用稳定业务键
+ E-->>U: 已确认或结果未知
+```
+
+<a id="241-可读性优先于炫技"></a>
+### 2.3.1 可读性优先于炫技
 
 业务系统不是算法竞赛，维护周期远长于编写周期。多数情况下，未来读代码的人并不是当前作者本人，因此代码首先要对团队友好，而不是对作者本人高效。
 
@@ -310,7 +361,8 @@ Martin Fowler 将重构定义为保持外部行为不变、逐步调整内部结
 - 副作用位置明确；
 - 错误路径可见，不靠隐式约定。
 
-### 2.4.2 把变化点隔离，而不是把一切都抽象
+<a id="242-把变化点隔离而不是把一切都抽象"></a>
+### 2.3.2 把变化点隔离，而不是把一切都抽象
 
 很多团队一遇到重复就急着抽象，最后得到的是“看起来可复用、实际没人敢改”的公共代码。真正应该抽象的不是相似代码本身，而是**稳定的概念和可预期的变化点**。
 
@@ -320,11 +372,12 @@ Martin Fowler 将重构定义为保持外部行为不变、逐步调整内部结
 - 不同业务线都要发消息，不一定需要一个万能 `SendEverythingService`；
 - 只出现两次的小差异，不一定值得立即抽象成复杂模式。
 
-好的抽象会减少决策面，坏的抽象会制造更多决策面。John Ousterhout 在《A Philosophy of Software Design》中用“深层模块”（Deep Module）解释了类似问题：好的模块用相对简单的接口隐藏较多实现复杂度；如果拆分后每个模块只有很薄的逻辑，却增加了大量接口、跳转和命名，系统的整体认知负荷反而会上升。[7]
+好的抽象会减少决策面，坏的抽象会制造更多决策面。John Ousterhout 在《A Philosophy of Software Design》中用“深层模块”（Deep Module）解释了类似问题：好的模块用相对简单的接口隐藏较多实现复杂度；如果拆分后每个模块只有很薄的逻辑，却增加了大量接口、跳转和命名，系统的整体认知负荷反而会上升。[[2]](#ref-2)
 
 这也说明 SOLID 不能被机械地理解成“类越小越好”或“接口越多越好”。单一职责应理解为“因同一类变化而共同修改”，依赖倒置应落到稳定的业务边界上，接口隔离则要避免把调用方强迫绑定到无关能力。原则的价值在于帮助团队识别变化方向，而不是替代具体的业务判断。
 
-### 2.4.3 失败路径要和成功路径一样认真
+<a id="243-失败路径要和成功路径一样认真"></a>
+### 2.3.3 失败路径要和成功路径一样认真
 
 线上事故很少发生在“主流程最理想的那条路”，而更常见于：
 
@@ -373,7 +426,8 @@ func (r *OrderRepository) Save(ctx context.Context, order *Order) error {
 
 例如，库存服务超时不一定等于“库存没有扣减”。如果请求已经到达下游但响应丢失，直接重试可能造成重复预留；如果订单服务把它简单映射成 500，用户再次点击又可能创建第二笔订单。更稳妥的代码会把“明确失败”和“结果未知”区分开，给每种状态规定查询、重试或人工处理路径。这里的重点不是为每个函数塞进复杂状态机，而是不要让异常语义隐藏在一个泛化的 `error` 中。
 
-### 2.4.4 让测试点自然存在
+<a id="244-让测试点自然存在"></a>
+### 2.3.4 让测试点自然存在
 
 代码未必必须先写测试，但一定要写成“能被测试”的形状。最糟糕的情况不是没有测试，而是代码结构让你根本无法只测业务逻辑，只能起整套环境做脆弱的集成验证。
 
@@ -386,7 +440,8 @@ func (r *OrderRepository) Save(ctx context.Context, order *Order) error {
 
 可测试性不是测试工程师的额外要求，而是架构是否清晰的副产品。
 
-### 2.4.5 小步提交，优于大爆炸提交
+<a id="245-小步提交优于大爆炸提交"></a>
+### 2.3.5 小步提交，优于大爆炸提交
 
 许多 Review 效率低，不是 Reviewer 不负责，而是提交本身已经不可评审。一个同时包含“重命名、重构、修 bug、加新功能、顺手格式化全目录”的 PR，几乎不可能被认真看完。
 
@@ -398,9 +453,10 @@ func (r *OrderRepository) Save(ctx context.Context, order *Order) error {
 
 从工程协作角度看，小步提交本身就是对 Review 质量的投资。
 
-### 2.4.6 将架构规则代码化：Fitness Functions 与 CI 门禁
+<a id="246-将架构规则代码化fitness-functions-与-ci-门禁"></a>
+### 2.3.6 将架构规则代码化：Fitness Functions 与 CI 门禁
 
-仅靠工程师记忆和 Reviewer 的眼睛，无法长期守住大型代码库的边界。Neal Ford、Rebecca Parsons 和 Patrick Kua 在演进式架构方法中提出“架构适应度函数”（Architecture Fitness Functions）：把能够反复验证的架构特征写成自动化检查，让系统在持续变化中仍然受到约束。[3]
+仅靠工程师记忆和 Reviewer 的眼睛，无法长期守住大型代码库的边界。Neal Ford、Rebecca Parsons 和 Patrick Kua 在演进式架构方法中提出“架构适应度函数”（Architecture Fitness Functions）：把能够反复验证的架构特征写成自动化检查，让系统在持续变化中仍然受到约束。[[3]](#ref-3)
 
 适应度函数不应停留在“代码质量要好”这种口号，而应写成可以失败的断言，例如：
 
@@ -421,11 +477,165 @@ func (r *OrderRepository) Save(ctx context.Context, order *Order) error {
 | 风险门禁 | 关键模块缺少行为测试、API 不兼容、敏感调用无超时 | 阻止合并或要求架构负责人确认 |
 | 观察指标 | PR 大小、复杂度趋势、技术债例外数量 | 记录趋势，不直接阻塞 |
 
-Go 项目可以组合 `golangci-lint`、`staticcheck`、`errcheck`、依赖图脚本和自定义测试；Java 项目可以用 ArchUnit 对包依赖和分层规则做断言。工具不是目的，关键是把团队反复争论的边界转化成可重复执行的证据。Uber Go Style Guide 也把错误处理、包命名、并发和 Lint 配置放在同一套工程约束中，而不是将“风格”局限为格式问题。[4]
+Go 项目可以组合 `golangci-lint`、`staticcheck`、`errcheck`、依赖图脚本和自定义测试；Java 项目可以用 ArchUnit 对包依赖和分层规则做断言。工具不是目的，关键是把团队反复争论的边界转化成可重复执行的证据。Uber Go Style Guide 也把错误处理、包命名、并发和 Lint 配置放在同一套工程约束中，而不是将“风格”局限为格式问题。[[4]](#ref-4)
 
 ---
 
-## 2.5 Code Review 到底在审什么
+
+
+<a id="264-应用服务编排显式依赖抽象失败语义清楚"></a>
+### 2.3.7 应用服务：编排显式、依赖抽象、失败语义清楚
+
+
+下面的 `ProductService` 示意一个符合 2.2.2 的用例编排层：
+
+```go
+// EventPublisher is owned by the application layer.
+// Infrastructure adapters such as KafkaProducer implement it.
+type EventPublisher interface {
+	Publish(ctx context.Context, event domain.DomainEvent) error
+	PublishBatch(ctx context.Context, events []domain.DomainEvent) error
+}
+
+type ProductService struct {
+	repo           domain.ProductRepository
+	eventPublisher EventPublisher
+}
+
+func (s *ProductService) CreateProduct(ctx context.Context, req *dto.CreateProductRequest) (*dto.CreateProductResponse, error) {
+	// Step 1: 创建领域对象（校验和不变量在领域层完成）
+	product := domain.NewProduct(skuID, spu, req.SupplierSKU, price, specs)
+
+	// Step 2: 保存聚合根
+	if err := s.repo.Save(ctx, product); err != nil {
+		return nil, fmt.Errorf("保存商品失败: %w", err)
+	}
+
+	// Step 3: 发布聚合中积累的领域事件
+	if err := s.publishDomainEvents(ctx, product); err != nil {
+		...
+	}
+}
+```
+
+对应 2.4.3 和 2.4.4，这段代码的三个好习惯：
+
+- **接口在使用方定义**。`EventPublisher` 接口声明在 application 层、由 infrastructure 的 KafkaProducer 实现——依赖方向向内，单元测试时可以注入内存假实现，不需要起 Kafka。
+- **错误用 `%w` 包装并带业务语义**。`保存商品失败: %w` 既保留了错误链可供日志追溯，又给上层提供了可判断的上下文。
+- **流程步骤一眼可读**。建领域对象 → 保存 → 发事件，顺序显式。编排层的职责是「编排」，不是「什么都干」。
+
+这里还必须补充一个事务边界：如果 `Save` 只保存聚合，而 `publishDomainEvents` 直接调用 Kafka，那么数据库提交成功、消息发布失败时仍然会产生丢消息风险。生产实现应当在保存聚合的本地事务中同时写入 Outbox，再由 Worker 异步投递并更新发送状态。应用服务负责表达“保存事实并留下待发布事件”，基础设施负责可靠投递，不应把两者简化成一次普通函数调用。
+
+## 2.4 渐进重构与行为保护
+
+图 2-4：渐进重构与行为保护的关键关系。
+
+```mermaid
+flowchart LR
+    N0["建立行为保护"]
+    N1["封装旧入口"]
+    N2["隔离变化"]
+    N3["小步切换"]
+    N4["验证并删除旧路径"]
+    N0 --> N1
+    N1 --> N2
+    N2 --> N3
+    N3 --> N4
+```
+
+很多团队嘴上都知道“代码要可维护”，但一旦老逻辑开始变形，第一反应要么是继续堆条件，要么是豪情万丈地说“找时间重写”。前者会让代码越改越烂，后者通常永远没有时间真正发生。对业务系统来说，真正可执行的路径往往只有一条：**在持续交付中小步纠偏。**
+
+重构的目标不是把代码变得“更漂亮”，而是降低未来每一次变更的摩擦成本，让系统重新回到可理解、可替换、可测试、可评审的状态。如果一段代码已经让团队不敢动、不愿改、每次修改都伴随高回归风险，那么它就已经不是局部实现问题，而是生产效率和系统演进能力的问题。
+
+<a id="231-什么信号说明已经不能再继续堆逻辑"></a>
+### 2.4.1 什么信号说明已经不能再继续堆逻辑
+
+下面这些现象，通常意味着代码已经进入“继续堆功能比及时重构更危险”的阶段：
+
+- 一个函数同时处理校验、编排、持久化、远程调用和异常恢复。
+- 改一条业务规则要同时改多个层次，甚至多个服务。
+- 同一类逻辑在不同分支里复制粘贴，只是改了几个字段名。
+- 命名已经和真实业务语义对不上，只能靠口口相传理解。
+- Reviewer 看到代码时会说“能跑，但我不敢保证后面还好改”。
+
+这些信号的共同点是：代码已经不再帮助团队表达业务，而是在迫使团队绕着历史包袱工作。
+
+<a id="232-重构的第一原则先收口边界再优化内部实现"></a>
+### 2.4.2 重构的第一原则：先收口边界，再优化内部实现
+
+很多失败的重构，不是因为方向不对，而是因为一上来就想把所有问题一起解决：顺手改命名、顺手换框架、顺手改协议、顺手统一抽象。结果系统还没变好，风险面先被扩大了。
+
+更稳妥的路径通常是：
+
+1. 先识别最关键的腐化点，到底是编排层缺失、依赖泄漏，还是领域规则散落。
+2. 先把边界收口，让调用关系清楚，职责归属明确。
+3. 再逐步替换内部实现，而不是先大面积重写细节。
+
+换句话说，重构优先级往往不是“把代码写得更优雅”，而是“让未来的改动先有一个正确的落点”。
+
+<a id="233-小步重构的常用路径"></a>
+### 2.4.3 小步重构的常用路径
+
+对线上系统来说，最有价值的不是理想化重构，而是能在真实交付节奏里落地的重构路径。下面几种方式最常见，也最实用：
+
+| 重构路径 | 适用场景 | 关键动作 |
+| --- | --- | --- |
+| 抽输入模型 | 参数平铺、语义混乱 | 先把输入收拢成明确命令或查询对象 |
+| 补编排层 | 流程散落在 Handler / Service / Hook | 把主流程显式收敛到 Use Case / Application 层 |
+| 包装旧实现 | 老模块不能立刻替换 | 先加抽象隔离层，再逐步迁移调用方 |
+| 拆副作用 | 核心逻辑难测 | 把纯业务判断与数据库 / RPC / MQ 分开 |
+| 显式错误语义 | 失败路径模糊 | 把重复、超时、冲突、不可恢复错误区分开 |
+
+这些动作看起来不“宏大”，但恰恰因为它们足够小，才更容易进入日常交付节奏，而不是永远停留在重构计划里。
+
+Martin Fowler 将重构定义为保持外部行为不变、逐步调整内部结构的过程；重构的价值不在于一次性写出理想代码，而在于让每一步都足够小、足够可验证。[[5]](#ref-5)
+
+<a id="234-安全重构的落地方案适配切换与流量验证"></a>
+### 2.4.4 安全重构的落地方案：适配、切换与流量验证
+
+系统重构和架构重构有一个共同点：真正成熟的做法，往往不是停机重建，而是在线迁移。代码层面同样如此。很多时候，旧实现不能立刻删除，但可以先被包进一个更干净的抽象中，让新逻辑逐渐迁移到新边界。以下三种模式解决的是不同层次的问题，不能只因为都支持“渐进式迁移”就混为一谈：
+
+| 模式 | 适用前提 | 切换位置 | 必须先解决的问题 |
+| --- | --- | --- | --- |
+| 按抽象分支（Branch by Abstraction） | 新旧实现位于同一代码库 | 接口或应用服务内部 | 抽象契约、兼容行为和旧实现删除时间 |
+| 绞杀者模式（Strangler Fig） | 新旧模块可以由路由或边界隔离 | 请求路由、服务入口或领域边界 | 数据所有权、流量切分、回滚和双写风险 |
+| 并行双跑（Shadow Run） | 新实现可以抑制外部副作用 | 流量复制和结果比较 | 结果规范化、成本控制、隐私和副作用隔离 |
+
+**按抽象分支**适合先在代码库内部建立稳定的端口。调用方依赖接口，旧实现和新实现分别挂在接口后面，再通过配置或 Feature Flag 切换。它比长期维护一个大 Git 分支更容易持续合并，也能让新需求优先落到新边界。切换完成后必须删除旧适配器和临时开关，否则抽象层会从迁移工具变成永久复杂度。
+
+**绞杀者模式**适合边界已经足够清晰、可以按接口或流量逐步迁移的场景。它的核心不是“把旧服务复制一遍”，而是让新实现逐渐接管一个可验证的业务切片。每次迁移都应记录流量比例、错误率、延迟、数据差异和回滚条件；涉及写入时，还要先明确谁拥有权威事实，避免新旧系统长期双写却没有对账机制。Martin Fowler 将它与一次性切换重写进行对比时，强调的正是风险分散，而不是迁移本身更“时髦”。[[6]](#ref-6)
+
+**并行双跑**适合验证新旧实现的结果差异，但不等于让两条路径都执行真实副作用。计价、规则计算、搜索召回等相对容易做结果比较；库存扣减、余额变更、消息发送则必须使用只读查询、沙箱适配器或副作用抑制器。比较结果时不能只比较字符串，还要定义字段归一化、允许误差和差异处置，否则“有差异”无法转化为可行动的结论。
+
+一个常见步骤是：
+
+```text
+识别腐化模块
+  -> 用特征测试锁住既有行为
+  -> 定义新接口与失败语义
+  -> 用适配层包装旧实现
+  -> 新需求优先走新接口
+  -> 小流量切换或并行比较
+  -> 用指标、测试和 Review 验证
+  -> 删除旧路径与临时开关
+```
+
+这种做法的意义在于，它允许团队在保持业务连续交付的同时，逐步让代码库重新变得可演进，而不是在“继续忍受”和“推倒重写”之间二选一。
+
+## 2.5 Code Review 的证据与决策
+
+图 2-5：Code Review 的证据与决策的关键关系。
+
+```mermaid
+flowchart LR
+    N0["作者解释意图"]
+    N1["审查事实与边界"]
+    N2["验证失败路径"]
+    N3["反馈与修改"]
+    N0 --> N1
+    N1 --> N2
+    N2 --> N3
+```
 
 ### 2.5.1 Review 的目标不是挑错字
 
@@ -529,7 +739,8 @@ Review 质量不只是 Reviewer 的责任，Author 同样负有很大责任。�
 
 如果团队能长期围绕这五个维度讨论，Review 很快就会从“凭感觉”升级为“有共同标准”。
 
-#### 2.5.5.1 让 Review 意见具备可执行性
+<a id="2551-让-review-意见具备可执行性"></a>
+#### 让 Review 意见具备可执行性
 
 高质量意见应该描述风险，而不是表达个人偏好。一个有效的 Review 意见至少包含四部分：观察到的事实、可能造成的后果、建议的处理方向，以及是否必须在当前 PR 解决。例如：
 
@@ -539,7 +750,7 @@ Review 质量不只是 Reviewer 的责任，Author 同样负有很大责任。�
 建议把 idempotency_key 纳入订单唯一索引，并增加重复提交测试。
 ```
 
-这种写法把讨论从“我不喜欢这个实现”转成“哪项业务不变量可能被破坏”。如果意见只是风格偏好，可以标记为非阻塞建议；如果涉及数据丢失、重复扣减、权限绕过或不可回滚发布，则应明确为阻塞问题。Google 的 Code Review 规范强调，Reviewer 既要保护代码库健康，也要避免用个人偏好制造不必要的交付阻力。[6]
+这种写法把讨论从“我不喜欢这个实现”转成“哪项业务不变量可能被破坏”。如果意见只是风格偏好，可以标记为非阻塞建议；如果涉及数据丢失、重复扣减、权限绕过或不可回滚发布，则应明确为阻塞问题。Google 的 Code Review 规范强调，Reviewer 既要保护代码库健康，也要避免用个人偏好制造不必要的交付阻力。[[7]](#ref-7)
 
 Author 也可以主动把 PR 分成三类信息：**必须理解的业务变化**、**可以机械验证的代码变化**、**希望 Reviewer 重点挑战的风险假设**。这样 Reviewer 不必先猜测作者意图，再把时间花在真正需要经验判断的地方。
 
@@ -547,188 +758,27 @@ Review 结束后还应记录无法在当前 PR 解决的问题，例如“暂时
 
 ---
 
-## 2.6 代码片段：设计原则如何体现在实现里
+## 2.6 完整案例：创单用例演进
 
-前面几节讲的是原则，这一节通过 Go 代码片段观察职责边界、领域规则和依赖方向如何体现在实现中。以下片段是用于讲解的示意代码，不属于可下载或可独立编译运行的配套工程；省略部分只用于突出设计重点，不能直接作为完整项目使用。聚合根、值对象、领域事件和应用服务等概念，可结合 Eric Evans 与 Vaughn Vernon 的领域驱动设计著作继续阅读。[8][9]
+图 2-6：完整案例：创单用例演进的关键关系。
 
-### 2.6.1 目录结构本身就是第一份「好代码」
-
-下面用一个商品服务的目录结构示意职责划分；它是讲解用的结构示例，不是可直接下载运行的项目：
-
-```text
-product-service/
-├── cmd/main.go                    # 入口：只做组装，不写业务
-└── internal/
-    ├── domain/                    # 领域层：聚合根、值对象、领域事件、Repository 接口
-    ├── application/               # 应用层：用例编排、DTO
-    ├── infrastructure/            # 基础设施：Repository 实现、缓存、Kafka
-    └── interfaces/                # 接口层：HTTP、gRPC、Event 三种触发方式
+```mermaid
+flowchart LR
+    N0["巨型创单函数"]
+    N1["显式用例"]
+    N2["领域约束"]
+    N3["独立外部适配"]
+    N4["行为与风险复核"]
+    N0 --> N1
+    N1 --> N2
+    N2 --> N3
+    N3 --> N4
 ```
-
-这个结构好在哪里，用 2.2 的视角看非常清楚：
-
-- **职责归属没有歧义**。一个新需求来了，「这段代码该放哪」有明确答案，这是 2.2.1 的落地。
-- **依赖方向物理可见**。`domain` 不 import 任何其他 internal 包，`interfaces` 和 `infrastructure` 都依赖内层——Review 时一条 import 就能发现跨层泄漏。
-- **三种入口（HTTP/gRPC/Event）平级**，都只做协议转换后调用同一个 application service，不存在「Kafka 消费者里藏着一版业务逻辑」的隐式编排问题（2.2.2）。
-
-可以把这种清晰的分层结构与常见的反例对照：应用服务直接依赖持久化实现、业务规则散落在贫血对象之外。对照的重点是识别 2.3 所说的腐化信号，并根据当前约束确定足够清晰、可替换和可测试的目标形态，而不是照搬某个固定目录。
-
-### 2.6.2 领域模型：业务规则内聚，而不是散落在 setter 之外
-
-下面的 `Product` 聚合根示意 2.2.3「写业务语言」中的上架规则：
-
-```go
-// OnShelf 上架
-func (p *Product) OnShelf() error {
-	if p.status == ProductStatusOnShelf {
-		return errors.New("商品已上架")
-	}
-	if p.basePrice.Amount() <= 0 {
-		return errors.New("商品价格必须大于0")
-	}
-	if len(p.images) == 0 {
-		return errors.New("商品必须有至少一张图片")
-	}
-
-	p.status = ProductStatusOnShelf
-	p.updatedAt = time.Now()
-
-	p.addDomainEvent(ProductOnShelfEvent{
-		SKUID:     p.skuID.Value(),
-		OnShelfAt: p.updatedAt,
-	})
-
-	return nil
-}
-```
-
-这段代码值得走读的四个点：
-
-1. **不变量由聚合行为集中校验**。通过 `OnShelf()` 上架时会检查价格与图片，减少调用方自行重复实现规则。这里「基础价必须大于 0」是此商品示例的业务前提，不代表第 15 章的合法零元订单不可存在；零元订单还可能由优惠或其他政策形成。
-2. **状态迁移表达为业务动词**。`OnShelf()`、`OffShelf(reason)`、`UpdateBasePrice(price)`，读代码就是在读业务流程，没有任何技术噪音。
-3. **每次状态变更留下领域事件**。事件在聚合内部积累，由应用层统一发布——「业务事实已经发生」这件事被显式建模，而不是散落在各处 `kafka.Send()`。
-4. **未导出字段 + 受控行为方法**。跨包调用者不能直接改写未导出状态，但同包代码和持久化恢复仍要遵守校验。Go 的包访问边界不是业务不变量的编译期证明，结构体零值也不会自动经过构造函数。[10]
-
-### 2.6.3 值对象：让非法输入在构造时就失败
-
-金额值对象可以用下面的方式表达：
-
-```go
-// Price 值对象（使用分为单位，避免浮点精度问题）
-type Price struct {
-	amount   int64  // 金额（分）
-	currency string // 货币（CNY）
-}
-
-func NewPrice(amount int64, currency string) (Price, error) {
-	if currency == "" {
-		currency = "CNY"
-	}
-	price := Price{amount: amount, currency: currency}
-	if err := price.Validate(); err != nil {
-		return Price{}, err
-	}
-	return price, nil
-}
-
-func (p Price) Validate() error {
-	if p.amount < 0 {
-		return errors.New("价格不能为负数")
-	}
-	if p.currency != "CNY" {
-		return errors.New("此示例只支持币种 CNY")
-	}
-	return nil
-}
-```
-
-两个设计决策都值得在 Review 中坚持：
-
-- **此示例的 CNY 金额用「分」存 int64，不用 float64**。多币种系统需要显式管理最小货币单位、精度、舍入和溢出边界，不能把「分」推广到所有币种。第 13 章将进一步讨论计价和退款分摊。
-- **校验集中，但不假定构造入口不可绕过**。`NewPrice` 是推荐入口；`Price{}`、`var p Price` 仍能产生币种为空的零值，同包代码也可以直接构造字段。因此零值不代表有效交易价格，Repository 恢复后和进入交易计算前需要调用相同的校验。请求中省略币种可按本示例默认 CNY，但恢复一条缺失币种的历史记录时不能静默补成 CNY。[10]
-
-| 边界输入或动作 | 本示例应如何处理 |
-| --- | --- |
-| `NewPrice(-1, "CNY")` | 拒绝负价格 |
-| `Price{}.Validate()` | 拒绝未初始化币种 |
-| 从存储恢复金额但币种缺失 | 校验失败并进入数据修复，不推测币种 |
-| `NewPrice(0, "CNY")` | 允许零值金额；能否上架或成交由相应业务规则决定 |
-| 优惠减免或退款分录 | 使用各自语义与方向，不机械套用商品 Price 的非负规则 |
-
-这组校验用于降低非法状态入口，不宣称所有非法输入已经在类型系统中被排除。以下仍是教学片段，不是完整的多币种金额库。
-
-### 2.6.4 应用服务：编排显式、依赖抽象、失败语义清楚
-
-下面的 `ProductService` 示意一个符合 2.2.2 的用例编排层：
-
-```go
-// EventPublisher is owned by the application layer.
-// Infrastructure adapters such as KafkaProducer implement it.
-type EventPublisher interface {
-	Publish(ctx context.Context, event domain.DomainEvent) error
-	PublishBatch(ctx context.Context, events []domain.DomainEvent) error
-}
-
-type ProductService struct {
-	repo           domain.ProductRepository
-	eventPublisher EventPublisher
-}
-
-func (s *ProductService) CreateProduct(ctx context.Context, req *dto.CreateProductRequest) (*dto.CreateProductResponse, error) {
-	// Step 1: 创建领域对象（校验和不变量在领域层完成）
-	product := domain.NewProduct(skuID, spu, req.SupplierSKU, price, specs)
-
-	// Step 2: 保存聚合根
-	if err := s.repo.Save(ctx, product); err != nil {
-		return nil, fmt.Errorf("保存商品失败: %w", err)
-	}
-
-	// Step 3: 发布聚合中积累的领域事件
-	if err := s.publishDomainEvents(ctx, product); err != nil {
-		...
-	}
-}
-```
-
-对应 2.4.3 和 2.4.4，这段代码的三个好习惯：
-
-- **接口在使用方定义**。`EventPublisher` 接口声明在 application 层、由 infrastructure 的 KafkaProducer 实现——依赖方向向内，单元测试时可以注入内存假实现，不需要起 Kafka。
-- **错误用 `%w` 包装并带业务语义**。`保存商品失败: %w` 既保留了错误链可供日志追溯，又给上层提供了可判断的上下文。
-- **流程步骤一眼可读**。建领域对象 → 保存 → 发事件，顺序显式。编排层的职责是「编排」，不是「什么都干」。
-
-这里还必须补充一个事务边界：如果 `Save` 只保存聚合，而 `publishDomainEvents` 直接调用 Kafka，那么数据库提交成功、消息发布失败时仍然会产生丢消息风险。生产实现应当在保存聚合的本地事务中同时写入 Outbox，再由 Worker 异步投递并更新发送状态。应用服务负责表达“保存事实并留下待发布事件”，基础设施负责可靠投递，不应把两者简化成一次普通函数调用。
-
-### 2.6.5 测试：好结构让测试自然存在
-
-2.4.4 说「可测试性是架构清晰的副产品」。下面的测试片段示意如何在不依赖外部服务的情况下验证核心业务行为：
-
-```go
-func TestProductCenterPublishesSnapshotAndOutbox(t *testing.T) {
-	repo := persistence.NewProductCenterRepository()   // 内存实现
-	svc := NewProductCenterService(repo)
-
-	result, err := svc.PublishCommand(ctx, domain.PublishProductVersionCommand{...})
-
-	// 断言发布版本递增、快照内容正确、Outbox 事件已写入
-	snapshot, _ := repo.GetSnapshot(ctx, result.ItemID, result.PublishVersion)
-	events, _ := repo.ListOutbox(ctx, domain.OutboxPending)
-	...
-}
-```
-
-能写出这种测试，前提是前面所有的结构决策都做对了：依赖接口注入、核心逻辑不碰全局状态、Repository 有内存实现。反过来，2.7.1 节（下单反例）里那个把一切都揉在 Handler 里的写法，你想给它补一个「库存不足」的单元测试都无从下手——只能起数据库做脆弱的集成测试。**测试写不出来，往往就是结构腐化最早的报警器。**
-
-### 2.6.6 把原则迁移到自己的代码
-
-读完片段后，可以选一个已有业务改动，沿着同一组问题做 Review：入口层是否只处理协议，应用层是否显式编排，领域对象是否守住不变量，基础设施依赖是否通过边界隔离。对照本团队的目录约定和测试方式，记录需要调整的职责；不要把本节的示意目录当作必须照搬的项目模板。
-
----
-
-## 2.7 动态演进：电商下单场景里的编码、重构与 Review
 
 为了把原则落到具体场景，下面用一个简化的下单流程说明“代码怎么写”和“Review 怎么看”。
 
-### 2.7.1 一个不健康的实现
+<a id="271-一个不健康的实现"></a>
+### 2.6.1 一个不健康的实现
 
 ```go
 func (h *OrderHandler) Create(c *gin.Context) {
@@ -765,7 +815,8 @@ func (h *OrderHandler) Create(c *gin.Context) {
 - 没有超时、幂等、日志和观测点；
 - 几乎无法只针对业务规则编写单元测试。
 
-### 2.7.2 如果这是线上老代码，应该怎么重构
+<a id="272-如果这是线上老代码应该怎么重构"></a>
+### 2.6.2 如果这是线上老代码，应该怎么重构
 
 真实团队里更常见的情况不是“从零开始写一个更好的版本”，而是坏代码已经在线上跑了很久，周围还挂着依赖、监控、补偿脚本和历史调用。这个时候，最危险的做法往往不是不动，而是上来就想一口气彻底重写。
 
@@ -777,13 +828,14 @@ func (h *OrderHandler) Create(c *gin.Context) {
 4. 明确错误语义和幂等语义，让旧逻辑至少先变得可判断。
 5. 补上关键路径测试和最小观测点，再用按抽象分支、灰度或双跑继续替换内部实现。
 
-特征测试不一定一开始就漂亮。它的任务是记录系统当前对外表现，例如重复请求是否返回同一个订单号、库存不足时返回什么错误、计价超时时订单是否会落库。对一个没有测试的遗留模块来说，先把这些行为固定下来，通常比一开始就追求理想的单元测试更现实。Michael Feathers 将这种能够插入测试、替换依赖和打破耦合的位置称为“接缝”（Seam），它是遗留代码安全演进的重要入口。[5]
+特征测试不一定一开始就漂亮。它的任务是记录系统当前对外表现，例如重复请求是否返回同一个订单号、库存不足时返回什么错误、计价超时时订单是否会落库。对一个没有测试的遗留模块来说，先把这些行为固定下来，通常比一开始就追求理想的单元测试更现实。Michael Feathers 将这种能够插入测试、替换依赖和打破耦合的位置称为“接缝”（Seam），它是遗留代码安全演进的重要入口。[[8]](#ref-8)
 
 每一步重构都应有停止条件：测试结果没有扩大差异，关键指标没有恶化，旧路径仍然可以回滚，且新边界已经能够承接下一次需求。没有停止条件的重构，很容易从“降低风险”变成“借重构之名扩大变更范围”。
 
 这一阶段的目标不是“一次性得到完美代码”，而是让这段链路重新进入可控状态：可以测、可以审、可以继续演进。
 
-### 2.7.3 更合理的拆分
+<a id="273-更合理的拆分"></a>
+### 2.6.3 更合理的拆分
 
 重构前后最重要的变化不是文件数量增加，而是依赖方向和副作用位置变得可见：
 
@@ -878,7 +930,8 @@ func (uc *PlaceOrderUseCase) Execute(ctx context.Context, cmd PlaceOrderCommand)
 
 经过上述拆分，下单链路已经体现了第 2.6 节所讨论的应用层、领域层和基础设施边界。第 2.6 节说明目标职责如何表达，本节说明团队如何从现状安全地演进到目标形态。
 
-### 2.7.4 Reviewer 在这个场景里应该怎么提问
+<a id="274-reviewer-在这个场景里应该怎么提问"></a>
+### 2.6.4 Reviewer 在这个场景里应该怎么提问
 
 看到类似下单链路时，Reviewer 至少应该追问这些问题：
 
@@ -890,7 +943,8 @@ func (uc *PlaceOrderUseCase) Execute(ctx context.Context, cmd PlaceOrderCommand)
 
 这些问题的价值远高于“变量名是不是更短一点”。
 
-### 2.7.5 重构完成的判断与复盘
+<a id="275-重构完成的判断与复盘"></a>
+### 2.6.5 重构完成的判断与复盘
 
 重构完成不等于“所有旧代码都已经删除”，而是新边界已经成为默认落点，旧路径已经不再承接新增业务，并且团队拥有删除它的条件。可以用下面的结果判断是否达到阶段目标：
 
@@ -904,48 +958,47 @@ func (uc *PlaceOrderUseCase) Execute(ctx context.Context, cmd PlaceOrderCommand)
 
 ---
 
-## 2.8 常见误区与团队实践建议
+## 2.7 失败处理、测试与变更治理
 
-### 2.8.1 误区一：把 Review 当审批，不当协作
+图 2-7：失败处理、测试与变更治理的关键关系。
 
-有些团队把 Review 理解成“有人点了 Approve 就行”，于是流程是有了，质量却没有提升。真正有效的 Review 应该是共同发现风险、澄清设计和统一标准，而不是机械签字。
+```mermaid
+flowchart LR
+    N0["确定性单元检查"]
+    N1["契约验证"]
+    N2["集成故障场景"]
+    N3["上线观测"]
+    N0 --> N1
+    N1 --> N2
+    N2 --> N3
+```
 
-### 2.8.2 误区二：用 Review 替代设计
+<a id="265-测试好结构让测试自然存在"></a>
+### 2.7.1 测试：好结构让测试自然存在
 
-如果一个 PR 到了 Review 阶段才第一次暴露“模块边界错了”“方案方向不对”，说明前面的设计沟通已经缺位。Review 可以发现架构偏移，但不应该承担完整设计工作的全部责任。
 
-更稳妥的做法是：
+2.4.4 说「可测试性是架构清晰的副产品」。下面的测试片段示意如何在不依赖外部服务的情况下验证核心业务行为：
 
-- 大改动先有 TD 或 RFC；
-- 中等改动先在 Issue、文档或评论里对齐边界；
-- PR Review 重点核对“实现是否符合设计”，而不是从零开始发明设计。
+```go
+func TestProductCenterPublishesSnapshotAndOutbox(t *testing.T) {
+	repo := persistence.NewProductCenterRepository()   // 内存实现
+	svc := NewProductCenterService(repo)
 
-### 2.8.3 误区三：提交太大，导致没人真看
+	result, err := svc.PublishCommand(ctx, domain.PublishProductVersionCommand{...})
 
-如果团队长期接受超大 PR，最终结果通常是：
+	// 断言发布版本递增、快照内容正确、Outbox 事件已写入
+	snapshot, _ := repo.GetSnapshot(ctx, result.ItemID, result.PublishVersion)
+	events, _ := repo.ListOutbox(ctx, domain.OutboxPending)
+	...
+}
+```
 
-- Reviewer 只看自己熟悉的几处；
-- 边界性问题被“以后再说”跳过；
-- 真正复杂的改动在匆忙中直接进入主干。
+能写出这种测试，前提是前面所有的结构决策都做对了：依赖接口注入、核心逻辑不碰全局状态、Repository 有内存实现。反过来，2.7.1 节（下单反例）里那个把一切都揉在 Handler 里的写法，你想给它补一个「库存不足」的单元测试都无从下手——只能起数据库做脆弱的集成测试。**测试写不出来，往往就是结构腐化最早的报警器。**
 
-团队应该把“小步可审查”当成明确要求，而不是个人习惯。
 
-### 2.8.4 误区四：把风格争议交给人肉争论
+<a id="286-推荐的自动化守护工具与规范"></a>
+### 2.7.2 推荐的自动化守护工具与规范
 
-缩进、换行、 import 排序、基础 lint 规则，尽量交给自动化工具。人工注意力很贵，应该用来识别架构偏移、错误语义和未来维护成本，而不是反复争论空格。
-
-### 2.8.5 建议建立团队级样例、重构预算与评审文化
-
-单靠口头要求，很难稳定提升团队编码、重构和 Review 水平。更有效的做法通常包括：
-
-- 为高风险场景维护 Review Checklist；
-- 为历史包袱最重的模块预留明确的重构预算，而不是永远让它排在需求之后；
-- 在复盘中把真实事故沉淀成新的评审规则；
-- 鼓励 Reviewer 提出基于风险的意见，而不是只给抽象评价。
-
-最好的 Review 文化，不是“大家都很严格”，而是“大家知道为什么严格、严格在什么地方”。
-
-### 2.8.6 推荐的自动化守护工具与规范
 
 人肉 Checklist 适合建立共同语言，但不适合承担所有重复检查。团队可以把工具和人工 Review 按照“机器查确定性问题，人查语义和取舍”的原则分工：
 
@@ -958,7 +1011,7 @@ func (uc *PlaceOrderUseCase) Execute(ctx context.Context, cmd PlaceOrderCommand)
 | Code Review 流程 | Google Engineering Practices | Change List 是否足够小，Author 和 Reviewer 是否提供了必要证据 |
 | 重构查询 | Refactoring.com、Refactoring.guru | 是否选用了行为保持的重构手法，而不是扩大变更范围 |
 
-Google 的 Code Review 指南把“持续提升代码库整体健康度”作为评审标准，同时也提醒团队不能为了追求局部完美而阻止所有交付。[6] 这意味着 CI 门禁需要有边界：编译失败、禁止依赖和核心测试失败可以直接阻止合并；复杂度趋势、技术债例外和非关键覆盖率则更适合作为可见的治理指标。
+Google 的 Code Review 指南把“持续提升代码库整体健康度”作为评审标准，同时也提醒团队不能为了追求局部完美而阻止所有交付。[[7]](#ref-7) 这意味着 CI 门禁需要有边界：编译失败、禁止依赖和核心测试失败可以直接阻止合并；复杂度趋势、技术债例外和非关键覆盖率则更适合作为可见的治理指标。
 
 PR 模板也不应只要求 Author 勾选“已测试”。对涉及核心链路的改动，至少应要求作者回答：
 
@@ -973,7 +1026,10 @@ PR 模板也不应只要求 Author 勾选“已测试”。对涉及核心链路
 
 最后一项不是为了追踪工具使用，而是要求 Author 对验证证据负责。AI 可以帮助生成代码，却不能替 Author 对业务行为签字。
 
-### 2.8.7 团队如何把 AI 纳入工程流程
+
+<a id="287-团队如何把-ai-纳入工程流程"></a>
+### 2.7.3 团队如何把 AI 纳入工程流程
+
 
 团队不必把 AI 编程单独变成一套神秘流程，可以把它纳入既有的软件交付环：
 
@@ -985,17 +1041,20 @@ PR 模板也不应只要求 Author 勾选“已测试”。对涉及核心链路
 
 这里的关键不是限制工具，而是限制未经验证的变化范围。AI 越擅长生成大批代码，团队越应该要求每次提交都能说明“改变了什么、没有改变什么、如何证明”。
 
-### 2.8.8 用预算和指标保护重构时间
+## 2.8 方法论总结与评审清单
 
-重构预算不能只写成“有空再做”。团队可以为高风险模块设置季度预算，并把预算和可观察指标联系起来：一次需求从开始到合并需要多少时间，Reviewer 需要多少轮才能理解，关键模块的缺陷逃逸率如何变化，架构例外是否按期删除，发布后回滚和人工补偿是否减少。指标的作用是帮助团队判断“是否值得继续投入”，而不是把工程师变成追逐数字的人。
+图 2-8：方法论总结与评审清单的关键关系。
 
-同样，测试覆盖率不能独立证明代码安全。一个没有覆盖异常分支的整洁测试套件，可能比覆盖率较低但覆盖关键业务不变量的测试更危险；一个 PR 平均很小，也不代表它没有把数据迁移、接口兼容和回滚问题藏在脚本之外。因此，指标必须和案例、故障复盘及 Review 证据一起解释。
-
-当模块的变更耗时、线上风险和认知负担持续上升时，团队应把它视为架构信号，重新评估边界和所有权，而不是要求个人“写得更仔细”。这会把重构从临时的个人偏好，转化为可以被管理、被复盘和被持续改进的工程能力。
-
----
-
-## 2.9 本章小结
+```mermaid
+flowchart LR
+    N0["职责清楚"]
+    N1["依赖受控"]
+    N2["失败可解释"]
+    N3["变更可验证"]
+    N0 --> N1
+    N1 --> N2
+    N2 --> N3
+```
 
 编码、重构与 Code Review 不是架构之后的附属环节，而是架构能否真正落地的主战场。一个团队如果只会写设计文档，却不能持续写出边界清晰、错误可控、便于重构和审查的代码，系统质量最终仍会滑向混乱。
 
@@ -1017,68 +1076,31 @@ PR 模板也不应只要求 Author 勾选“已测试”。对涉及核心链路
 
 工程机制的价值，就是让正确做法更容易发生，让错误做法更早暴露。
 
-## 2.10 延伸阅读与经典方法论索引
+<a id="2105-参考资料"></a>
+## 2.9 参考资料
 
-代码质量与演进能力不是一组可以一次性背完的规则，而是软件工程长期积累的判断框架。本章只提取与当前论点直接相关的部分，读者可以按问题继续深入。书籍中的原则存在差异，尤其是“方法应该多长”“应该先拆分还是先集中复杂度”等问题，不宜脱离上下文机械执行；阅读时应比较它们各自解决的复杂度来源，再回到业务边界和变更成本做选择。
+图 2-9：来源支撑的论点范围。来源直接支持概念和机制，本章的业务组合、容量假设与失败处理选择属于场景推导。
 
-### 2.10.1 设计、抽象与领域模型
+```mermaid
+flowchart TB
+    S0["来源 5,6"] --> C0["建模与历史解释"]
+    C0 --> V["本章模型、取舍与案例验证"]
+    S1["来源 7"] --> C1["运行与验证"]
+    C1 --> V["本章模型、取舍与案例验证"]
+```
 
-| 主题 | 推荐资料 | 与本章的映射 |
-| --- | --- | --- |
-| 深层模块与认知负荷 | John Ousterhout，《A Philosophy of Software Design》第二版，[作者主页](https://web.stanford.edu/~ouster/cgi-bin/book.php) | 支撑 2.2 的边界、2.4.2 的变化隔离和“不要为了复用而制造浅层模块”。 |
-| 代码整洁与职责 | Robert C. Martin，《Clean Code》 | 用于理解命名、函数职责和可读性；应与深层模块观点结合，而不是把短函数当作绝对目标。 |
-| 实用主义与重复控制 | Andrew Hunt、David Thomas，《The Pragmatic Programmer》20 周年版，[出版社页面](https://books.pragprog.com/titles/tpp20/the-pragmatic-programmer-20th-anniversary-edition/) | 支撑 DRY、KISS、正交性、可逆性和 Boy Scout Rule；适合对应 2.3 与 2.4 的小步改进。 |
-| 领域驱动设计 | Eric Evans，《Domain-Driven Design》，[O'Reilly 页面](https://www.oreilly.com/library/view/domain-driven-design-tackling/0321125215/title.html) | 支撑通用语言、聚合、值对象和领域边界，主要对应 2.2 和 2.6。 |
-| DDD 工程实现 | Vaughn Vernon，《Implementing Domain-Driven Design》，[InformIT 样章](https://www.informit.com/content/images/9780321834577/samplepages/0321834577.pdf) | 补充聚合、应用服务、仓储和领域事件的工程落地，帮助读者理解 2.6 中示例的取舍。 |
+1. <a id="ref-1"></a> Go Team, “The Go Programming Language Specification”: Exported identifiers、Composite literals、The zero value, [原始资料](https://go.dev/ref/spec)，核验日期：2026-10-09。用于说明包访问边界与零值语义，不将封装误写成业务不变量的编译期保证。
 
-### 2.10.2 重构、遗留系统与演进式架构
+2. <a id="ref-2"></a> John Ousterhout, *A Philosophy of Software Design*, 2nd ed., Yaknyam Press, 2021, [原始资料](https://web.stanford.edu/~ouster/cgi-bin/book.php)。
 
-| 主题 | 推荐资料 | 与本章的映射 |
-| --- | --- | --- |
-| 代码坏味道与行为保持重构 | Martin Fowler，《Refactoring》第二版，[作者页面](https://www.martinfowler.com/books/refactoring.html)；[在线重构目录](https://refactoring.com/catalog/) | 支撑 2.3.1 的腐化信号和 2.3.3 的原子化重构。重构的关键是保持可验证的外部行为，而不是一次性重写。 |
-| 无测试遗留代码 | Michael Feathers，《Working Effectively with Legacy Code》，[Pearson 页面](https://www.pearson.com/en-us/subject-catalog/p/working-effectively-with-legacy-code/P200000008984) | 支撑 2.7.2 的特征测试、接缝、依赖打破和渐进式迁移。 |
-| 渐进式替换 | Martin Fowler，[Strangler Fig Application](https://martinfowler.com/bliki/StranglerFigApplication.html) | 支撑 2.3.4 的绞杀者模式，重点关注风险分散、边界切片和回滚条件。 |
-| 演进式架构 | Neal Ford、Rebecca Parsons、Patrick Kua 等，《Building Evolutionary Architectures》第二版，[O'Reilly 页面](https://www.oreilly.com/library/view/building-evolutionary-architectures/9781492097532/) | 支撑 2.4.6 的 Architecture Fitness Functions，以及用自动化约束保护长期演进。 |
+3. <a id="ref-3"></a> Neal Ford, Rebecca Parsons, Patrick Kua, *Building Evolutionary Architectures*, O’Reilly Media, 2017, [原始资料](https://www.oreilly.com/library/view/building-evolutionary-architectures/9781491986356/)。
 
-### 2.10.3 Code Review、Go 工程与在线指南
+4. <a id="ref-4"></a> Uber, “Uber Go Style Guide”, [原始资料](https://github.com/uber-go/guide/blob/master/style.md)。
 
-| 主题 | 推荐资料 | 与本章的映射 |
-| --- | --- | --- |
-| Code Review 标准 | Google，[Engineering Practices Documentation](https://google.github.io/eng-practices/)；[The Standard of Code Review](https://google.github.io/eng-practices/review/reviewer/standard.html) | 支撑 2.5 和 2.8：Review 的目标是持续提升代码库整体健康度，同时保持交付能力和沟通效率。 |
-| Code Review 实证研究 | Google，[Modern Code Review: A Case Study at Google](https://storage.googleapis.com/gweb-research2023-media/pubtools/4476.pdf) | 说明 Review 除了发现缺陷，还承担设计一致性、测试充分性、安全和知识传播等作用。 |
-| Go 工程规范 | Uber，[Uber Go Style Guide](https://github.com/uber-go/guide/blob/master/style.md) | 配合 2.6 的 Go 示例，参考错误处理、并发、包命名、测试表和 Lint 配置；不把团队规范误写成语言标准。 |
-| 重构与模式图解 | [Refactoring.guru](https://refactoring.guru/) | 作为快速查询工具，用于查阅坏味道、重构手法和常见设计模式；复杂场景仍应回到原始书籍和业务约束。 |
+5. <a id="ref-5"></a> Martin Fowler, *Refactoring*, 2nd ed., Addison-Wesley, 2018, [原始资料](https://www.martinfowler.com/books/refactoring.html)。
 
-### 2.10.4 本章方法论的使用顺序
+6. <a id="ref-6"></a> Martin Fowler, “Strangler Fig Application”, [原始资料](https://martinfowler.com/bliki/StranglerFigApplication.html)。
 
-遇到一段难以修改的代码时，可以按下面的顺序阅读和行动：
+7. <a id="ref-7"></a> Google, “The Standard of Code Review”, [原始资料](https://google.github.io/eng-practices/review/reviewer/standard.html)。
 
-1. 先用 Ousterhout、Evans 和 Vernon 的观点判断边界、职责和业务模型是否清楚。
-2. 再用 Fowler 和 Feathers 的方法寻找坏味道、接缝和可插入测试的位置。
-3. 如果改动跨越模块或服务，使用 Branch by Abstraction、Strangler Fig 或 Shadow Run 设计迁移路径。
-4. 用 Google Code Review Guide 和本章 Checklist 组织人类评审。
-5. 用 Fitness Functions、Lint、依赖检查和测试把已经达成的共识固定下来。
-
-这套顺序的目的不是增加流程，而是避免把所有问题都推给最后一次 PR Review：设计问题应尽量在设计阶段暴露，结构问题应在重构阶段收口，确定性的规则应由 CI 执行，剩下的业务取舍才值得消耗专家的人工注意力。
-
-### 2.10.5 参考资料
-
-[1] Martin Fowler, *Refactoring*, 2nd ed., Addison-Wesley, 2018, https://www.martinfowler.com/books/refactoring.html。
-
-[2] Martin Fowler, “Strangler Fig Application”, https://martinfowler.com/bliki/StranglerFigApplication.html。
-
-[3] Neal Ford, Rebecca Parsons, Patrick Kua, *Building Evolutionary Architectures*, O’Reilly Media, 2017, https://www.oreilly.com/library/view/building-evolutionary-architectures/9781491986356/。
-
-[4] Uber, “Uber Go Style Guide”, https://github.com/uber-go/guide/blob/master/style.md。
-
-[5] Michael Feathers, *Working Effectively with Legacy Code*, Prentice Hall, 2004, https://www.pearson.com/en-us/subject-catalog/p/working-effectively-with-legacy-code/P200000000297。
-
-[6] Google, “The Standard of Code Review”, https://google.github.io/eng-practices/review/reviewer/standard.html。
-
-[7] John Ousterhout, *A Philosophy of Software Design*, 2nd ed., Yaknyam Press, 2021, https://web.stanford.edu/~ouster/cgi-bin/book.php。
-
-[8] Eric Evans, *Domain-Driven Design: Tackling Complexity in the Heart of Software*, Addison-Wesley, 2003, https://www.domainlanguage.com/ddd/。
-
-[9] Vaughn Vernon, *Implementing Domain-Driven Design*, Addison-Wesley, 2013, https://www.pearson.com/en-us/subject-catalog/p/implementing-domain-driven-design/P200000009616。
-
-[10] Go Team, “The Go Programming Language Specification”: Exported identifiers、Composite literals、The zero value, https://go.dev/ref/spec，核验日期：2026-10-09。用于说明包访问边界与零值语义，不将封装误写成业务不变量的编译期保证。
+8. <a id="ref-8"></a> Michael Feathers, *Working Effectively with Legacy Code*, Prentice Hall, 2004, [原始资料](https://www.pearson.com/en-us/subject-catalog/p/working-effectively-with-legacy-code/P200000000297)。

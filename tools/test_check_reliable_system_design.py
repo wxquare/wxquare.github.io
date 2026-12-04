@@ -52,6 +52,16 @@ class SystemDesignPrimerCheckerTest(unittest.TestCase):
         self.assertTrue(any("一级标题" in error for error in errors))
         self.assertTrue(any("二级标题" in error for error in errors))
 
+    def test_hidden_anchor_attributes_do_not_count_but_visible_html_text_does(self):
+        text = '正文<a id="历史中文锚点"></a><span>可见文字</span>'
+        self.assertEqual(MODULE.count_core_chinese_chars(text), 6)
+
+    def test_final_profile_keeps_sixteen_chapters_and_user_budgets(self):
+        self.assertEqual(MODULE.EXPECTED_CHAPTERS, tuple(range(1, 17)))
+        for number in range(4, 11):
+            self.assertEqual(MODULE._length_limits(number), (20_000, 22_000))
+        self.assertEqual(MODULE.CHAPTER_SPEC[16][0], 'part02/16-ecommerce-order-fulfillment.md')
+
     def test_core_count_excludes_code_urls_and_reference_section(self):
         text = """# 第 1 章
 
@@ -86,6 +96,139 @@ class SystemDesignPrimerCheckerTest(unittest.TestCase):
             errors = MODULE.validate_citation_numbers(path)
 
         self.assertEqual(errors, [f"{path}: 正文引用 [2] 没有对应的参考资料条目"])
+
+
+class DiagramAcceptanceTest(unittest.TestCase):
+    def check(self, text, assets=()):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "chapter.md"
+            path.write_text(text, encoding="utf-8")
+            for asset in assets:
+                (path.parent / asset).write_text("<svg/>", encoding="utf-8")
+            return MODULE.validate_diagram_coverage(path)
+
+    def test_neighbor_figure_cannot_cover_query_or_references(self):
+        text = "# 第9章\n## 9.1 准备\n```mermaid\nflowchart LR\nA[事实] --> B[投影]\n```\n## 9.2 查询\n|表|表|\n## 9.3 参考资料\n[1] 来源\n"
+        errors = self.check(text)
+        self.assertEqual(len(errors), 2)
+        self.assertTrue(any("9.2" in e for e in errors))
+        self.assertTrue(any("9.3" in e for e in errors))
+
+    def test_h3_figure_covers_only_its_parent(self):
+        text = "## 8.1 执行\n### 细节\n```mermaid\nsequenceDiagram\n A->>B: 领取\n```\n## 8.2 恢复\n"
+        errors = self.check(text)
+        self.assertEqual(len(errors), 1)
+        self.assertIn("8.2", errors[0])
+
+    def test_nested_code_and_comments_are_not_figures_or_headings(self):
+        text = "## 8.1 执行\n````markdown\n## 假标题\n```mermaid\nflowchart LR\nA --> B\n```\n````\n<!--\n## 注释\n![假图](fake.svg)\n-->\n"
+        errors = self.check(text)
+        self.assertEqual(len(errors), 1)
+        self.assertIn("8.1", errors[0])
+
+    def test_empty_unclosed_and_unknown_diagrams_fail(self):
+        for body in ("```mermaid\n```", "```mermaid\nflowchart LR\nA --> B", "```mermaid\nnot-a-diagram\nA --> B\n```", "```mermaid\nflowchart LR\n```"):
+            with self.subTest(body=body):
+                self.assertTrue(self.check("## 1.1 模型\n" + body))
+
+    def test_tilde_and_long_fences_are_supported(self):
+        for fence in ("~~~", "````"):
+            text = f"## 1.1 模型\n{fence}mermaid\nflowchart LR\nA[来源] --> B[结果]\n{fence}\n"
+            self.assertEqual(self.check(text), [])
+
+    def test_missing_local_asset_fails_but_existing_asset_passes(self):
+        self.assertTrue(self.check("## 1.1 模型\n![模型](model.svg)\n"))
+        self.assertEqual(self.check("## 1.1 模型\n![模型](model.svg)\n", ["model.svg"]), [])
+
+    def test_reusing_same_diagram_in_another_h2_fails(self):
+        figure = "```mermaid\nflowchart LR\nA[事实] --> B[结果]\n```\n"
+        self.assertTrue(self.check("## 1.1 模型\n" + figure + "## 1.2 总结\n" + figure))
+
+    def test_mermaid_labels_count_and_code_bibliography_do_not(self):
+        text = "正文\n```mermaid\nflowchart LR\nA[事实] --> B[投影]\n```\n```sql\nSELECT 中文代码;\n```\n## 参考资料\n[1] 中文来源\n"
+        self.assertEqual(MODULE.count_core_chinese_chars(text), 6)
+
+    def test_comment_frontmatter_and_navigation_are_not_core(self):
+        text = "---\ntitle: 中文标题\n---\n正文\n<!-- 隐藏文字 -->\n<!-- cross-navigation:start -->\n跳转说明\n<!-- cross-navigation:end -->\n"
+        self.assertEqual(MODULE.count_core_chinese_chars(text), 2)
+
+    def test_ordinary_fences_hide_reference_like_headings(self):
+        text = "正文\n````markdown\n## 参考资料\n```python\n假正文\n```\n````\n后文\n"
+        self.assertEqual(MODULE.count_core_chinese_chars(text), 4)
+
+    def test_linked_references_are_resolved_and_unused_detected(self):
+        text = '# 第1章\n论点[[1]](#ref-1)。\n## 1.9 参考资料\n1. <a id="ref-1"></a> [来源](https://example.com/1)\n'
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "chapter.md"
+            path.write_text(text)
+            self.assertEqual(MODULE.validate_citation_numbers(path), [])
+            path.write_text(text + '2. <a id="ref-2"></a> [未用](https://example.com/2)\n')
+            self.assertTrue(any("未被正文" in e for e in MODULE.validate_citation_numbers(path)))
+
+    def test_duplicate_and_dangling_reference_anchors_fail(self):
+        text = '# 第1章\n论点[[1]](#ref-7)。\n## 1.9 参考资料\n1. <a id="ref-1"></a> [来源](https://example.com/1)\n2. <a id="ref-1"></a> [重复](https://example.com/2)\n'
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "chapter.md"
+            path.write_text(text)
+            errors = MODULE.validate_citation_numbers(path)
+            self.assertTrue(any("重复" in e for e in errors))
+            self.assertTrue(any("ref-7" in e for e in errors))
+
+
+class AcceptanceReviewRegressionTest(unittest.TestCase):
+    check = DiagramAcceptanceTest.check
+    def test_inline_code_and_unclosed_comment_cannot_supply_figure(self):
+        for text in ('## 1.1 模型\n`![例子](model.svg)`\n', '## 1.1 模型\n<!-- ![例子](model.svg)\n'):
+            with self.subTest(text=text):
+                self.assertTrue(self.check(text, ['model.svg']))
+
+    def test_invalid_graph_statement_cannot_supply_figure(self):
+        self.assertTrue(self.check('## 1.1 模型\n```mermaid\nflowchart LR\n!!!\n```\n'))
+
+    def test_indented_and_setext_h2_are_checked(self):
+        errors=self.check('  ## 1.1 模型\n\n查询\n---\n')
+        self.assertEqual(len(errors), 2)
+
+    def test_comment_cannot_disguise_duplicate_diagram(self):
+        a='```mermaid\nflowchart LR\nA[事实] --> B[结果]\n'
+        self.assertTrue(self.check('## 1.1 模型\n'+a+'```\n## 1.2 总结\n'+a+'%% 不同注释\n```\n'))
+
+    def test_comments_and_hidden_node_identifiers_do_not_inflate_count(self):
+        text='正文\n```mermaid\nflowchart LR\n隐藏标识[事实] --> B[结果]\n%% 不能算入正文\n```\n'
+        self.assertEqual(MODULE.count_core_chinese_chars(text),6)
+
+    def test_link_to_missing_anchor_fails_even_with_legacy_entry(self):
+        text='# 第1章\n论点[[1]](#ref-1)。\n## 参考资料\n[1] 来源\n'
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp)/'chapter.md';p.write_text(text)
+            self.assertTrue(any('ref-1' in e for e in MODULE.validate_citation_numbers(p)))
+
+    def test_bare_anchor_is_not_a_bibliography_entry(self):
+        text='# 第1章\n论点[[1]](#ref-1)。\n## 参考资料\n<a id="ref-1"></a>\n'
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp)/'chapter.md';p.write_text(text)
+            self.assertTrue(MODULE.validate_citation_numbers(p))
+
+
+class MarkdownBoundaryRegressionTest(unittest.TestCase):
+    check = DiagramAcceptanceTest.check
+
+    def test_indented_code_cannot_supply_a_diagram(self):
+        self.assertTrue(self.check('## 1.1 模型\n\n    ![例子](model.svg)\n', ['model.svg']))
+
+    def test_comment_literal_inside_code_cannot_hide_real_sections(self):
+        text='## 1.1 模型\n```html\n<!--\n```\n## 1.2 结果\n'
+        self.assertEqual(len(self.check(text)),2)
+
+    def test_same_named_id_does_not_remove_its_display_label(self):
+        text='正文\n```mermaid\nflowchart LR\n订单[订单] --> 投影\n```\n'
+        self.assertEqual(MODULE.count_core_chinese_chars(text),6)
+
+    def test_legacy_entry_cannot_lend_validity_to_an_empty_anchor(self):
+        text='# 第1章\n论点[[1]](#ref-1)。\n## 参考资料\n[1] 来源\n<a id="ref-1"></a>\n'
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp)/'chapter.md';p.write_text(text)
+            self.assertTrue(MODULE.validate_citation_numbers(p))
 
 
 if __name__ == "__main__":
