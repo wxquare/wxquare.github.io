@@ -1,0 +1,873 @@
+<!DOCTYPE HTML>
+<html lang="zh-CN" class="light sidebar-visible" dir="ltr">
+    <head>
+        <!-- Book generated using mdBook -->
+        <meta charset="UTF-8">
+        <title>第 8 章 任务调度与可靠执行：条件领取、租约隔离与检查点恢复 - System Design: Reliable Systems and E-Commerce Architecture</title>
+
+
+        <!-- Custom HTML head -->
+
+        <meta name="description" content="可靠系统设计与电商架构实践；覆盖系统设计方法论、生产可靠性、数据一致性、长流程治理与电商核心业务。">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="theme-color" content="#ffffff">
+
+        <link rel="icon" href="../favicon-de23e50b.svg">
+        <link rel="shortcut icon" href="../favicon-8114d1fc.png">
+        <link rel="stylesheet" href="../css/variables-8adf115d.css">
+        <link rel="stylesheet" href="../css/general-2459343d.css">
+        <link rel="stylesheet" href="../css/chrome-ae938929.css">
+        <link rel="stylesheet" href="../css/print-9e4910d8.css" media="print">
+
+        <!-- Fonts -->
+        <link rel="stylesheet" href="../fonts/fonts-9644e21d.css">
+
+        <!-- Highlight.js Stylesheets -->
+        <link rel="stylesheet" id="mdbook-highlight-css" href="../highlight-493f70e1.css">
+        <link rel="stylesheet" id="mdbook-tomorrow-night-css" href="../tomorrow-night-4c0ae647.css">
+        <link rel="stylesheet" id="mdbook-ayu-highlight-css" href="../ayu-highlight-3fdfc3ac.css">
+
+        <!-- Custom theme stylesheets -->
+
+
+        <!-- Provide site root and default themes to javascript -->
+        <script>
+            const path_to_root = "../";
+            const default_light_theme = "light";
+            const default_dark_theme = "navy";
+            window.path_to_searchindex_js = "../searchindex-8d7799ac.js";
+        </script>
+        <!-- Start loading toc.js asap -->
+        <script src="../toc-cb078a04.js"></script>
+    </head>
+    <body>
+    <div id="mdbook-help-container">
+        <div id="mdbook-help-popup">
+            <h2 class="mdbook-help-title">Keyboard shortcuts</h2>
+            <div>
+                <p>Press <kbd>←</kbd> or <kbd>→</kbd> to navigate between chapters</p>
+                <p>Press <kbd>S</kbd> or <kbd>/</kbd> to search in the book</p>
+                <p>Press <kbd>?</kbd> to show this help</p>
+                <p>Press <kbd>Esc</kbd> to hide this help</p>
+            </div>
+        </div>
+    </div>
+    <div id="mdbook-body-container">
+        <!-- Work around some values being stored in localStorage wrapped in quotes -->
+        <script>
+            try {
+                let theme = localStorage.getItem('mdbook-theme');
+                let sidebar = localStorage.getItem('mdbook-sidebar');
+
+                if (theme.startsWith('"') && theme.endsWith('"')) {
+                    localStorage.setItem('mdbook-theme', theme.slice(1, theme.length - 1));
+                }
+
+                if (sidebar.startsWith('"') && sidebar.endsWith('"')) {
+                    localStorage.setItem('mdbook-sidebar', sidebar.slice(1, sidebar.length - 1));
+                }
+            } catch (e) { }
+        </script>
+
+        <!-- Set the theme before any content is loaded, prevents flash -->
+        <script>
+            const default_theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? default_dark_theme : default_light_theme;
+            let theme;
+            try { theme = localStorage.getItem('mdbook-theme'); } catch(e) { }
+            if (theme === null || theme === undefined) { theme = default_theme; }
+            const html = document.documentElement;
+            html.classList.remove('light')
+            html.classList.add(theme);
+            html.classList.add("js");
+        </script>
+
+        <input type="checkbox" id="mdbook-sidebar-toggle-anchor" class="hidden">
+
+        <!-- Hide / unhide sidebar before it is displayed -->
+        <script>
+            let sidebar = null;
+            const sidebar_toggle = document.getElementById("mdbook-sidebar-toggle-anchor");
+            if (document.body.clientWidth >= 1080) {
+                try { sidebar = localStorage.getItem('mdbook-sidebar'); } catch(e) { }
+                sidebar = sidebar || 'visible';
+            } else {
+                sidebar = 'hidden';
+                sidebar_toggle.checked = false;
+            }
+            if (sidebar === 'visible') {
+                sidebar_toggle.checked = true;
+            } else {
+                html.classList.remove('sidebar-visible');
+            }
+        </script>
+
+        <nav id="mdbook-sidebar" class="sidebar" aria-label="Table of contents">
+            <!-- populated by js -->
+            <mdbook-sidebar-scrollbox class="sidebar-scrollbox"></mdbook-sidebar-scrollbox>
+            <noscript>
+                <iframe class="sidebar-iframe-outer" src="../toc.html"></iframe>
+            </noscript>
+            <div id="mdbook-sidebar-resize-handle" class="sidebar-resize-handle">
+                <div class="sidebar-resize-indicator"></div>
+            </div>
+        </nav>
+
+        <div id="mdbook-page-wrapper" class="page-wrapper">
+
+            <div class="page">
+                <div id="mdbook-menu-bar-hover-placeholder"></div>
+                <div id="mdbook-menu-bar" class="menu-bar sticky">
+                    <div class="left-buttons">
+                        <label id="mdbook-sidebar-toggle" class="icon-button" for="mdbook-sidebar-toggle-anchor" title="Toggle Table of Contents" aria-label="Toggle Table of Contents" aria-controls="mdbook-sidebar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M0 96C0 78.3 14.3 64 32 64H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32C14.3 128 0 113.7 0 96zM0 256c0-17.7 14.3-32 32-32H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32c-17.7 0-32-14.3-32-32zM448 416c0 17.7-14.3 32-32 32H32c-17.7 0-32-14.3-32-32s14.3-32 32-32H416c17.7 0 32 14.3 32 32z"/></svg></span>
+                        </label>
+                        <button id="mdbook-theme-toggle" class="icon-button" type="button" title="Change theme" aria-label="Change theme" aria-haspopup="true" aria-expanded="false" aria-controls="mdbook-theme-list">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M371.3 367.1c27.3-3.9 51.9-19.4 67.2-42.9L600.2 74.1c12.6-19.5 9.4-45.3-7.6-61.2S549.7-4.4 531.1 9.6L294.4 187.2c-24 18-38.2 46.1-38.4 76.1L371.3 367.1zm-19.6 25.4l-116-104.4C175.9 290.3 128 339.6 128 400c0 3.9 .2 7.8 .6 11.6c1.8 17.5-10.2 36.4-27.8 36.4H96c-17.7 0-32 14.3-32 32s14.3 32 32 32H240c61.9 0 112-50.1 112-112c0-2.5-.1-5-.2-7.5z"/></svg></span>
+                        </button>
+                        <ul id="mdbook-theme-list" class="theme-popup" aria-label="Themes" role="menu">
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-default_theme">Auto</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-light">Light</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-rust">Rust</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-coal">Coal</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-navy">Navy</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-ayu">Ayu</button></li>
+                        </ul>
+                        <button id="mdbook-search-toggle" class="icon-button" type="button" title="Search (`/`)" aria-label="Toggle Searchbar" aria-expanded="false" aria-keyshortcuts="/ s" aria-controls="mdbook-searchbar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M416 208c0 45.9-14.9 88.3-40 122.7L502.6 457.4c12.5 12.5 12.5 32.8 0 45.3s-32.8 12.5-45.3 0L330.7 376c-34.4 25.2-76.8 40-122.7 40C93.1 416 0 322.9 0 208S93.1 0 208 0S416 93.1 416 208zM208 352c79.5 0 144-64.5 144-144s-64.5-144-144-144S64 128.5 64 208s64.5 144 144 144z"/></svg></span>
+                        </button>
+                    </div>
+
+                    <h1 class="menu-title">System Design: Reliable Systems and E-Commerce Architecture</h1>
+
+                    <div class="right-buttons">
+                        <a href="../print.html" title="Print this book" aria-label="Print this book">
+                            <span class=fa-svg id="print-button"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M128 0C92.7 0 64 28.7 64 64v96h64V64H354.7L384 93.3V160h64V93.3c0-17-6.7-33.3-18.7-45.3L400 18.7C388 6.7 371.7 0 354.7 0H128zM384 352v32 64H128V384 368 352H384zm64 32h32c17.7 0 32-14.3 32-32V256c0-35.3-28.7-64-64-64H64c-35.3 0-64 28.7-64 64v96c0 17.7 14.3 32 32 32H64v64c0 35.3 28.7 64 64 64H384c35.3 0 64-28.7 64-64V384zm-16-88c-13.3 0-24-10.7-24-24s10.7-24 24-24s24 10.7 24 24s-10.7 24-24 24z"/></svg></span>
+                        </a>
+                        <a href="https://github.com/wxquare/wxquare.github.io" title="Git repository" aria-label="Git repository">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 496 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M165.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6zm-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3zm44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9zM244.8 8C106.1 8 0 113.3 0 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C428.2 457.8 496 362.9 496 252 496 113.3 383.5 8 244.8 8zM97.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1zm-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7zm32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1zm-11.4-14.7c-1.6 1-1.6 3.6 0 5.9 1.6 2.3 4.3 3.3 5.6 2.3 1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2z"/></svg></span>
+                        </a>
+
+                    </div>
+                </div>
+
+                <div id="mdbook-search-wrapper" class="hidden">
+                    <form id="mdbook-searchbar-outer" class="searchbar-outer">
+                        <div class="search-wrapper">
+                            <input type="search" id="mdbook-searchbar" name="searchbar" placeholder="Search this book ..." aria-controls="mdbook-searchresults-outer" aria-describedby="searchresults-header">
+                            <div class="spinner-wrapper">
+                                <span class=fa-svg id="fa-spin"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M304 48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zm0 416c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM48 304c26.5 0 48-21.5 48-48s-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48zm464-48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM142.9 437c18.7-18.7 18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zm0-294.2c18.7-18.7 18.7-49.1 0-67.9S93.7 56.2 75 75s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zM369.1 437c18.7 18.7 49.1 18.7 67.9 0s18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9z"/></svg></span>
+                            </div>
+                        </div>
+                    </form>
+                    <div id="mdbook-searchresults-outer" class="searchresults-outer hidden">
+                        <div id="mdbook-searchresults-header" class="searchresults-header"></div>
+                        <ul id="mdbook-searchresults">
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- Apply ARIA attributes after the sidebar and the sidebar toggle button are added to the DOM -->
+                <script>
+                    document.getElementById('mdbook-sidebar-toggle').setAttribute('aria-expanded', sidebar === 'visible');
+                    document.getElementById('mdbook-sidebar').setAttribute('aria-hidden', sidebar !== 'visible');
+                    Array.from(document.querySelectorAll('#mdbook-sidebar a')).forEach(function(link) {
+                        link.setAttribute('tabIndex', sidebar === 'visible' ? 0 : -1);
+                    });
+                </script>
+
+                <div id="mdbook-content" class="content">
+                    <main>
+                        <h1 id="第-8-章-任务调度与可靠执行条件领取租约隔离与检查点恢复"><a class="header" href="#第-8-章-任务调度与可靠执行条件领取租约隔离与检查点恢复">第 8 章 任务调度与可靠执行：条件领取、租约隔离与检查点恢复</a></h1>
+<p>任务系统关注一项工作如何被可靠执行，业务流程关注对象在什么条件下允许推进。二者通过命令、结果和权威事实连接，不能互相替代。</p>
+<h2 id="81-问题定义与执行成功判据"><a class="header" href="#81-问题定义与执行成功判据">8.1 问题定义与执行成功判据</a></h2>
+<p>图 8-1：问题定义与执行成功判据的关键关系。</p>
+<pre class="mermaid">
+flowchart LR
+    N0["任务受理"]
+    N1["执行状态"]
+    N2["结果验证"]
+    N3["业务事实"]
+    N4["独立交付"]
+    N0 --&gt; N1
+    N1 --&gt; N2
+    N2 --&gt; N3
+    N3 --&gt; N4
+</pre>
+
+<p><a id="611-短任务与长任务的区别不在耗时"></a></p>
+<h3 id="811-短任务与长任务的区别不在耗时"><a class="header" href="#811-短任务与长任务的区别不在耗时">8.1.1 短任务与长任务的区别不在耗时</a></h3>
+<p>许多团队用“几秒以内是短任务、超过几分钟是长任务”来划分任务。这种经验可以作为容量讨论的线索，却不是架构边界。真正重要的是任务是否需要跨边界持续推进。</p>
+<p>这里的边界包括：</p>
+<ul>
+<li><strong>请求边界</strong>：调用方收到响应后，工作是否还要继续。</li>
+<li><strong>进程边界</strong>：执行进程重启后，是否能从外部状态恢复，而不是依赖内存。</li>
+<li><strong>时间边界</strong>：任务是否可能等待分钟、小时、天甚至更长时间。</li>
+<li><strong>步骤边界</strong>：任务是否包含多个有不同失败语义的阶段。</li>
+<li><strong>系统边界</strong>：任务是否调用外部 API、数据库、计算集群或人工服务。</li>
+<li><strong>角色边界</strong>：任务是否需要审批、复核、转派或人工确认。</li>
+</ul>
+<p>一个耗时两秒但会产生不可逆外部副作用的付款请求，仍然需要幂等和结果未知处理；一个运行一小时但完全可重算、无副作用的离线计算，也许只需要 Batch 和分片。相反，一个只运行十秒的代码 Agent，如果需要修改文件、执行测试、等待用户确认后继续，就已经具有长任务的状态与治理特征。</p>
+<p>因此，本章使用如下定义：短任务是可以在一次执行上下文中完成，并且失败后可以安全地整体重试的工作；长任务是必须跨越至少一个执行边界，且需要把进度、等待、恢复或人工决策持久化的工作。这个定义比固定时长更能解释为什么同一个接口在业务规模增长后会突然需要 Run、Checkpoint 和操作台。</p>
+<p><a id="612-典型错误把执行问题误认为组件问题"></a></p>
+<h3 id="812-典型错误把执行问题误认为组件问题"><a class="header" href="#812-典型错误把执行问题误认为组件问题">8.1.2 典型错误：把执行问题误认为组件问题</a></h3>
+<p>任务最初往往只是一个函数、一个 Cron 或一条消息消费逻辑。数据量小、依赖稳定时，这种实现能够工作；一旦执行时间变长、对象数量变多或外部依赖开始抖动，问题会以相似的方式出现：</p>
+<ul>
+<li>同步请求一直不返回，线程、连接和客户端重试被长期占用。</li>
+<li>一个 Consumer 同时完成拉取、转换、发布、通知和补偿，失败后无法判断应从哪里恢复。</li>
+<li>全量任务中途失败，只能从头执行，重复写入和重复调用不断累积。</li>
+<li>任务状态散落在日志、队列和开发者记忆中，值班人员无法判断它是否仍在推进。</li>
+<li>下游限流或主库繁忙时，重试反而放大流量，最后影响正常业务。Google SRE 将这种正反馈称为级联故障，并特别强调重试、队列和资源耗尽之间的相互放大关系。<a href="#ref-1">[1]</a><a href="#ref-2">[2]</a></li>
+</ul>
+<p>这些问题不能只靠“把消费者扩容”“换成更快的数据库”或“再加一个重试次数”解决。一个任务系统需要把意图、执行事实、执行结果、失败原因和下一步动作分开记录。消息队列可以负责把工作交给 Worker，却不能替代任务状态；日志可以解释发生了什么，却不能作为可靠的恢复点；模型输出可以帮助 Agent 做判断，却不能自动获得生产副作用的权限。</p>
+<p>任务可以是上传文件的逐行处理、定时对账或某个资源的补偿，不同任务的业务结果不同；共享的是输入范围、执行事实、结果和恢复规则。业务状态机只决定允许执行什么，工作队列与 Worker 记录本次执行到哪里。</p>
+<h2 id="82-taskrunstepshard-与结果记录"><a class="header" href="#82-taskrunstepshard-与结果记录">8.2 Task、Run、Step、Shard 与结果记录</a></h2>
+<p>图 8-2：Task、Run、Step、Shard 与结果记录的关键关系。</p>
+<pre class="mermaid">
+erDiagram
+ TASK ||--o{ RUN : starts
+ RUN ||--o{ STEP : contains
+ STEP ||--o{ SHARD : partitions
+ SHARD ||--o{ CHECKPOINT : advances
+ RUN ||--o{ DELIVERY : delivers
+</pre>
+
+<p><a id="621-用复杂度画像代替技术名词"></a></p>
+<h3 id="821-用复杂度画像代替技术名词"><a class="header" href="#821-用复杂度画像代替技术名词">8.2.1 用复杂度画像代替技术名词</a></h3>
+<p>任务选型前，建议先为任务建立一张复杂度画像。至少记录以下九个维度：</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>维度</th><th>评审问题</th><th>设计含义</th></tr>
+</thead>
+<tbody>
+<tr><td>执行跨度</td><td>能否在一次请求和一个进程内闭环？</td><td>决定是否需要异步交接与持久状态</td></tr>
+<tr><td>对象规模</td><td>处理一条记录、一个批次还是数十亿事件？</td><td>决定分页、分片和资源调度</td></tr>
+<tr><td>流程确定性</td><td>路径是否固定，还是根据中间结果选择下一步？</td><td>决定 Batch / Workflow 与 Agent 的边界</td></tr>
+<tr><td>状态需求</td><td>是否需要等待、暂停、恢复和历史查询？</td><td>决定 Run、Step、Checkpoint 与状态历史</td></tr>
+<tr><td>依赖复杂度</td><td>是否调用多个系统、外部机构或人工角色？</td><td>决定超时、结果未知、补偿与审批</td></tr>
+<tr><td>副作用风险</td><td>重复执行会不会重复扣费、发布或修改生产数据？</td><td>决定幂等键、版本条件和人工门禁</td></tr>
+<tr><td>认知复杂度</td><td>是否需要阅读非结构化输入、归纳和动态规划？</td><td>决定是否引入单 Agent 或 Agent Runtime</td></tr>
+<tr><td>协作复杂度</td><td>一个执行者能否承担规划、执行和审查？</td><td>决定是否拆为多个角色化 Agent</td></tr>
+<tr><td>治理复杂度</td><td>是否需要配额、审计、回滚、SLO 和合规留痕？</td><td>决定控制面、操作台和权限模型</td></tr>
+</tbody>
+</table>
+</div>
+<p>这九个维度不需要一开始都量化成精确分数，但必须写出证据和假设。例如“每天同步五千万对象”是规模假设；“供应商每分钟最多 600 次调用”是外部约束；“价格波动超过上一版本 30% 必须人工确认”是业务门禁。容量数字如果只是方案假设，要明确标记，运行后的实际吞吐、P99、队列长度和最老任务年龄再用于校正。<a href="#ref-3">[3]</a></p>
+<p><a id="622-成功不能只有一个布尔值"></a></p>
+<h3 id="822-成功不能只有一个布尔值"><a class="header" href="#822-成功不能只有一个布尔值">8.2.2 成功不能只有一个布尔值</a></h3>
+<p>长任务至少要区分四种成功：</p>
+<ul>
+<li><strong>受理成功</strong>：任务定义、输入范围和权限检查通过，Run 已创建。</li>
+<li><strong>执行成功</strong>：Worker 已完成某个 Step 或 Shard，并把结果与状态一起落地。</li>
+<li><strong>业务成功</strong>：输出满足业务质量门槛，正式版本已经发布或业务对象已收敛。</li>
+<li><strong>治理成功</strong>：所有失败、跳过、人工豁免和外部差异都有记录，后续责任边界清楚。</li>
+</ul>
+<p>例如供应商同步接口返回 HTTP 202，只代表受理成功，不能让调用方把它展示为“库存已更新”；一个 Shard 的 Fetch 成功，也不意味着数据已经通过校验和发布；一次 Run 标记 <code>SUCCEEDED</code>，还应能解释隔离了多少坏数据、是否存在容忍范围内的差异，以及这些差异由谁负责处理。</p>
+<p>指标应围绕这些层次建立：</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>指标类别</th><th>示例</th><th>需要回答的问题</th></tr>
+</thead>
+<tbody>
+<tr><td>完成性</td><td>输入数、成功数、失败数、跳过数</td><td>是否所有对象都有结论</td></tr>
+<tr><td>正确性</td><td>质量错误率、版本冲突数、对账差异</td><td>输出是否满足不变量</td></tr>
+<tr><td>时效性</td><td>Run 时长、最老 Shard 年龄、等待时间</td><td>是否在截止时间和 SLO 内推进</td></tr>
+<tr><td>恢复性</td><td>Checkpoint 命中率、重试成功率、恢复耗时</td><td>故障后是否能从安全位置继续</td></tr>
+<tr><td>资源性</td><td>并发、CPU、内存、连接池、外部配额</td><td>任务是否挤压在线流量</td></tr>
+<tr><td>治理性</td><td>人工任务逾期、回滚次数、审计缺失</td><td>系统是否可控、可解释、可追责</td></tr>
+</tbody>
+</table>
+</div>
+<p><a id="623-taskrunstepshard-与-checkpoint"></a></p>
+<h3 id="823-taskrunstepshard-与-checkpoint"><a class="header" href="#823-taskrunstepshard-与-checkpoint">8.2.3 Task、Run、Step、Shard 与 Checkpoint</a></h3>
+<p>无论最终使用脚本、消息队列、Kubernetes Job 还是 Workflow 引擎，都建议先持久化执行事实。一个通用模型包含五层：</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>实体</th><th>含义</th><th>必备字段示例</th></tr>
+</thead>
+<tbody>
+<tr><td>Task</td><td>可复用的任务定义</td><td>任务类型、输入契约、规则版本、资源策略</td></tr>
+<tr><td>Run</td><td>某次实际执行实例</td><td>Run ID、输入快照、发起人、截止时间、配置版本</td></tr>
+<tr><td>Step</td><td>Run 内具有独立责任的阶段</td><td>阶段状态、输入输出引用、重试预算、门禁</td></tr>
+<tr><td>Shard</td><td>可独立调度和重试的工作切片</td><td>输入范围、租约、幂等范围、Checkpoint</td></tr>
+<tr><td>Checkpoint</td><td>已经落地且可验证的恢复位置</td><td>游标、版本、输出摘要、提交时间、校验和</td></tr>
+</tbody>
+</table>
+</div>
+<p><code>Task</code> 表达“要做什么”，<code>Run</code> 表达“这次究竟处理了什么”。Run 应保存输入范围、规则与配置版本、发起来源、开始时间、截止时间和最终摘要。不能用一个全局任务状态覆盖历史运行记录，否则无法区分今天正在执行的任务和昨天遗留的失败。</p>
+<p><code>Step</code> 的边界应按责任和失败语义划分，而不是按代码函数随意切分。供应商同步可以把 <code>Fetch</code>、<code>Normalize</code>、<code>Validate</code>、<code>Publish</code> 和 <code>Reconcile</code> 分开；Fetch 失败可以重试外部请求，Validate 失败可以隔离坏对象，Publish 失败则需要保护正式版本。阶段边界越清晰，恢复时越不需要重复已经验证过的工作。</p>
+<p><code>Shard</code> 是扩展性与故障隔离的核心。常见切法包括供应商 / 商家维度、ID 范围、时间窗口、分页游标和哈希桶。分片太大，失败恢复成本高；分片太小，调度开销、状态数量和数据库写入压力又会过大。一个好分片应能估算工作量、单独重试、追溯输入范围，并且不会因并行而破坏同一业务对象的顺序约束。</p>
+<p>Checkpoint 必须在副作用与状态事实都落地后推进。正确顺序通常是：读取输入 → 执行幂等写入或生成暂存结果 → 保存输出摘要和版本 → 在同一事务或可验证协议中推进 Checkpoint。只把页码打印到日志，或在落库前更新游标，都不能安全恢复。</p>
+<p><a id="624-状态迁移与版本契约"></a></p>
+<h3 id="824-状态迁移与版本契约"><a class="header" href="#824-状态迁移与版本契约">8.2.4 状态迁移与版本契约</a></h3>
+<p>Run 可以经历 <code>PENDING</code>、<code>PLANNED</code>、<code>RUNNING</code>、<code>PAUSED</code>、<code>SUCCEEDED</code>、<code>FAILED</code>、<code>CANCELLED</code>、<code>MANUAL_REVIEW</code>；Shard 可以经历 <code>PENDING</code>、<code>RUNNING</code>、<code>RETRYABLE</code>、<code>UNKNOWN</code>、<code>SUCCEEDED</code>、<code>FAILED</code> 和 <code>CANCELLED</code>。状态不是为了增加字段，而是为了避免把“已入队”误判成“已完成”，也避免把“一个分片失败”误判成“整次运行已经无价值”。</p>
+<p>每次迁移都应携带原因、发生时间、操作者或执行器标识、关联错误、版本号和审计引用。状态历史最好追加保存，当前状态服务于调度，历史服务于审计、复盘和容量优化。任务定义、分片规则、质量阈值和发布策略发生变化时，新的 Run 必须固化配置版本；历史 Run 按创建时的版本解释，不能在重试时悄悄读取一份已经变化的全局配置。</p>
+<h3 id="825-任务模型把长流程变成可恢复对象"><a class="header" href="#825-任务模型把长流程变成可恢复对象">8.2.5 任务模型把长流程变成可恢复对象</a></h3>
+<p>任务是供给平台的控制面对象。<code>Task</code> 表示一次完整动作，例如“导入一个文件”“同步一个供应商批次”“批量下架一组商品”；<code>Task Item</code> 表示任务中的一行或一个对象。两者不能只用一张任务表，因为任务级成功和行级成功不是同一件事。</p>
+<p>任务记录至少包含以下信息：</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>字段</th><th>作用</th><th>缺少后的问题</th></tr>
+</thead>
+<tbody>
+<tr><td><code>task_id</code></td><td>任务的稳定身份</td><td>无法关联日志和重试</td></tr>
+<tr><td><code>task_type</code></td><td>区分导入、编辑、同步、库存等动作</td><td>不知道使用哪套执行器</td></tr>
+<tr><td><code>source_type</code></td><td>人工、文件、API、供应商或系统事件</td><td>无法判断信任和限流策略</td></tr>
+<tr><td><code>idempotency_key</code></td><td>标识同一次业务提交</td><td>重试可能创建重复任务</td></tr>
+<tr><td><code>payload_uri</code></td><td>指向原始文件或不可变输入</td><td>无法重建解析结果</td></tr>
+<tr><td><code>schema_version</code></td><td>标识输入结构</td><td>老文件被新解析器误读</td></tr>
+<tr><td><code>state</code></td><td>表达任务当前阶段</td><td>无法区分排队、执行和恢复</td></tr>
+<tr><td><code>lease_owner</code> / <code>lease_expire_at</code></td><td>控制 Worker 租约</td><td>机器宕机后任务永久卡住</td></tr>
+<tr><td><code>checkpoint</code></td><td>记录可恢复进度</td><td>重启只能从头执行</td></tr>
+<tr><td><code>success_count</code> / <code>failure_count</code></td><td>汇总结果</td><td>无法给运营准确反馈</td></tr>
+<tr><td><code>error_file_uri</code></td><td>保存行级错误</td><td>失败无法修复和重提</td></tr>
+</tbody>
+</table>
+</div>
+<p><code>Task Item</code> 需要有自己的状态、输入指纹、目标对象、错误码、重试次数、最后一次处理时间和结果版本。任务可以是 <code>PARTIAL_SUCCESS</code>，但每一行必须落在可解释的终态，例如 <code>SUCCEEDED</code>、<code>FAILED_VALIDATION</code>、<code>FAILED_TRANSIENT</code>、<code>SKIPPED_DUPLICATE</code> 或 <code>WAITING_MANUAL</code>。</p>
+<h3 id="826-任务项批次和整体完成条件"><a class="header" href="#826-任务项批次和整体完成条件">8.2.6 任务项、批次和整体完成条件</a></h3>
+<p>任务和任务项分别记录业务意图与最小可恢复对象；任务项保存状态、尝试次数、错误、输入摘要、目标对象、处理版本和副作用摘要，才能安全地只重跑失败项。批次大小还要结合对象关联、下游配额和租户隔离，而不能只按固定行数切分。</p>
+<p>完成条件必须区分解析、校验、Staging、正式发布、投影收敛和可售；正式商品已发布但投影或库存待追赶时可以返回 <code>PARTIAL_SUCCESS</code>。规则升级或下游修复需要重新评估时，应创建关联修复任务，保留历史结果，不改写原任务状态。</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>完成层级</th><th>判定条件</th><th>用户可见结果</th><th>后续动作</th></tr>
+</thead>
+<tbody>
+<tr><td>接收完成</td><td>原始文件持久化并生成任务</td><td>返回任务 ID</td><td>解析和安全检查</td></tr>
+<tr><td>解析完成</td><td>所有输入行有解析结果</td><td>可下载行级错误</td><td>标准化和校验</td></tr>
+<tr><td>供给完成</td><td>任务项进入 Staging 或明确拒绝</td><td>显示审核状态</td><td>QC、人工处理</td></tr>
+<tr><td>发布完成</td><td>正式商品版本和快照已提交</td><td>商品存在但可能不可售</td><td>投影和库存协同</td></tr>
+<tr><td>交易准备完成</td><td>商品、价格、库存和窗口通过校验</td><td>允许下单</td><td>交易前仍需再校验</td></tr>
+<tr><td>全链路收敛</td><td>规定投影和对账差异归零</td><td>状态稳定</td><td>归档任务和保留审计</td></tr>
+</tbody>
+</table>
+</div>
+<h3 id="827-任务-api进度语义和用户体验"><a class="header" href="#827-任务-api进度语义和用户体验">8.2.7 任务 API、进度语义和用户体验</a></h3>
+<p>任务 API 的第一原则是让客户端能安全重试和查询。创建任务接口应接收幂等键、输入对象摘要、来源、优先级和预期范围，返回任务身份、受理状态和查询地址。查询任务时应返回总体计数、各状态计数、当前阶段、最近进度时间、估计信息的置信程度和下一步动作。不要在任务还没建立吞吐模型时返回一个看似精确的“剩余 37 秒”。</p>
+<p>进度可以分成已接收、已解析、已校验、已发布和已收敛五类。每一类的分母不同，不能只显示一个百分比。例如文件有十万行，其中两万行无需变化，八万行中有五千行进入人工审核；如果只显示“处理 100%”，用户仍然不知道为什么可售商品数量没有增加。进度接口应同时返回总数、成功数、无变化数、失败数、人工数和等待下游数。</p>
+<p>任务查询还要暴露版本和一致性边界。客户端看到 <code>published_count = 1000</code>，并不等于搜索已有一千条文档；接口可以返回 <code>projection_pending = 143</code>、<code>inventory_pending = 27</code> 和最近一次对账时间。这样前端能够展示“内容已发布，库存初始化中”，运营也能区分任务执行慢和下游投影慢。</p>
+<p>错误报告应该支持机器读取和人工修复。机器字段包括错误码、规则 ID、字段路径、对象 ID、是否可重试和关联事件；人工字段包括解释、示例、建议值和修复入口。错误码应保持稳定，文案可以迭代。对于同一规则在一万行中重复出现的错误，可以按规则聚合并提供受影响行列表，避免生成无法使用的长文本。</p>
+<h2 id="83-条件领取租约与旧执行者隔离"><a class="header" href="#83-条件领取租约与旧执行者隔离">8.3 条件领取、租约与旧执行者隔离</a></h2>
+<p>图 8-3：条件领取、租约与旧执行者隔离的关键关系。</p>
+<pre class="mermaid">
+sequenceDiagram
+ participant W1 as 旧执行者
+ participant DB as 任务事实库
+ participant W2 as 新执行者
+ W1-&gt;&gt;DB: 领取世代 7
+ W1-&gt;&gt;W1: 网络中断
+ W2-&gt;&gt;DB: 租约到期后领取世代 8
+ W1-&gt;&gt;DB: 尝试以世代 7 提交
+ DB--&gt;&gt;W1: 条件不匹配，拒绝
+ W2-&gt;&gt;DB: 世代 8 提交结果和检查点
+</pre>
+
+<h3 id="831-条件领取与租约隔离"><a class="header" href="#831-条件领取与租约隔离">8.3.1 条件领取与租约隔离</a></h3>
+<p>领取任务必须是可竞争的条件写入：只有待执行或租约已过期的工作才能以当前版本转为运行中，并记录 owner、截止时间和递增执行世代。只在单个数据库事务内完成的短状态迁移通常不需要独立租约；跨事务执行或调用外部系统时，租约用于声明暂时的执行责任，而不是证明旧进程已经死亡。</p>
+<p>租约到期后，新执行者可以领取同一工作。旧执行者即使后来恢复，也必须在提交状态、结果和检查点时带上执行世代，数据库仅接受当前 owner 与当前世代。对支持 fencing token 的下游，传递单调递增世代，由下游拒绝旧世代。对不支持 fencing 的外部 API，仍需稳定业务幂等键、结果查询及未知状态；租约本身不能撤销已经发出的副作用。</p>
+<h3 id="832-任务抢占与租约"><a class="header" href="#832-任务抢占与租约">8.3.2 任务抢占与租约</a></h3>
+<p>任务领取可以先用数据库条件更新：查询处于 <code>QUEUED</code> 的任务，按优先级和创建时间排序，尝试把状态改为 <code>RUNNING</code>，同时写入 <code>lease_owner</code>、<code>lease_token</code> 和 <code>lease_expire_at</code>。只有持有当前租约令牌的 Worker 才能更新进度和释放租约。</p>
+<pre><code class="language-sql">UPDATE supply_task
+SET state = 'RUNNING',
+    lease_owner = :worker_id,
+    lease_token = :lease_token,
+    lease_expire_at = :expire_at,
+    version = version + 1
+WHERE task_id = :task_id
+  AND state IN ('QUEUED', 'RETRYING')
+  AND (lease_expire_at IS NULL OR lease_expire_at &lt; CURRENT_TIMESTAMP)
+  AND version = :expected_version;
+</code></pre>
+<p>如果受影响行数为 0，说明任务已被其他 Worker 抢占、状态已变化或版本冲突，当前 Worker 不能继续执行。数据库 CAS 足以解决低到中等竞争的任务领取；只有当领取请求极高、任务分片数量巨大或跨数据库协调成为瓶颈时，才考虑 Redis 或专门的调度服务。引入 Redis 锁并不会自动解决 Worker 宕机、业务幂等和数据库最终状态问题。</p>
+<p>租约续期必须是有限的。Worker 如果一直续期但实际没有推进 Checkpoint，说明它可能陷入死循环、依赖阻塞或毒性数据；监控应区分“心跳正常”和“业务进度正常”。当 Checkpoint 长时间不动，系统应暂停续期、转移任务或进入人工诊断，而不是让租约永远有效。</p>
+<h3 id="833-checkpoint分片与断点续跑"><a class="header" href="#833-checkpoint分片与断点续跑">8.3.3 Checkpoint、分片与断点续跑</a></h3>
+<p>Checkpoint 不是简单保存一个行号。它至少需要表达输入批次、分片、游标、最后成功对象、版本、处理统计和校验信息。对供应商分页接口，Checkpoint 可能是游标和上游快照版本；对对象存储文件，Checkpoint 可能是字节偏移加行号；对数据库扫描，Checkpoint 可能是稳定排序键而不是自增 ID。</p>
+<p>分片应建立在稳定的分片键上。按 <code>external_id</code> 哈希可以保证同一个对象尽量落在同一分片，降低同对象并发冲突；按文件行号分片更简单，但重试时需要确保源文件不可变；按城市或供应商分片便于限流，但可能产生热点。分片数量应由单分片处理时间、数据库连接数、下游配额和恢复目标共同决定。</p>
+<p>供应商同步的推荐阶段是：Sharder 生成分片，Fetcher 拉取原始数据，Transformer 标准化和校验，Diff Worker 计算变化，Publisher 写入正式商品或 Staging，Reconciler 检查期望与实际。每个阶段都有自己的输入和输出，不要让一个 Worker 同时承担网络拉取、复杂转换、数据库发布和下游通知，否则任何一步变慢都会让重试边界变得模糊。</p>
+<p><strong>领取成功只授予一个有限的推进权限。</strong> 继续使用冻结输入的批量导入任务。工作者甲领取分片后，进程因为长时间垃圾回收停止响应；租约到期，工作者乙取得新代次。甲随后恢复运行，此时内存中仍保存“我是执行者”的判断。若只在领取时检查租约，甲仍可能提交旧检查点，甚至覆盖乙的进度。因此，完成步骤、提交检查点和宣布分片结束，都必须验证当前所有者或领取代次；单纯依赖心跳监控无法阻止旧进程继续行动。</p>
+<p>领取代次应在权威状态存储中以条件更新推进。假设当前代次为七，乙接管得到八；甲提交时仍携带七，状态存储拒绝这次更新。这个条件保护的是任务记录。若甲早已向外部商品服务发送写入请求，商品服务仍可能接受它；本地拒绝检查点不会撤销已经发生的外部事实。只有目标服务也能校验栅栏代次，或者对稳定业务操作身份提供真实幂等与结果查询，才能保护跨边界副作用。协议不具备这些能力时，就需要保留未知结果并限制自动接管的承诺。</p>
+<p>这里的稳定业务身份与领取代次不能混淆。一次行级导入的业务意图可能在多个领取代次中继续恢复；如果每次接管都把代次放进目标端去重键，目标会把恢复视为新操作，从而重复创建对象。可以让业务身份固定，代次用于拒绝旧执行者的状态推进，尝试号用于定位每次调用。是否将代次传给外部服务取决于其栅栏协议，但它不应无条件改变业务意图。模型需要同时回答“哪一个动作”和“当前谁有权推进”这两个问题。</p>
+<p>租约时间也要有统一解释。若各工作者使用自己的本地时钟决定谁过期，时钟漂移可能导致多个进程同时认为自己合法。可以让状态存储使用其权威时间比较租约，领取与续期都由同一契约裁决。工作者本地时间适合提前停止发送新请求，但最终提交仍由权威条件判断。网络延迟和暂停可能使合法工作者的续期过晚，系统需要接受这种情况发生，并让它安全停止，而不是把租约设计成进程绝不会超时的证明。</p>
+<p>续期失败时也应分类。明确发现代次已经变化，工作者停止新的副作用并让当前在途结果进入可查询记录；状态存储暂时不可达时，不能继续无限执行，同时假设自己仍拥有权限。可以按任务风险设置短暂容忍窗口或立即暂停，但外部提交的安全性仍取决于实际栅栏与幂等协议。任何策略都应限制失联期间可能新增的影响范围。对处理一行就产生不可逆动作的任务，容忍窗口的代价可能远大于纯计算任务。</p>
+<p>租约长度的选择是恢复速度与误接管之间的取舍。过短会在正常尾延迟或进程暂停时频繁接管，增加重复查询和状态冲突；过长则让真实故障后的等待时间变长。应根据步骤时长分布、心跳周期、状态存储尾延迟与可接受恢复时限测量，而不是使用一个覆盖所有任务的固定值。长计算步骤可以在计算中续期，但在最终提交前仍须检查代次。心跳正常只说明进程近期活动，不证明它完成了有用工作，因此还要监测检查点是否持续前进。</p>
+<p>领取查询本身也可能成为热点。所有工作者反复扫描同一批最早任务，会在无任务或高争用时放大数据库负载。可以按任务类别或分片分组，限制扫描批次并在空扫描后退避；使用数据库专有领取能力时，要核验隔离和锁行为。跳过已锁定行可以改善竞争，却不自动保证公平：长时间失败的任务可能不断被新任务越过。因此还需要最老任务年龄、领取失败率和饥饿任务的专门处理，而不能只观察总体吞吐。</p>
+<h2 id="84-分片游标与检查点提交"><a class="header" href="#84-分片游标与检查点提交">8.4 分片、游标与检查点提交</a></h2>
+<p>图 8-4：分片、游标与检查点提交的关键关系。</p>
+<pre class="mermaid">
+flowchart LR
+    N0["确定输入范围"]
+    N1["领取分片"]
+    N2["幂等写入结果"]
+    N3["验证提交"]
+    N4["推进检查点"]
+    N0 --&gt; N1
+    N1 --&gt; N2
+    N2 --&gt; N3
+    N3 --&gt; N4
+</pre>
+
+<h3 id="断点代表什么以一批导入记录为例"><a class="header" href="#断点代表什么以一批导入记录为例">断点代表什么：以一批导入记录为例</a></h3>
+<p>批量导入任务读取冻结的输入文件，把每行转换为目标对象。检查点如果只保存“已经处理到第几行”，必须先回答：这之前的行是否已经产生持久结果，失败行是否有可查询的错误记录，以及源文件是否保证不会在重试时变化。没有这三个前提，数字游标只能表示读取进度，不能表示业务处理进度。</p>
+<p>假设一个分片依次处理第一百零一至第一百五十行。工作者先为每一行计算稳定操作身份，例如任务输入版本、行号和目标动作的组合；若一行会对多个目标产生副作用，还要包含目标身份。目标服务必须实际支持该身份的去重，或者允许按身份查询结果，才能安全重试。工作者逐行记录成功、明确拒绝或结果未知；未知行没有得到权威裁决前，不应被记成已成功，也不能因为处理线程退出就假定目标没有写入。</p>
+<p>当目标结果和检查点位于同一数据库事务范围时，可以在事务内提交结果、逐项状态和前进后的游标。若目标属于独立服务，不能用本地事务把两边提交说成原子：目标可能已成功而本地进度尚未记录。恢复时应使用原操作身份查询或在对方保证幂等的前提下重放，并把获得的事实写回本地。检查点应只越过已经满足完成条件的连续范围；允许跳过失败行时，要先将失败写入可追踪的错误清单，并在结果语义中区分成功数、失败数和未知数。</p>
+<p>例如第一百二十行的请求超时，第一百二十一至一百三十行已经成功。如果游标直接推进到一百三十，重新扫描就可能永远遗漏第一百二十行。可以让主游标停在第一百一十九，同时用逐项结果吸收后续行的重复执行；也可以把未知行持久化到独立待处理集合，在完成条件中保留这项未决事实。后一种方式要求待处理集合与游标推进具有可恢复的交接关系；如果两者写入分属不同存储，则仍需要可靠交接协议，而不是先推进再寄希望于日志。</p>
+<p>多工作者接管时，租约过期只说明新的工作者可以尝试领取，并不证明旧工作者已经停止。任务状态存储应在提交检查点时验证当前领取代次；对外部写入，仅有本地代次校验不够，还需要目标端能够验证栅栏令牌，或者依靠真实的幂等与结果查询协议避免重复副作用。旧工作者已经发送而目标仍在处理的请求，需要作为未知结果持续查询，不能靠停止心跳来撤销。</p>
+<p>验收应故意在目标提交前、目标提交后响应丢失、本地逐项记录后、游标更新前后分别中断工作者，再用同一输入版本恢复。逐项核对目标事实、错误清单、游标和最终导出结果；对于无法查询或去重的外部接口，应标明只能人工核查的边界。这样得到的恢复保证才与实际参与方能力一致。</p>
+<p><a id="631-控制面与数据面分离"></a></p>
+<h3 id="841-控制面与数据面分离"><a class="header" href="#841-控制面与数据面分离">8.4.1 控制面与数据面分离</a></h3>
+<p>一个可演进的任务系统不必一开始就有独立平台，但职责需要清晰。可以把它分成控制面和数据面：</p>
+<pre><code class="language-text">控制面：Trigger / Scheduler / Policy / Operator Console
+  -&gt; 创建 Run、生成分片、检查配额、暂停或取消
+  -&gt; 读取状态、批准发布、触发受控重试
+
+数据面：Queue / Dispatcher / Worker Pool / External Systems
+  -&gt; 领取 Shard、调用依赖、生成结果、提交 Checkpoint
+  -&gt; 执行幂等写入、返回错误和心跳
+
+事实层：State Store / Object Ledger / Input Snapshot / Audit Trail
+  -&gt; 保存 Run、Step、Shard、版本、错误、外部请求号和人工动作
+
+观测层：Metrics / Logs / Traces / Alerts / Reconciliation
+  -&gt; 解释推进速度、积压、失败原因、版本差异和恢复时间
+</code></pre>
+<p>调度器只负责创建运行实例、规划分片和发出可执行意图，不应在内存里长时间循环处理全部数据。Worker 只负责领取可执行分片、在租约内完成工作、持久化结果并续租或释放，不应自行猜测全局进度。状态存储保存权威的运行事实；消息队列负责分发，不应成为唯一状态来源。Airflow 的 DAG 与 Task 模型也强调，DAG 负责依赖、重试和时间控制，Task 才是实际执行单元；这正是控制面与数据面分工的一个具体例子。<a href="#ref-4">[4]</a> DolphinScheduler 的官方项目资料同样把 DAG 编排、Worker 隔离、暂停恢复和批量回填作为调度平台能力，说明调度平台负责执行治理，业务任务仍要自己定义输入、结果和幂等边界。<a href="#ref-5">[5]</a></p>
+<p><a id="632-可靠交接意图消息与状态同时可追踪"></a></p>
+<h3 id="842-可靠交接意图消息与状态同时可追踪"><a class="header" href="#842-可靠交接意图消息与状态同时可追踪">8.4.2 可靠交接：意图、消息与状态同时可追踪</a></h3>
+<p>如果请求需要异步交接，建议先在本地事务中写入 Run 意图，再写入 Outbox 事件，由 Relay 投递到队列。这样可以避免“数据库已创建任务但消息没发出”或“消息先发出但任务记录不存在”的断裂。Transactional Outbox 只解决本地业务事实与事件之间的双写窗口，Relay 仍可能在发送成功、更新投递状态前崩溃，因此消费者必须按事件 ID 或业务幂等键吸收重复。<a href="#ref-6">[6]</a><a href="#ref-7">[7]</a> 如果一个 Step 还要协调多个业务服务，则应把每个服务的本地事实和补偿边界显式记录，不能把 Outbox 误当成跨服务全局事务；Saga 的价值正在于把长事务拆为本地事务，并为已完成步骤定义业务补偿。<a href="#ref-8">[8]</a></p>
+<p>消息契约至少应有 <code>event_id</code>、<code>task_id</code>、<code>run_id</code>、<code>step_id</code>、<code>shard_id</code>、业务主键、幂等键、输入版本、发生时间和过期时间。对于大对象，消息只保存对象存储引用与校验和；不能把可能无限增长的输入和上下文直接塞进队列。消费者确认成功的条件也要写清楚：是完成一次外部调用，还是完成本地事务、写入结果和推进 Checkpoint？如果只是调用成功但状态未落地，重新投递仍是正常路径。</p>
+<p><a id="633-lease心跳与重新领取"></a></p>
+<h3 id="843-lease心跳与重新领取"><a class="header" href="#843-lease心跳与重新领取">8.4.3 Lease、心跳与重新领取</a></h3>
+<p>Worker 领取 Shard 时写入 <code>owner_id</code>、<code>lease_until</code>、<code>attempt</code> 和 <code>heartbeat_at</code>。在租约内，Worker 可以续租；进程崩溃或网络隔离后，租约到期，调度器将 Shard 标记为可恢复并重新投递。租约不是锁住整个任务的长期数据库事务，而是一种“当前执行者暂时负责推进”的可过期声明。</p>
+<p>重新领取意味着执行至少可能一次，所以必须配合幂等和版本校验。一个 Worker 可能已经完成外部副作用，却在写成功状态前失联；另一个 Worker 随后重新执行。如果下游有稳定幂等键，可以查询并吸收这次重复；如果没有查询能力，就必须把结果标为 <code>UNKNOWN</code>，进入对账或人工队列。把“租约过期”直接等价为“前一次一定没有执行”是危险的。</p>
+<p><a id="634-查询管理和数据接口"></a></p>
+<h3 id="844-查询管理和数据接口"><a class="header" href="#844-查询管理和数据接口">8.4.4 查询、管理和数据接口</a></h3>
+<p>任务系统通常需要三类接口：提交接口、查询接口和管理接口。提交接口返回 <code>run_id</code>、受理状态和查询地址；查询接口返回 Run、Step、Shard 的进度、最近错误、下一次动作和是否需要人工处理；管理接口支持暂停、取消、恢复、范围重试、跳过和回滚，但每个动作都要受权限、状态机和审计约束。</p>
+<p>对外暴露的状态不能只返回 <code>success / failed</code>。至少要区分 <code>ACCEPTED</code>、<code>RUNNING</code>、<code>PARTIAL_FAILURE</code>、<code>SUCCEEDED</code>、<code>FAILED</code>、<code>PAUSED</code>、<code>CANCELLED</code> 和 <code>MANUAL_REVIEW</code>。调用方得到的是受理结果，还是业务完成结果，必须在接口命名、字段和文档中明确，否则任务系统会把后端的异步不确定性转化成前端的错误承诺。</p>
+<p><strong>检查点的粒度决定恢复代价。</strong> 一次导入可以每行提交、每批提交或在阶段结束时提交。每行提交使重试范围小，但增加数据库写入和网络往返；每批提交降低开销，却使中断后需要重新确认更多操作；阶段级检查点最简单，但长阶段可能让恢复成本接近重新执行。选择时应同时量化输入读取成本、目标副作用成本和可查询性，而不是只比较正常运行的总耗时。外部调用昂贵或难以查询时，更细的持久结果通常比更大的吞吐数字更有价值。</p>
+<p>假设每批五十行，前四十九行目标已提交，第五十行超时。若目标支持按稳定身份查询，可以逐项确认，再把这一批的完成事实提交到本地；若为了速度只保存批次成功数，就无法知道哪一行仍未知。批次记录可以保存范围、输入版本、已知结果引用和未决集合，并给每个未决项独立身份。失败清单不是附带日志，它参与最终完成判定；导出报告和人工修复都应引用这份事实，而不是重新从错误日志推测。</p>
+<p>输入游标同样不能脱离输入一致性。读取冻结文件时，行号可以稳定定位，但前提是文件内容、解析规则与表头映射都被固化；源文件被替换后，同一行号可能代表另一条记录。读取数据库时，按偏移分页可能因插入或删除产生跳过和重复，需要稳定排序与约定的快照或边界。读取外部接口时，游标过期后能否续读取决于供应方能力。任务接口应公开恢复保证，无法复现输入时生成新执行并说明范围，而不是继续沿用已经失去含义的检查点。</p>
+<p>规则变化也会使检查点失效。假设导入前半部分使用规则版本三，运行期间全局配置改成四，后半部分突然采用新规则，最终报告便混合两种判定。可以在执行开始时固定规则与映射版本；需要修正规则时，创建明确的新执行或受控重处理计划，说明哪些已成功项需要重新评估。对已产生业务副作用的项，重新评估不等于重新发送命令；先查询原事实，再决定是否需要新的纠正动作。规则版本因此与输入版本一样，属于恢复证据。</p>
+<p>对于结果文件，生成成功与用户取得文件是不同事实。可以先将结果写成不可变文件，校验长度和摘要，再在任务状态中保存结果引用及保留期。通知发送失败不应触发业务导入重跑；用户下载失败可以重新交付原结果。若结果文件含敏感字段，下载授权要在每次访问时校验，临时链接失效后可以重新签发，但不能因此丢失任务已经完成的证据。清理结果文件时要遵守保留规则，并让查询接口明确返回结果已过保留期。</p>
+<p>任务完成检查应覆盖所有分片。一个聚合器不能只因为暂时没有待领取分片就宣布结束，因为仍可能存在运行中或未知分片。可以依据冻结计划中的分片集合，检查每个分片是否进入可解释终态，再计算成功、失败、跳过和未决数量。允许部分成功的任务，也要规定未决项是否阻止整体完成，以及用户下一步如何处理。若聚合期间某分片又被合法重试，版本条件应防止旧聚合结果覆盖新执行的状态。</p>
+<p>对大规模导入，逐项状态可能很大，可以分层保存明细、批次摘要与执行摘要。摘要用于查询效率，明细或等价证据用于恢复与审计；不能只留下总成功数就删除所有操作身份。归档可以把冷明细移到受控存储，查询接口仍能解释某条业务记录来自哪个输入和执行。保留多久、保留哪些字段由业务风险和数据要求决定，不应因为“任务结束”就认为所有证据都可立即清理。</p>
+<h2 id="85-调度架构配额与执行方案选型"><a class="header" href="#85-调度架构配额与执行方案选型">8.5 调度架构、配额与执行方案选型</a></h2>
+<p>图 8-5：调度架构、配额与执行方案选型的关键关系。</p>
+<pre class="mermaid">
+flowchart LR
+    N0["触发与策略"]
+    N1["任务事实库"]
+    N2["队列或扫描"]
+    N3["隔离工作池"]
+    N4["结果和观测"]
+    N0 --&gt; N1
+    N1 --&gt; N2
+    N2 --&gt; N3
+    N3 --&gt; N4
+</pre>
+
+<h3 id="851-执行形态与决策"><a class="header" href="#851-执行形态与决策">8.5.1 执行形态与决策</a></h3>
+<p>短请求适合可在截止时间内完成且失败可安全重试的动作；单消息消费者适合独立且范围明确的异步动作；批处理适合大量对象分片和局部恢复；工作流运行时适合多阶段依赖、等待和审批。它们可以组合而不是互相替代。是否需要动态推理取决于输入和判断是否可形式化，不由任务耗时直接决定。</p>
+<p>候选方案应比较执行延迟、局部恢复粒度、下游配额、状态存储、运维复杂度和人工负担。一个只有单条通知的场景，不必引入分布式任务平台；一个涉及百万行文件、局部失败和审批的流程，也不能只依赖一个没有持久结果的消费者。</p>
+<p><a id="642-同步异步与-batch-的边界"></a></p>
+<h3 id="852-同步异步与-batch-的边界"><a class="header" href="#852-同步异步与-batch-的边界">8.5.2 同步、异步与 Batch 的边界</a></h3>
+<p>同步请求适合校验、查询、单次规则计算和小范围写入。它的价值是及时给出确定结果，而不是把所有工作都放在请求线程里。一旦执行时长不可预测、需要大量 I/O 或调用方只需要“已受理”，就应建立异步交接边界。</p>
+<p>异步消息适合一条消息可以独立完成的动作，例如发送通知、刷新单个商品索引或补写非关键投影。消息体需要携带事件 ID、幂等键、业务主键和输入版本，调用方得到的是 <code>accepted</code>，不是已完成。Consumer 如果开始拉取多个数据源、维护多个阶段、等待人工、发布正式版本，就已经超出单消息任务的边界。</p>
+<p>Batch / 分布式 Job 适合全量同步、ETL、对账、索引重建、历史修复和训练任务。它的核心不是“后台慢慢跑”，而是把“处理全部对象”拆成可观察、可重试、可恢复的分片推进。Kubernetes Job 将一次性任务、并行完成计数和工作队列模式区分开，并允许挂起后恢复，这说明调度层的并行与业务层的对象状态仍然是两个需要分别建模的问题。<a href="#ref-9">[9]</a></p>
+<p><strong>把现有执行方案的代价写入决策。</strong></p>
+<p>以“供应商同步是否采用 Workflow + Batch”为例，ADR 不应只写“推荐使用某某框架”，而应记录：</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>ADR 项目</th><th>内容</th></tr>
+</thead>
+<tbody>
+<tr><td>背景与问题</td><td>供应商分页、限流、质量异常和发布风险使单个 Consumer 无法安全恢复</td></tr>
+<tr><td>候选方案</td><td>串行脚本、MQ Consumer、Batch、Workflow + Batch、Agent 主导流程</td></tr>
+<tr><td>决策驱动因素</td><td>局部恢复、版本发布、人工门禁、外部配额、可审计性</td></tr>
+<tr><td>最终决策</td><td>Workflow 管理阶段，Batch 管理 Shard，Agent 只用于低风险异常归因</td></tr>
+<tr><td>获得的能力</td><td>可观察状态、分片恢复、质量门禁、版本切换、人工接管</td></tr>
+<tr><td>主动牺牲</td><td>额外状态存储、调度运维成本、最终发布延迟和模型调用成本</td></tr>
+<tr><td>已接受风险</td><td>部分差异需要人工处理，Workflow 和 Worker 之间仍可能重复投递</td></tr>
+<tr><td>验证指标</td><td>最老任务年龄、Shard 恢复时长、发布差异率、人工队列逾期量</td></tr>
+<tr><td>重新评估条件</td><td>数据规模、供应商协议、质量规则或人工处理量发生明显变化</td></tr>
+</tbody>
+</table>
+</div>
+<p>ADR 的价值在于把“为什么现在选择它”与“未来什么条件下应重新选择”分开。它也迫使团队承认获得的能力与牺牲的能力必须用同一组维度比较，不能只说“可靠性更高”而不说明成本、延迟、复杂度和人工负担。<a href="#ref-13">[13]</a></p>
+<p>这不是规定所有系统必须走完的路线。能用同步短任务解决，就不要先上 Workflow；能用 Batch 解决，就不要默认上 Agent Runtime；能用单 Agent 解决，就不要为了“更像 AI 系统”直接拆成 Multi-Agent。阿里云的工程实践也把单体函数、事件触发和 Workflow 编排区分为不同适用区间：流程长、需要状态持久化和自定义重试时，才有理由承担 Workflow 的编排成本。<a href="#ref-14">[14]</a> 真正的升级信号应来自新出现的事实：请求被阻塞、局部失败无法恢复、阶段需要门禁、输入需要动态理解，或者一个执行单元已经不能兼顾规划、执行和审查。</p>
+<h2 id="86-完整案例批量导入与局部恢复"><a class="header" href="#86-完整案例批量导入与局部恢复">8.6 完整案例：批量导入与局部恢复</a></h2>
+<p>图 8-6：完整案例：批量导入与局部恢复的关键关系。</p>
+<pre class="mermaid">
+flowchart LR
+    N0["固化输入范围"]
+    N1["分片和配额"]
+    N2["逐行处理"]
+    N3["隔离失败行"]
+    N4["核对后发布"]
+    N0 --&gt; N1
+    N1 --&gt; N2
+    N2 --&gt; N3
+    N3 --&gt; N4
+</pre>
+
+<h3 id="861-excel-批量导入受理与输入冻结"><a class="header" href="#861-excel-批量导入受理与输入冻结">8.6.1 Excel 批量导入：受理与输入冻结</a></h3>
+<p>假设运营上传包含酒店资源的表格。系统保存文件引用、摘要、提交人、解析规则版本和任务范围，创建 Run 并返回查询标识。文件上传成功只表示受理，不能承诺每一行均已发布。解析器按行号生成 Task Item，并在行号、来源命名空间和文件摘要的范围内标识输入；错误行保留原始位置和可见的校验原因。</p>
+<p>系统按可估算工作量切分 Shard，保证每个有效行恰好归属一个分片。同一对象在同一文件内出现多个相互冲突的修改时，先依据显式合并规则折叠或隔离，不能让不同 Worker 的到达顺序决定最终值。被引用的原始文件、模板和规则必须在本次 Run 存续期内可读取，权限撤销和保留期限也应进入计划。</p>
+<h3 id="862-行级执行与检查点"><a class="header" href="#862-行级执行与检查点">8.6.2 行级执行与检查点</a></h3>
+<p>Worker 通过条件更新领取分片，按行携带稳定意图键调用商品写入接口。每行成功后保存对应结果、权威对象号及版本；业务拒绝进入错误池，暂时不可用按预算退避。写入结果与检查点只有处在同一个事务时才可原子提交；若目标服务独立，必须先按行键查明外部结果，再把本地行结果和检查点作为可恢复的提交点。</p>
+<p>假设第 80 行已在商品服务提交，Worker 在记录本地结果前崩溃，租约到期后另一实例接管。新实例先查询第 80 行的同一意图键，确认已创建则补写结果后继续，不能再生成新商品；若对方不可查询且不保证幂等，则保持未知并移交人工核验。旧实例恢复后用过期世代提交时，任务事实库拒绝它更新检查点。</p>
+<h3 id="863-完成交付与受控重试"><a class="header" href="#863-完成交付与受控重试">8.6.3 完成、交付与受控重试</a></h3>
+<p>Run 的结果汇总成功、失败、跳过和未知行。是否允许部分成功发布必须由业务阈值决定，不能仅因所有 Worker 退出便宣称业务完成。输出报告按原始行号列出结果、权威引用和责任人；未知项超时需升级处理。通知服务发送报告属于独立 Delivery，即使邮件或站内信失败，也只重试交付，不重新创建商品。</p>
+<p>修复任务以新 Run 引用原 Run 和明确行集合，保留原始错误和审批证据；不能用一个笼统的“重试全部”覆盖成功行历史。验收时注入重复消息、检查点落盘前崩溃、租约过期和报告发送失败，核对每行至多产生一次业务结果、无分片遗漏、已成功行不被重复创建，并确认错误行可以被定位和安全修复。</p>
+<h3 id="864-excel-批量导入"><a class="header" href="#864-excel-批量导入">8.6.4 Excel 批量导入</a></h3>
+<p>批量导入必须把文件当作不可变输入保存。文件上传成功后，系统生成 <code>task_id</code> 和文件版本，计算内容摘要，把文件放入受控对象存储，随后由 Parser Worker 流式读取。不能把一个大文件完整加载进 Web 进程内存，也不应让用户请求保持到全部行处理结束。</p>
+<p>推荐的流水线如下：</p>
+<pre class="mermaid">
+flowchart LR
+    A[上传原始文件] --&gt; B[病毒与格式检查]
+    B --&gt; C[创建 Task]
+    C --&gt; D[Parser Worker]
+    D --&gt; E[行级解析结果]
+    E --&gt; F[标准化与 Schema 校验]
+    F --&gt; G[Task Item]
+    G --&gt; H[Diff 与风险判断]
+    H --&gt; I[Staging 批次]
+    I --&gt; J[QC]
+    J --&gt; K[Publisher]
+    K --&gt; L[成功报告 / 错误文件]
+</pre>
+
+<p>Parser 只负责解析和基本格式错误，不应该直接发布商品。这样可以把“文件不合法”和“业务不允许发布”分开。每个 <code>Task Item</code> 保存原始行号、规范化结果、目标外部 ID、指纹、差异摘要和错误列表。错误信息应指出字段、规则、实际值和建议修复方式，而不是只返回“导入失败”。</p>
+<p>批量更新需要区分三种结果：没有变化、可自动发布、需要人工审核。没有变化的行应该标记为 <code>SKIPPED_NOOP</code>，不重复触发下游刷新；可自动发布的行可以进入批量 Staging；高风险或字段主导权冲突的行进入人工队列。一个文件的任务状态可以是部分成功，不能因为 1 行失败就把 99,999 行成功结果全部回滚，也不能为了显示成功率而吞掉失败行。</p>
+<h3 id="865-重试限流与-dlq"><a class="header" href="#865-重试限流与-dlq">8.6.5 重试、限流与 DLQ</a></h3>
+<p>重试只适用于暂态失败，例如网络超时、依赖短暂不可用、数据库死锁或消息系统返回可恢复错误。参数错误、schema 不兼容、权限不足、商品冲突和风险拒绝不能通过重试解决。AWS 的工程建议强调，重试应限制在合适的一层，使用指数退避和抖动，并设置最大次数或最大耗时，避免多层重试叠加形成重试风暴。<a href="#ref-10">[10]</a></p>
+<p>每个任务执行器都应定义重试预算：最大尝试次数、最大总耗时、单次超时、退避算法、可重试错误码和超过预算后的动作。重试间隔可以使用截断指数退避加随机抖动，但不能把随机数当作恢复策略本身。对供应商 API，还要叠加供应商级限流和熔断；对内部数据库，要避免每个行任务独立无限重试。</p>
+<p>DLQ 不是“失败数据垃圾桶”，而是带有处置策略的待治理集合。进入 DLQ 时要记录原始事件、失败阶段、错误类型、最后一次尝试、依赖响应、可重试截止时间和建议动作。DLQ 消费可以分为自动回放、修复后回放、人工确认后回放和永久关闭四类。回放前要重新检查版本和幂等键，不能把几天前的旧事件不加判断地重新写成当前事实。</p>
+<p><strong>批量任务的容量、领取和交付约束。</strong></p>
+<p>假设一个批量文件有 100,000 行，Parser 每秒解析 2,000 行，标准化每秒处理 1,000 行，QC 规则每秒处理 500 行，Publisher 每秒提交 200 个对象，搜索投影每秒处理 500 个事件，库存初始化每秒处理 100 个资源格。粗略串行耗时分别约为 50 秒、100 秒、200 秒、500 秒、200 秒和 1,000 秒；但真实总时长还会受到数据库批次提交、供应商限流、锁冲突和尾部重试影响。</p>
+<p>这个推演说明两个问题。第一，最后的库存初始化可能是关键路径，而不是文件解析；第二，简单增加 Parser Worker 不能缩短端到端时间，必须观察每个阶段的队列和最慢批次。若 Publisher 是瓶颈，可以通过批量写入、按商品分区和独立连接池优化；若库存初始化受供应商配额限制，增加本地 Worker 反而会增加失败和重试。</p>
+<p>批次大小也需要测量。批次过小会增加数据库提交、消息和日志开销；批次过大则会放大失败重试范围，增加锁持有和单次内存占用。可以根据对象大小、事务耗时和下游接口配额动态选择批次，并记录每批耗时和失败行数。一个批次成功后才推进 Checkpoint，不能在处理到一半时提前写入“已完成”。</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>参数</th><th>过小的代价</th><th>过大的代价</th><th>需要观测</th></tr>
+</thead>
+<tbody>
+<tr><td>解析批次</td><td>调度和提交开销高</td><td>内存和错误重放范围大</td><td>单批耗时、内存</td></tr>
+<tr><td>数据库提交批次</td><td>吞吐低</td><td>锁持有时间长</td><td>锁等待、回滚</td></tr>
+<tr><td>消息批次</td><td>网络调用多</td><td>单条失败影响范围大</td><td>发送延迟、重试量</td></tr>
+<tr><td>并行 Worker</td><td>资源利用不足</td><td>下游限流和数据库争用</td><td>队列深度、依赖错误</td></tr>
+<tr><td>Checkpoint 间隔</td><td>检查点写放大</td><td>中断后重做范围大</td><td>恢复时间、写入量</td></tr>
+</tbody>
+</table>
+</div>
+<p><strong>背景与问题。</strong> 只有 Draft 加 Operation Log 是否足够？如果 Draft 提交审核后仍然允许修改，QC 审核的版本如何冻结？</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>方案</th><th>一致性</th><th>可用性</th><th>复杂度</th><th>恢复能力</th></tr>
+</thead>
+<tbody>
+<tr><td>只有 Draft</td><td>审核对象容易漂移</td><td>编辑体验简单</td><td>低</td><td>审核回放困难</td></tr>
+<tr><td>Draft + 操作日志</td><td>可重建部分历史</td><td>依赖日志完整性</td><td>中</td><td>需要重放和重建</td></tr>
+<tr><td>Draft + Staging + Item</td><td>审核和发布版本明确</td><td>编辑与审核可以并行</td><td>较高</td><td>版本回滚和审计清晰</td></tr>
+</tbody>
+</table>
+</div>
+<p><strong>决策。</strong> 对有人工审核、批量导入和供应商同步的商品平台，采用 Draft + Staging + Item。Draft 可以继续编辑，Staging 是审核和发布的冻结候选，Item 是正式线上资产。</p>
+<p><strong>获得的能力。</strong> 审核结果绑定明确内容版本，发布可以重复确认基线，编辑新草稿不会覆盖已经审核的候选。<strong>主动牺牲的能力。</strong> 存储对象增多，状态解释和清理策略更复杂。<strong>接受的风险。</strong> Staging 可能过期并积累，需要设置保留时间、清理任务和审计归档。</p>
+<p><strong>验证指标。</strong> Staging 过期率、审核通过后发布冲突率、审核对象被编辑的次数、因版本不一致重新审核的比例。<strong>重新评估条件。</strong> 所有入口都变成规则自动发布，且不再需要人工审核和差异回放时，可以缩减 Staging，但仍需保留不可变发布版本。</p>
+<p><strong>背景与问题。</strong> 商品中心已经知道商品的库存类型和规则，是否把可售余额一起写在商品表中？</p>
+<p><strong>决策。</strong> 商品中心保存库存配置、库存资源引用和交易前契约；库存系统保存余额、预占、确认、释放、券码实例和资源格。商品发布可以发起初始化，但可售状态由商品、库存和销售窗口联合计算。</p>
+<p><strong>获得的能力。</strong> 高频库存写入不拖累商品主数据，库存算法可以按资源类型演进，预占和释放语义清晰。<strong>主动牺牲的能力。</strong> 详情读取需要跨域聚合，商品发布到可售存在延迟。<strong>接受的风险。</strong> 商品和库存可能短暂不一致，需要交易前权威校验、版本关联和对账。</p>
+<p>当平台服务多个品牌、渠道或供应商时，隔离不仅是表里增加 <code>tenant_id</code>。身份、权限、配额、字段主导权、事件主题、文件存储、审计和数据保留都可能需要租户边界。一个供应商的异常批量任务不能消耗掉所有 Worker，也不能读取另一个供应商的原始文件。</p>
+<p>隔离方式可以从逻辑隔离逐步演进到资源隔离。小规模时可以在所有核心表增加租户键并建立组合索引，任务调度按租户配额限制；规模增大后，可以按租户分队列、分数据库或分对象存储前缀；对于合规要求高的租户，再使用独立密钥、独立网络和独立保留策略。</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>隔离对象</th><th>轻量方案</th><th>加强方案</th><th>触发条件</th></tr>
+</thead>
+<tbody>
+<tr><td>数据查询</td><td>租户键和权限中间件</td><td>独立 schema 或数据库</td><td>数据量、合规或噪声隔离</td></tr>
+<tr><td>任务执行</td><td>租户配额、加权队列</td><td>租户专属 Worker 池</td><td>大客户任务影响公共队列</td></tr>
+<tr><td>原始文件</td><td>加密对象前缀</td><td>独立桶、密钥和访问角色</td><td>敏感字段或法规要求</td></tr>
+<tr><td>事件传播</td><td>公共主题带租户字段</td><td>租户专属主题</td><td>消费隔离和保密要求</td></tr>
+<tr><td>审计</td><td>统一审计表</td><td>独立保留和查询域</td><td>审计量或访问隔离</td></tr>
+</tbody>
+</table>
+</div>
+<p>成本治理也要进入架构决策。每个商品的事件数量、搜索文档大小、原始文件保留时间、审计记录保留时间、索引重建频率和任务重试次数都会产生存储和计算成本。不能只看数据库单价，而要看“一个业务变更经过多少次序列化、消息传播、索引写入和历史保留”。</p>
+<p>成本预算可以采用单位经济模型：每百万次商品变更的数据库写入量、事件数量、索引更新量、缓存失效量、任务执行时间和人工处理分钟数。若供应商每天重复发送 80% 未变化数据，最有效的优化可能不是扩容 Kafka，而是在来源侧计算指纹和使用批次确认；若搜索文档过大，最有效的优化可能是减少冗余字段和把高频字段转为 Hydrate，而不是继续扩展索引节点。</p>
+<h2 id="87-暂停取消重试与交付恢复"><a class="header" href="#87-暂停取消重试与交付恢复">8.7 暂停、取消、重试与交付恢复</a></h2>
+<p>图 8-7：暂停、取消、重试与交付恢复的关键关系。</p>
+<pre class="mermaid">
+stateDiagram-v2
+ [*] --&gt; 待领取
+ 待领取 --&gt; 运行中: 条件领取
+ 运行中 --&gt; 暂停: 安全点持久化
+ 暂停 --&gt; 待领取: 恢复
+ 运行中 --&gt; 未知: 外部结果无法确认
+ 未知 --&gt; 待领取: 已确认可安全重试
+ 未知 --&gt; 人工处理: 无法确认
+ 运行中 --&gt; 完成: 输出与状态已提交
+</pre>
+
+<p><a id="671-幂等重复和结果未知"></a></p>
+<h3 id="871-幂等重复和结果未知"><a class="header" href="#871-幂等重复和结果未知">8.7.1 幂等、重复和结果未知</a></h3>
+<p>任何 Shard、Tool Call 或消息都可能被重复执行：消息至少一次投递、租约超时、进程在提交确认前重启，都可能造成重复。数据库写操作可以用唯一约束、条件更新或 <code>UPSERT</code>；外部接口应携带稳定请求号并支持按请求号查询。幂等键必须表达业务意图，而不是简单使用随机消息 ID。例如 <code>run_id + shard_id + source_object_id</code> 能识别同一次同步对象处理，<code>order_id + operation_type</code> 能识别同一次业务动作。</p>
+<p>最危险的是“结果未知”。一次调用超时只说明调用方没有在截止时间内收到响应，并不说明下游没有执行。正确顺序是：把步骤写成 <code>UNKNOWN</code>，记录外部请求号；优先查询同一幂等键；确认已完成则补写执行事实；确认未执行才允许使用同一键重试；仍无法确认则进入延迟查询、对账或人工队列。直接生成一个新请求号重发，可能造成重复扣费、重复发布或两份资源占用。</p>
+<p><a id="672-重试超时与失败池"></a></p>
+<h3 id="872-重试超时与失败池"><a class="header" href="#872-重试超时与失败池">8.7.2 重试、超时与失败池</a></h3>
+<p>重试必须分类。网络抖动、短暂限流和临时不可用通常可以指数退避并加入随机抖动；字段非法、权限拒绝、规则缺失和质量门禁失败属于永久或业务错误，应该隔离而不是重试；超过重试预算的任务应停止自动尝试。Google SRE 建议限制每次请求和客户端的重试预算，并避免多层同时重试，因为多层重试会产生组合式流量放大。<a href="#ref-1">[1]</a><a href="#ref-2">[2]</a></p>
+<p>超时至少分为单次调用、Step / Shard 执行和整次 Run 三层。单次超时保护连接与线程；Shard 超时防止死循环或异常大数据；Run 截止时间避免旧任务和下一轮长期重叠。超时触发后，先判断是否存在未知副作用，再决定取消、重试、查询或对账。失败池或 DLQ 不应是垃圾桶，每条记录至少保存原始输入引用、错误分类、尝试次数、最近错误、首次失败时间、下次动作和权限范围；运维人员可以修复输入后重放，但所有动作都要留下审计。</p>
+<p><a id="673-并发限流与背压"></a></p>
+<h3 id="873-并发限流与背压"><a class="header" href="#873-并发限流与背压">8.7.3 并发、限流与背压</a></h3>
+<p>任务系统常见事故不是完全不跑，而是跑得太快。并发度应按被保护资源设置：供应商配额、租户范围、数据库连接池、计算集群、模型服务和发布能力都可能需要独立限制。实时库存修复不应和月度索引重建共享没有隔离的资源池；紧急补数可以有受控加急通道，但不能绕过配额、权限和审计。</p>
+<p>背压意味着下游处理不过来时，上游主动减速。需要观察队列积压、Shard 等待时间、接口 <code>429</code> 比例、数据库连接池、Worker 利用率、发布延迟、重试率和最老任务年龄。超过阈值后，可以降低拉取并发、延长退避时间、暂停新 Run、只保留高优先级任务或返回“稍后查询”。AWS 和 Google 的可靠性资料都把超时、退避、抖动、限流和负载削减视为同一个过载控制问题，而不是互不相关的参数调节。<a href="#ref-1">[1]</a><a href="#ref-2">[2]</a></p>
+<p><a id="674-暂停取消恢复与人工接管"></a></p>
+<h3 id="874-暂停取消恢复与人工接管"><a class="header" href="#874-暂停取消恢复与人工接管">8.7.4 暂停、取消、恢复与人工接管</a></h3>
+<p>暂停表示保留 Run、Shard 和 Checkpoint，稍后继续；取消表示不再领取新工作，并让已运行的 Shard 在安全边界退出。Worker 应在页、批或对象边界检查控制标记，在完成当前原子单元并写入结果后退出。强行杀进程可以是故障处置手段，但不应被当作正常取消协议，因为它会把状态留在未知位置。</p>
+<p>恢复程序应先回收过期租约，再扫描 <code>RETRYABLE</code>、长期 <code>RUNNING</code> 和 <code>UNKNOWN</code> Shard。对未知外部副作用先查询或对账，确认安全后再投递；对长期无进度的执行器，要结合心跳、资源指标和最后 Checkpoint 判断是卡死、慢任务还是外部依赖阻塞。人工接管不能通过直接改库绕过状态机，操作台应展示进度、最近错误、外部请求号、影响范围和建议动作，并要求操作者填写理由、证据和后续验证。</p>
+<p><a id="675-顺序版本与数据一致性"></a></p>
+<h3 id="875-顺序版本与数据一致性"><a class="header" href="#875-顺序版本与数据一致性">8.7.5 顺序、版本与数据一致性</a></h3>
+<p>任务并行化后，并不是所有对象都需要全局顺序，但同一酒店、商品或账务账户的连续更新常常需要按版本收敛。不能依赖“队列看起来有序”：扩容、重放、延迟投递和人工补发都会破坏全局接收顺序。更可靠的做法是让对象携带来源版本、更新时间或单调序号，写入时只接受不旧于当前版本的数据。</p>
+<p>示例中的条件更新只表达版本保护思想：</p>
+<pre><code class="language-sql">UPDATE staged_inventory
+SET quantity = :quantity,
+    source_version = :source_version,
+    updated_at = :updated_at
+WHERE supplier_id = :supplier_id
+  AND source_object_id = :source_object_id
+  AND source_version &lt;= :source_version;
+</code></pre>
+<p>实际比较依据必须符合来源系统语义。如果上游版本不可信，不能伪造一个“看似有序”的时间戳；应保留原始快照、运行批次和冲突记录，把无法自动判定的新旧关系转入人工核验。对 Agent 任务也一样：旧的计划或工具结果不能因为晚到就覆盖新的人工拒绝或策略版本。</p>
+<p><a id="676-观测对账与发布保护"></a></p>
+<h3 id="876-观测对账与发布保护"><a class="header" href="#876-观测对账与发布保护">8.7.6 观测、对账与发布保护</a></h3>
+<p>可观测性要让值班人员在几分钟内回答：Run 是否在推进，停在哪个 Step，哪些 Shard 受影响，下游是否被压垮，是否需要暂停或介入。日志、指标和追踪应携带 <code>task_id</code>、<code>run_id</code>、<code>step_id</code>、<code>shard_id</code>、幂等键、输入版本和外部请求号。OpenTelemetry 提供跨服务关联 Trace、Metric 和 Log 的统一语义，但业务字段仍需要由任务系统主动写入；没有这些字段，技术链路可见也不等于任务事实可见。<a href="#ref-11">[11]</a></p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>层级</th><th>必备事实</th><th>主要告警</th></tr>
+</thead>
+<tbody>
+<tr><td>Run</td><td>开始、截止、输入版本、总进度、最终摘要</td><td>长期未结束、整体失败率超阈值</td></tr>
+<tr><td>Step</td><td>耗时、输入输出数、异常率、等待原因</td><td>阶段耗时突增、门禁失败</td></tr>
+<tr><td>Shard</td><td>租约、重试数、处理速率、Checkpoint、最近错误</td><td>租约长期占用、重复失败、无进度</td></tr>
+<tr><td>下游</td><td>队列积压、限流、连接池、发布延迟</td><td>背压触发、配额耗尽、发布阻塞</td></tr>
+<tr><td>Agent</td><td>工具调用、Token、预算、返工次数、人工等待</td><td>循环调用、权限拒绝、成本突增</td></tr>
+</tbody>
+</table>
+</div>
+<p>对账负责发现遗漏、重复和错位，在线任务负责快速推进，二者不能互相替代。供应商同步至少核对输入、暂存、发布和下游可见版本；索引任务核对主库版本与索引版本；Agent 调研核对结论与来源引用；模型训练核对数据集、代码、参数、评估结果和产物签名。发现差异后，创建新的修复 Run 或人工任务，不要直接删除错误历史。</p>
+<p>发布保护应有最小质量门槛、影响半径和停止条件。质量阈值突破、下游错误率持续上升、回滚次数超过上限或人工确认未完成时，系统应暂停后续发布并报警。版本化发布的回滚对象是“当前有效版本或发布开关”，不是试图删除所有已经传播的消息；如果外部副作用已经发生，回滚应被建模为新的补偿任务，并记录影响范围、进度和验证结果。</p>
+<p><a id="677-任务系统的测试与演练"></a></p>
+<h3 id="877-任务系统的测试与演练"><a class="header" href="#877-任务系统的测试与演练">8.7.7 任务系统的测试与演练</a></h3>
+<p>长任务不能只测试主路径。至少要演练：Worker 在外部调用成功后崩溃、消息重复投递、租约过期、Checkpoint 写入失败、游标失效、下游限流、数据库主从切换、旧版本晚到、发布门禁阻断、人工审批超时、Agent 工具返回歧义结果，以及恢复程序重复运行。</p>
+<p>测试结果应验证不变量，而不是只验证最终 HTTP 状态。例如同一幂等键不能产生两次副作用；旧版本不能覆盖新版本；暂停后不能新增未授权工作；取消后已运行的原子单元可以安全结束；人工拒绝后 Agent 不能自动重新提交同一高风险动作；对账差异必须能指向具体 Run、Step、Shard 和责任人。对于不可确定的模型行为，应使用固定任务集、工具桩、轨迹评估和人工抽检建立回归集，不要把一次“看起来合理”的回答当成可靠性证明。<a href="#ref-12">[12]</a></p>
+<h3 id="878-任务平台的隔离和资源治理"><a class="header" href="#878-任务平台的隔离和资源治理">8.7.8 任务平台的隔离和资源治理</a></h3>
+<p>任务平台通常同时服务人工即时任务、供应商增量同步、供应商全量同步、运营批量修改和修复任务。它们的优先级、可接受延迟和副作用不同，不能放进一个没有隔离的队列。至少需要按照租户或供应商、任务类型、优先级和下游资源设置配额；大任务要有最大并行分片数，修复任务要有独立的安全阈值。</p>
+<p>限流可以在入口、调度器、Worker 和下游客户端多层实施，但每层的目的不同。入口限流保护 API 和文件服务，调度限流保护队列公平，Worker 限制数据库和 CPU，并发客户端限流保护供应商和库存服务。多层限流必须避免形成“每层都认为还能加一点”的乘法放大，平台应记录实际有效并发和等待原因。</p>
+<p>任务优先级不能只看创建时间。订单相关的库存修复、影响可售状态的合规下架、供应商全量同步和低优先级搜索重建应该有不同等级；但高优先级不能无限插队，否则低优先级会饥饿。可以使用带老化的优先级、租户配额和每类任务的保底并发，让系统在高峰时仍然能推进非紧急任务。</p>
+<p>Worker 的扩容依据应来自瓶颈指标，而不是队列长度一个数字。需要同时观察 CPU、内存、数据库连接、锁等待、下游响应、队列年龄、Checkpoint 停滞和 DLQ 增长。队列很长但数据库锁等待很高时，继续扩容只会恶化；队列不长但最老任务年龄持续上升时，可能是某类任务被错误限流或单个毒性任务阻塞了分片。</p>
+<p>租户隔离还包括数据和审计隔离。任务查询不能让一个供应商看到另一个供应商的原始文件、错误行和外部编码；日志和指标需要带租户维度，但敏感值要脱敏；管理员的跨租户修复应记录授权依据。隔离不是只在 API 层加一个 <code>supplier_id</code> 条件，后台重试、DLQ 回放、导出报告和对账脚本也必须使用同一套访问边界。</p>
+<h3 id="879-取消暂停和终止任务"><a class="header" href="#879-取消暂停和终止任务">8.7.9 取消、暂停和终止任务</a></h3>
+<p>任务一旦进入异步执行，取消就不是删除一条任务记录。取消请求需要说明范围：取消尚未领取的任务、停止新的任务项、终止正在运行的分片，还是撤销已经发布的业务事实。前三种属于任务控制，最后一种属于业务补偿，必须使用不同的命令和权限。</p>
+<p>暂停适合供应商限流、规则临时下线、数据库维护和人工确认。暂停时要保存原因、暂停者、影响分片和恢复条件；Worker 不能只停止心跳后等待租约自然过期，否则会把可恢复状态伪装成故障。恢复时重新检查任务版本、输入版本和规则版本，必要时把仍未处理的任务项放回队列。</p>
+<p>正在运行的任务项不能保证立即停止。Worker 可能已经调用外部供应商或写入本地事实，因此取消协议要有安全点：读取输入前、写入正式事实前、发送外部命令前和提交本地事务前。安全点发现取消后可以结束；已经越过安全点则记录“取消待确认”，完成查询确认或补偿后再把任务项置为终止。</p>
+<p>批量任务取消后，成功任务项不应被回滚成失败，已发布商品也不应因为任务被取消而自动删除。任务最终状态可以是 <code>CANCELLED_WITH_PARTIAL_SUCCESS</code>，并列出成功、失败、未处理和未知数量。运营人员需要从结果中知道哪些对象已经产生业务影响，工程人员需要知道哪些对象还应由对账或修复任务处理。</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>动作</th><th>允许对象</th><th>是否产生业务副作用</th><th>结果记录</th></tr>
+</thead>
+<tbody>
+<tr><td>暂停</td><td>未完成任务</td><td>通常没有</td><td>暂停原因和恢复条件</td></tr>
+<tr><td>取消未领取项</td><td>队列中的任务项</td><td>没有</td><td>取消时间和操作者</td></tr>
+<tr><td>停止运行项</td><td>到达安全点的 Worker</td><td>可能有未知外部结果</td><td>终止状态和查询任务</td></tr>
+<tr><td>撤销发布</td><td>已发布版本</td><td>有</td><td>反向发布版本和审计</td></tr>
+<tr><td>关闭异常</td><td>DLQ 或人工队列项</td><td>取决于业务确认</td><td>关闭原因和责任人</td></tr>
+</tbody>
+</table>
+</div>
+<p>这套语义能防止“取消任务”成为一个危险的万能按钮。用户界面也应区分停止接收、暂停处理、取消未开始对象和撤销正式变更，让操作人员在看到影响范围后再选择动作。</p>
+<p><strong>暂停和取消要说明已发生动作的去向。</strong> 用户对正在导入的任务点击暂停，可以承诺不再领取新分片或在安全边界停止，却通常无法承诺当前外部请求立即消失。控制请求应先持久化，再由工作者在步骤边界检查；操作台显示已请求暂停和已暂停两种状态，并列出仍在途或未决的项。若把按钮点击瞬间显示为已停止，用户可能误以为此后没有任何写入，而目标服务实际上仍在提交先前发出的请求。</p>
+<p>取消更需要业务语义。纯计算任务可以停止并丢弃未发布输出；已经创建商品的导入任务则不能一概删除所有新对象，因为其中一部分可能已经被审核、发布或引用。取消可以停止后续处理，已完成效果通过明细报告保留，需要撤销时另建有权限的纠正任务。这个任务引用原操作结果，并检查对象当前版本，防止撤销动作覆盖用户后续合法编辑。取消执行与撤销业务效果因此是两个需要分别记录的决定。</p>
+<p>恢复暂停任务时，复用冻结输入、规则版本与稳定业务身份。若期间权限、目标结构或依赖能力已经变化，先检查原计划是否仍可执行；无法满足条件的项进入明确失败或待审状态。恢复并不意味着把所有成功项重新跑一次，也不意味着自动允许使用最新规则。可以让用户选择继续原计划或创建新计划，但必须说明两种选择对既有结果的影响，避免控制面把语义差异隐藏在同一个重试按钮里。</p>
+<p>重试应由失败分类驱动。参数错误和规则拒绝不会因为立即重试自然恢复；限流和临时不可用可以在预算内退避；结果未知先查询或按幂等契约安全重放；状态冲突需要重读并重新判断。把所有异常放进一个自动重试队列，会使不可恢复错误占用资源，还可能不断重复外部副作用。失败记录应包括分类、下一次动作、责任方和证据引用，方便调度器与人工工具作出相同解释。</p>
+<p>调度公平性需要以资源成本观察。一个租户提交一百个短任务，另一个租户提交一个包含百万行的任务，仅按任务数平均分配并不公平；若全部按行数，又可能忽视某些行的外部调用成本。可以在已知任务类别内使用行数、预计工作量或并发配额分配资源，并设置单租户上限和最低保障。实际成本持续偏离估计时，调整后续分配并记录原因。算法名称不重要，重要的是用户能否理解等待顺序，低优先级任务能否最终获得机会。</p>
+<p>失败恢复也会与正常任务竞争。一次目标服务故障可能积累大量重试，依赖恢复后若同时唤醒，重试会立即消耗全部容量。可以为新任务、已受理任务的收敛和结果查询分别留预算，逐步恢复；在服务尚未稳定时限制新的大任务。状态查询和暂停取消入口也要有独立资源保障，否则用户既拿不到结果，也无法停止制造压力。控制面可靠性不是只有调度器存活，还包括用户能够观察并控制已经受理的工作。</p>
+<p>验证任务执行可以围绕同一批固定输入构造故障矩阵：领取后立即崩溃、目标提交后响应丢失、检查点提交失败、租约过期旧进程恢复、暂停与提交并发，以及结果文件生成后通知失败。每次恢复都核对业务对象、逐项结果、分片状态和用户报告。成功标准包括没有不受控重复效果、没有消失的未知项、任务最终状态可解释，以及结果交付失败不会导致业务重跑。若外部接口能力不足，则测试应证明系统能安全停下并暴露待处理事实，而不是伪造一个确定成功。</p>
+<p><strong>把恢复代价纳入批次大小的选择。</strong> 同一份导入文件可以用较小批次降低失败影响，也可以用较大批次减少提交次数。比较时既测正常吞吐，也在固定处理位置中断工作者，统计恢复需要重新读取、查询和重试的数量。若大批次节省的时间被一次常见中断全部抵消，应缩小批次或增加逐项结果；若目标操作本身容易幂等且输入便宜，则较粗检查点可能足够。结论需要绑定任务类别，不能把某种批次大小推广到所有执行器。</p>
+<p>检查点内容也要有兼容版本。执行代码升级后，旧检查点可能缺少新阶段所需字段，新的解析器应识别并拒绝无法解释的状态，或执行有验证的转换。不能默认把空值当成零进度重新开始，因为旧执行可能已经产生外部效果。可以让在途执行继续使用旧执行器版本，新执行使用新版；需要迁移时先核对输入、规则、操作身份与结果引用，并记录迁移决定。这样，发布失败时也能说明哪些任务能够回退代码，哪些必须继续用原版本完成。</p>
+<h2 id="88-agent-执行器扩展与方法论总结"><a class="header" href="#88-agent-执行器扩展与方法论总结">8.8 Agent 执行器扩展与方法论总结</a></h2>
+<p>图 8-8：Agent 执行器扩展与方法论总结的关键关系。</p>
+<pre class="mermaid">
+flowchart LR
+    N0["明确成功判据"]
+    N1["持久化执行事实"]
+    N2["限制副作用权限"]
+    N3["验证结果"]
+    N4["独立可靠交付"]
+    N0 --&gt; N1
+    N1 --&gt; N2
+    N2 --&gt; N3
+    N3 --&gt; N4
+</pre>
+
+<p>任务处理可以压缩成一条判断链：先判断是否跨执行边界，再判断是否需要大量对象推进，再判断是否需要阶段治理，最后判断是否需要动态推理与角色协作。同步调用、异步消息、Batch、Workflow、Agent Runtime 和 Multi-Agent 不是互相替代的技术潮流，而是不同复杂度区间中的执行形态。</p>
+<p>本章的核心判断如下：</p>
+<ol>
+<li>先定义输入、输出、成功判据、截止时间和资源边界，再讨论框架。</li>
+<li>只要中断后必须恢复，就需要持久化 Run、分片和可信 Checkpoint。</li>
+<li>只要存在副作用，就把重复、延迟、乱序和结果未知当作默认路径。</li>
+<li>任务级成功不等于对象级成功；批量任务必须能解释局部失败和跳过。</li>
+<li>队列负责分发，状态存储负责事实，日志负责解释；三者不能互相冒充。</li>
+<li>Batch 解决大规模推进，Workflow 解决阶段依赖与治理，二者经常组合。</li>
+<li>Agent 可以处理不确定输入，但不能替代状态机、权限、审计、对账和人工门禁。</li>
+<li>Multi-Agent 只有在角色分工能带来可验证收益时才成立，并且必须有共享状态和终止条件。</li>
+<li>重试、限流、背压、失败池、对账和演练共同构成可靠性，而不是事后补丁。</li>
+</ol>
+<p>在进入实现前，可以用下面的评审清单快速检查一个方案：</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>评审问题</th><th>若回答不清，通常意味着</th></tr>
+</thead>
+<tbody>
+<tr><td>这次任务的业务输入、输出和权威事实是什么？</td><td>任务可能把日志、队列或缓存误当成事实</td></tr>
+<tr><td>失败后从哪个最小安全单元继续？</td><td>任务可能只能全量重跑</td></tr>
+<tr><td>同一动作重复两次会怎样？</td><td>幂等、版本或结果查询能力不足</td></tr>
+<tr><td>哪些错误可以重试，哪些必须隔离或人工处理？</td><td>重试策略会放大故障或吞掉数据错误</td></tr>
+<tr><td>谁能暂停、取消、批准发布和人工放行？</td><td>控制面与权限边界不完整</td></tr>
+<tr><td>如何证明已经完成，如何发现遗漏？</td><td>缺少对象级结果和对账闭环</td></tr>
+<tr><td>为什么需要 Agent，为什么还不需要 Multi-Agent？</td><td>方案可能由技术潮流而非复杂度驱动</td></tr>
+</tbody>
+</table>
+</div>
+<p>成熟的任务系统不是一组“后台脚本”，也不是让模型自由循环的对话。它是一套能够跨故障、跨时间、跨人员交接持续收敛的执行机制：有明确的事实、有安全的恢复点、有可见的失败、有受控的副作用，也有在自动化无法安全判断时及时停下来的能力。</p>
+<h3 id="881-不确定执行器的边界"><a class="header" href="#881-不确定执行器的边界">8.8.1 不确定执行器的边界</a></h3>
+<p>Agent 可以根据观察选择下一步，但调用工具的事实、权限和恢复边界仍由任务运行时约束。同一会话可通过条件领取串行推进；工具契约区分只读、可重试写和不可逆动作，并记录意图键、参数摘要、预算及结果。模型总结是候选解释，工具结果和权威系统记录才是验证依据。</p>
+<p>执行与交付也要分开：工作结果已经产生而通知失败时，重试交付不应重新执行副作用。若工具超时且结果未知，先查原始意图；无法核实则暂停并交给有权限的人。模型、工具、配置和规则版本变化后，用可重复的任务集与人工抽检比较结果，不能把一次看似合理的输出当成质量证明。更详细的上下文、工具和运行时设计见 AI 书稿。</p>
+<p>任务系统的最终报告需要保留输入与结果之间的对应关系。导入一千行后返回九百九十项成功、十项失败，还应允许用户按原行号定位每一项结果；若存在合并、去重或一行拆成多个目标，就明确记录映射。总数之间的差异可能完全合法，也可能意味着丢失，不能仅靠相等与否判断。完成条件应基于冻结计划及逐项处理语义，而不是强制所有计数都等于输入行数。</p>
+<p>对局部重试，用户选择的是原失败项及明确规则，而不是重新上传一份看起来相同的文件。新执行引用原输入版本与失败集合，已经成功的项通过操作身份被识别；规则改变则记录新的判断依据。结果报告同时说明原结果与重试结果，避免用户把两份报告简单相加而误认为产生了更多业务对象。这种解释能力也是可靠交付的一部分。</p>
+<p><a id="69-参考资料"></a></p>
+<h2 id="89-参考资料"><a class="header" href="#89-参考资料">8.9 参考资料</a></h2>
+<p>图 8-9：来源支撑的论点范围。来源直接支持概念和机制，本章的业务组合、容量假设与失败处理选择属于场景推导。</p>
+<pre class="mermaid">
+flowchart TB
+    S0["来源 3"] --&gt; C0["建模与历史解释"]
+    C0 --&gt; V["本章模型、取舍与案例验证"]
+    S1["来源 1,2,4,6,7,8"] --&gt; C1["协作与恢复语义"]
+    C1 --&gt; V["本章模型、取舍与案例验证"]
+    S2["来源 1,2,9,11"] --&gt; C2["运行与验证"]
+    C2 --&gt; V["本章模型、取舍与案例验证"]
+</pre>
+
+<ol>
+<li>
+<p><a id="ref-1"></a> Beyer B, Jones C, Petoff J, Murphy N R, eds. <a href="https://sre.google/sre-book/table-of-contents/"><em>Site Reliability Engineering</em></a>[M]. O’Reilly Media, 2016. 用于服务目标、过载、重试预算和生产治理。</p>
+</li>
+<li>
+<p><a id="ref-2"></a> Google SRE. <a href="https://sre.google/sre-book/addressing-cascading-failures/">Addressing Cascading Failures</a>[EB/OL]. Google, 2016. 用于解释重试、资源耗尽和级联故障的正反馈关系。</p>
+</li>
+<li>
+<p><a id="ref-3"></a> Kleppmann M. <a href="https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/"><em>Designing Data-Intensive Applications</em></a>[M]. O’Reilly Media, 2017. 用于数据系统的可靠性、可扩展性、可维护性和数据流处理权衡。</p>
+</li>
+<li>
+<p><a id="ref-4"></a> Apache Airflow. <a href="https://airflow.apache.org/docs/apache-airflow/stable/core-concepts/">Core Concepts</a>[EB/OL]. Apache Software Foundation, 2026. 用于说明 DAG、Task、依赖、重试和任务执行架构。</p>
+</li>
+<li>
+<p><a id="ref-5"></a> Apache DolphinScheduler. <a href="https://dolphinscheduler.apache.org/">Apache DolphinScheduler</a>[EB/OL]. Apache Software Foundation, 2026. 官方项目资料，用于补充 DAG 工作流、暂停恢复、工作组隔离和批量回填等调度能力。</p>
+</li>
+<li>
+<p><a id="ref-6"></a> Richardson C. <a href="https://microservices.io/patterns/data/transactional-outbox.html">Transactional Outbox</a>[EB/OL]. Microservices Patterns. 用于说明本地事实与事件可靠交接的双写边界。</p>
+</li>
+<li>
+<p><a id="ref-7"></a> Richardson C. <a href="https://microservices.io/patterns/communication-style/idempotent-consumer.html">Idempotent Consumer</a>[EB/OL]. Microservices Patterns. 用于说明至少一次投递下的重复消费处理。</p>
+</li>
+<li>
+<p><a id="ref-8"></a> Richardson C. <a href="https://microservices.io/patterns/data/saga.html">Saga Pattern</a>[EB/OL]. Microservices Patterns. 用于区分跨服务流程协调、补偿和全局原子提交。</p>
+</li>
+<li>
+<p><a id="ref-9"></a> Kubernetes. <a href="https://kubernetes.io/zh-cn/docs/concepts/workloads/controllers/job/">Job 中文文档</a>[EB/OL]. Cloud Native Computing Foundation, 2026. 中文官方资料，用于说明一次性任务、并行 Job、工作队列和挂起恢复。</p>
+</li>
+<li>
+<p><a id="ref-10"></a> Amazon Web Services, AWS Builders’ Library, “Timeouts, retries, and backoff with jitter”, <a href="https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/">原始资料</a>。</p>
+</li>
+<li>
+<p><a id="ref-11"></a> OpenTelemetry. <a href="https://opentelemetry.io/docs/">Documentation</a>[EB/OL]. OpenTelemetry, 2026. 用于说明 Trace、Metric、Log 的关联观测基础。</p>
+</li>
+<li>
+<p><a id="ref-12"></a> Anthropic. <a href="https://www.anthropic.com/engineering/building-effective-agents">Building effective agents</a>[EB/OL]. Anthropic, 2024. 英文工程资料，用于区分 Workflow 与 Agent、工具契约、环境反馈和人类检查点。</p>
+</li>
+<li>
+<p><a id="ref-13"></a> 周志明. <a href="https://icyfenix.cn/">《凤凰架构：构建可靠的大型分布式系统》</a>[EB/OL]. 2026. 中文开源技术资料，用于补充分布式系统的可靠性、状态和架构演进视角。</p>
+</li>
+<li>
+<p><a id="ref-14"></a> 阿里云开发者社区. <a href="https://developer.aliyun.com/article/751573">Serverless 工作流适用场景及最佳实践</a>[EB/OL]. 阿里云开发者社区, 2020. 中文工程实践资料，用于补充单体函数、事件触发和 Workflow 编排之间的适用边界；具体产品行为以官方文档为准。</p>
+</li>
+</ol>
+
+                    </main>
+
+                    <nav class="nav-wrapper" aria-label="Page navigation">
+                        <!-- Mobile navigation buttons -->
+                            <a rel="prev" href="../part01/07-long-lifecycle-business-process.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                            </a>
+
+                            <a rel="next prefetch" href="../part01/09-data-flow-complex-read.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                            </a>
+
+                        <div style="clear: both"></div>
+                    </nav>
+                </div>
+            </div>
+
+            <nav class="nav-wide-wrapper" aria-label="Page navigation">
+                    <a rel="prev" href="../part01/07-long-lifecycle-business-process.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                    </a>
+
+                    <a rel="next prefetch" href="../part01/09-data-flow-complex-read.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                    </a>
+            </nav>
+
+        </div>
+
+        <template id=fa-eye><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M288 32c-80.8 0-145.5 36.8-192.6 80.6C48.6 156 17.3 208 2.5 243.7c-3.3 7.9-3.3 16.7 0 24.6C17.3 304 48.6 356 95.4 399.4C142.5 443.2 207.2 480 288 480s145.5-36.8 192.6-80.6c46.8-43.5 78.1-95.4 93-131.1c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C433.5 68.8 368.8 32 288 32zM432 256c0 79.5-64.5 144-144 144s-144-64.5-144-144s64.5-144 144-144s144 64.5 144 144zM288 192c0 35.3-28.7 64-64 64c-11.5 0-22.3-3-31.6-8.4c-.2 2.8-.4 5.5-.4 8.4c0 53 43 96 96 96s96-43 96-96s-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6z"/></svg></span></template>
+        <template id=fa-eye-slash><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M38.8 5.1C28.4-3.1 13.3-1.2 5.1 9.2S-1.2 34.7 9.2 42.9l592 464c10.4 8.2 25.5 6.3 33.7-4.1s6.3-25.5-4.1-33.7L525.6 386.7c39.6-40.6 66.4-86.1 79.9-118.4c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C465.5 68.8 400.8 32 320 32c-68.2 0-125 26.3-169.3 60.8L38.8 5.1zM223.1 149.5C248.6 126.2 282.7 112 320 112c79.5 0 144 64.5 144 144c0 24.9-6.3 48.3-17.4 68.7L408 294.5c5.2-11.8 8-24.8 8-38.5c0-53-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6c0 10.2-2.4 19.8-6.6 28.3l-90.3-70.8zm223.1 298L373 389.9c-16.4 6.5-34.3 10.1-53 10.1c-79.5 0-144-64.5-144-144c0-6.9 .5-13.6 1.4-20.2L83.1 161.5C60.3 191.2 44 220.8 34.5 243.7c-3.3 7.9-3.3 16.7 0 24.6c14.9 35.7 46.2 87.7 93 131.1C174.5 443.2 239.2 480 320 480c47.8 0 89.9-12.9 126.2-32.5z"/></svg></span></template>
+        <template id=fa-copy><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M502.6 70.63l-61.25-61.25C435.4 3.371 427.2 0 418.7 0H255.1c-35.35 0-64 28.66-64 64l.0195 256C192 355.4 220.7 384 256 384h192c35.2 0 64-28.8 64-64V93.25C512 84.77 508.6 76.63 502.6 70.63zM464 320c0 8.836-7.164 16-16 16H255.1c-8.838 0-16-7.164-16-16L239.1 64.13c0-8.836 7.164-16 16-16h128L384 96c0 17.67 14.33 32 32 32h47.1V320zM272 448c0 8.836-7.164 16-16 16H63.1c-8.838 0-16-7.164-16-16L47.98 192.1c0-8.836 7.164-16 16-16H160V128H63.99c-35.35 0-64 28.65-64 64l.0098 256C.002 483.3 28.66 512 64 512h192c35.2 0 64-28.8 64-64v-32h-47.1L272 448z"/></svg></span></template>
+        <template id=fa-play><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M73 39c-14.8-9.1-33.4-9.4-48.5-.9S0 62.6 0 80V432c0 17.4 9.4 33.4 24.5 41.9s33.7 8.1 48.5-.9L361 297c14.3-8.7 23-24.2 23-41s-8.7-32.2-23-41L73 39z"/></svg></span></template>
+        <template id=fa-clock-rotate-left><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M75 75L41 41C25.9 25.9 0 36.6 0 57.9V168c0 13.3 10.7 24 24 24H134.1c21.4 0 32.1-25.9 17-41l-30.8-30.8C155 85.5 203 64 256 64c106 0 192 86 192 192s-86 192-192 192c-40.8 0-78.6-12.7-109.7-34.4c-14.5-10.1-34.4-6.6-44.6 7.9s-6.6 34.4 7.9 44.6C151.2 495 201.7 512 256 512c141.4 0 256-114.6 256-256S397.4 0 256 0C185.3 0 121.3 28.7 75 75zm181 53c-13.3 0-24 10.7-24 24V256c0 6.4 2.5 12.5 7 17l72 72c9.4 9.4 24.6 9.4 33.9 0s9.4-24.6 0-33.9l-65-65V152c0-13.3-10.7-24-24-24z"/></svg></span></template>
+
+
+
+        <script>
+            window.playground_copyable = true;
+        </script>
+
+
+        <script src="../elasticlunr-ef4e11c1.min.js"></script>
+        <script src="../mark-09e88c2c.min.js"></script>
+        <script src="../searcher-c2a407aa.js"></script>
+
+        <script src="../clipboard-1626706a.min.js"></script>
+        <script src="../highlight-abc7f01d.js"></script>
+        <script src="../book-a0b12cfe.js"></script>
+
+        <!-- Custom JS scripts -->
+        <script src="../mermaid-eefea253.min.js"></script>
+        <script src="../mermaid-init-ccf746f1.js"></script>
+
+
+
+    </div>
+    </body>
+</html>
