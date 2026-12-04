@@ -35,7 +35,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-8d7799ac.js";
+            window.path_to_searchindex_js = "../searchindex-7febe266.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-cb078a04.js"></script>
@@ -182,14 +182,17 @@
 <h2 id="31-问题定义与治理闭环"><a class="header" href="#31-问题定义与治理闭环">3.1 问题定义与治理闭环</a></h2>
 <p>图 3-1：问题定义与治理闭环的关键关系。</p>
 <pre class="mermaid">
-flowchart LR
-    N0["交付目标"]
-    N1["风险与债务"]
-    N2["运行反馈"]
-    N3["持续演进"]
-    N0 --&gt; N1
-    N1 --&gt; N2
-    N2 --&gt; N3
+flowchart TD
+ A["业务目标与风险"] --&gt; B["定义指标与保护机制"]
+ B --&gt; C{"用户旅程异常？"}
+ C -- 否 --&gt; D["持续观测与演练"]
+ C -- 是 --&gt; E["值班者止血并确认影响"]
+ E --&gt; F["事实所有者对账和修复"]
+ F --&gt; G{"恢复证据充分？"}
+ G -- 否 --&gt; F
+ G -- 是 --&gt; H["事故指挥者批准恢复"]
+ H --&gt; I["复盘并更新保护机制"]
+ I --&gt; B
 </pre>
 
 <h3 id="311-问题边界与共同模型"><a class="header" href="#311-问题边界与共同模型">3.1.1 问题边界与共同模型</a></h3>
@@ -636,6 +639,7 @@ sequenceDiagram
 
 <p><a id="353-端到端案例支付成功但订单未更新"></a></p>
 <h3 id="371-端到端案例支付成功但订单未更新"><a class="header" href="#371-端到端案例支付成功但订单未更新">3.7.1 端到端案例：支付成功但订单未更新</a></h3>
+<p>假设告警发现支付成功而订单待支付的差异持续增长，事故指挥者先限制受影响路径并安排支付与订单值班者核对。支付负责人以渠道流水确认资金事实，订单负责人根据匹配的支付单执行受控补偿，金额不符则冻结交由财务复核。恢复小流量需要核心链路成功率、积压净清理速率和新增差异均达到事先约定门槛，由事故指挥者批准；事件关闭还需逐笔差异有处理结论，支付、订单和库存记录可对账，未解决项目明确负责人和期限。</p>
 <p>假设支付渠道已返回成功，订单服务因网络超时没有完成状态推进。正确目标不是“再次扣款”，而是让订单、支付账本和用户可见状态最终收敛。</p>
 <ol>
 <li><strong>正常链路</strong>：订单服务创建 <code>PENDING_PAYMENT</code>，支付服务记录支付单；支付成功与 <code>payment_succeeded</code> 事件在本地事务中写入支付账本和 Outbox；Relay 投递事件，订单消费者以 <code>payment_id</code> 幂等推进到 <code>PAID</code>。</li>
