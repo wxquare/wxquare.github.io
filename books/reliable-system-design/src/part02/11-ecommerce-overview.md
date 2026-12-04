@@ -746,6 +746,9 @@ flowchart LR
 
 ## 11.8 方法论组合与阅读路线
 
+**ADR：逻辑领域先行，部署按需拆分。** 候选为单体、模块化单体和独立服务。本例按独立变化与容量隔离决定拆分，接受部署及协作成本；迁移失败按入口切回旧适配器，保留新事实并对账。以跨域失败率和变更协调次数验证，团队或容量约束改变时复议。酒店案例依次交接[商品版本](12-product-center-supply-governance.md)、[逐日预占](13-inventory-system.md)、[报价分摊](14-marketing-pricing-system.md)、[结算凭证](15-ecommerce-discovery-checkout.md)和[订单资金事实](16-ecommerce-order-fulfillment.md)。
+
+
 图 11-8：方法论组合与阅读路线的关键关系。
 
 ```mermaid

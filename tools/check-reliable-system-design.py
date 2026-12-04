@@ -321,6 +321,38 @@ def validate_headings(path: Path, chapter_number: int) -> List[str]:
     return errors
 
 
+def validate_h3_limits(path: Path) -> Tuple[List[str], List[str]]:
+    """Enforce a six-heading target and eight-heading cap inside each H2."""
+    errors: List[str] = []
+    warnings: List[str] = []
+    sections = []
+    current = None
+    blocks = list(markdown_blocks(path.read_text(encoding="utf-8")))
+    for index, (kind, language, content, line, closed) in enumerate(blocks):
+        if kind != "line":
+            continue
+        h2 = H2_RE.match(content)
+        setext = (content.strip() and not content.lstrip().startswith("#")
+                  and index + 1 < len(blocks) and blocks[index + 1][0] == "line"
+                  and re.match(r"^ {0,3}-{3,}\s*$", blocks[index + 1][2]))
+        if h2 or setext:
+            current = {"title": h2.group(1) if h2 else content.strip(),
+                       "line": line, "count": 0}
+            sections.append(current)
+        elif H1_RE.match(content):
+            current = None
+        elif current is not None and re.match(r"^ {0,3}###\s+\S", content):
+            current["count"] += 1
+    for section in sections:
+        count = section["count"]
+        label = f"{path}:{section['line']}: {section['title']}"
+        if count > 8:
+            errors.append(f"{label}: 三级标题数量不得超过 8 个，实际为 {count}；目标不超过 6 个")
+        elif count > 6:
+            warnings.append(f"{label}: 三级标题数量为 {count}，建议合并至 6 个以内，上限为 8 个")
+    return errors, warnings
+
+
 def _references(text: str):
     plain = strip_fenced_code_blocks(text)
     body = _body_before_references(plain)
@@ -407,6 +439,9 @@ def validate_book(root: Path) -> Tuple[List[str], List[str], Dict[str, int]]:
         if path.relative_to(source_root).as_posix() != CHAPTER_SPEC[chapter_number][0]:
             errors.append(f"{path}: 活动路径不符合章节定义")
         errors.extend(validate_headings(path, chapter_number))
+        h3_errors, h3_warnings = validate_h3_limits(path)
+        errors.extend(h3_errors)
+        warnings.extend(h3_warnings)
         errors.extend(validate_diagram_coverage(path))
         errors.extend(validate_citation_numbers(path))
         warnings.extend(_chapter_warnings(path, text))

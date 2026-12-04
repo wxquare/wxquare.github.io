@@ -52,6 +52,39 @@ class SystemDesignPrimerCheckerTest(unittest.TestCase):
         self.assertTrue(any("一级标题" in error for error in errors))
         self.assertTrue(any("二级标题" in error for error in errors))
 
+    def test_h3_limits_at_six_seven_eight_and_nine(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "chapter.md"
+            for count in (6, 7, 8, 9):
+                with self.subTest(count=count):
+                    path.write_text("# Chapter\n## 1.1 Section\n" +
+                                    "### Detail\n" * count, encoding="utf-8")
+                    errors, warnings = MODULE.validate_h3_limits(path)
+                    self.assertEqual(bool(errors), count > 8)
+                    self.assertEqual(bool(warnings), 6 < count <= 8)
+                    if errors or warnings:
+                        self.assertIn("1.1 Section", (errors + warnings)[0])
+                        self.assertIn(str(count), (errors + warnings)[0])
+
+    def test_h3_limits_reset_per_h2_and_ignore_hidden_headings(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "chapter.md"
+            path.write_text("# Chapter\n## 1.1 First\n" + "### Detail\n" * 6 +
+                            "```markdown\n" + "### Hidden\n" * 9 + "```\n" +
+                            "<!--\n" + "### Comment\n" * 9 + "-->\n" +
+                            "## 1.2 Second\n" + "### Detail\n" * 6,
+                            encoding="utf-8")
+            self.assertEqual(MODULE.validate_h3_limits(path), ([], []))
+
+    def test_h4_does_not_reset_h3_count(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "chapter.md"
+            path.write_text("# Chapter\n## 1.1 Section\n" + "### Detail\n" * 5 +
+                            "#### Nested\n" + "### Detail\n" * 4, encoding="utf-8")
+            errors, warnings = MODULE.validate_h3_limits(path)
+            self.assertEqual(len(errors), 1)
+            self.assertEqual(warnings, [])
+
     def test_hidden_anchor_attributes_do_not_count_but_visible_html_text_does(self):
         text = '正文<a id="历史中文锚点"></a><span>可见文字</span>'
         self.assertEqual(MODULE.count_core_chinese_chars(text), 6)
