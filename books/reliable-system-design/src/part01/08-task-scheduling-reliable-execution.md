@@ -155,7 +155,7 @@ Run 可以经历 `PENDING`、`PLANNED`、`RUNNING`、`PAUSED`、`SUCCEEDED`、`F
 | `payload_uri` | 指向原始文件或不可变输入 | 无法重建解析结果 |
 | `schema_version` | 标识输入结构 | 老文件被新解析器误读 |
 | `state` | 表达任务当前阶段 | 无法区分排队、执行和恢复 |
-| `lease_owner` / `lease_expire_at` | 控制 Worker 租约 | 机器宕机后任务永久卡住 |
+| `lease_owner` / `lease_epoch` / `lease_expire_at` | 控制 Worker 租约 | 机器宕机后任务永久卡住 |
 | `checkpoint` | 记录可恢复进度 | 重启只能从头执行 |
 | `success_count` / `failure_count` | 汇总结果 | 无法给运营准确反馈 |
 | `error_file_uri` | 保存行级错误 | 失败无法修复和重提 |
@@ -191,72 +191,115 @@ Run 可以经历 `PENDING`、`PLANNED`、`RUNNING`、`PAUSED`、`SUCCEEDED`、`F
 
 ## 8.3 条件领取、租约与旧执行者隔离
 
-图 8-3：条件领取、租约与旧执行者隔离的关键关系。
+图 8-3：过期接管只转移推进权限，已发送的外部请求仍须查询。
 
 ```mermaid
 sequenceDiagram
  participant W1 as 旧执行者
- participant DB as 任务事实库
+ participant DB as 分片事实库
+ participant T as 外部目标
  participant W2 as 新执行者
- W1->>DB: 领取世代 7
- W1->>W1: 网络中断
- W2->>DB: 租约到期后领取世代 8
- W1->>DB: 尝试以世代 7 提交
- DB-->>W1: 条件不匹配，拒绝
- W2->>DB: 世代 8 提交结果和检查点
+ W1->>DB: 领取 Shard，得到 epoch 7
+ W1->>T: 用稳定 operation_id 写入
+ T--xW1: 响应丢失
+ W2->>DB: 条件接管过期 RUNNING，epoch 增至 8
+ DB-->>W2: 当前检查点和未决操作
+ W1->>DB: epoch 7 续期或提交
+ DB-->>W1: 拒绝旧世代
+ W2->>T: 查询原 operation_id
+ T-->>W2: 已完成或明确拒绝
+ W2->>DB: 校验 owner、epoch、截止时间并提交证据
 ```
 
-### 8.3.1 条件领取与租约隔离
+### 8.3.1 从故障时间线确定推进权限
 
-领取任务必须是可竞争的条件写入：只有待执行或租约已过期的工作才能以当前版本转为运行中，并记录 owner、截止时间和递增执行世代。只在单个数据库事务内完成的短状态迁移通常不需要独立租约；跨事务执行或调用外部系统时，租约用于声明暂时的执行责任，而不是证明旧进程已经死亡。
+本章统一以 Shard 为领取对象。`PENDING` 表示尚未执行，`RETRYABLE` 表示上次已经确定可以重试，`RUNNING` 表示某个执行者在有限时间内负责推进。租约过期的 `RUNNING` 直接参与条件接管，不先改成 `RETRYABLE`；后者容易在两次写入之间丢失原执行者与待核查操作的关系。调度器可以发现过期项并发送唤醒消息，最终所有权仍由事实库条件更新裁决。`UNKNOWN` 不进入普通重做队列，查询和人工核查由独立恢复动作推进。
 
-租约到期后，新执行者可以领取同一工作。旧执行者即使后来恢复，也必须在提交状态、结果和检查点时带上执行世代，数据库仅接受当前 owner 与当前世代。对支持 fencing token 的下游，传递单调递增世代，由下游拒绝旧世代。对不支持 fencing 的外部 API，仍需稳定业务幂等键、结果查询及未知状态；租约本身不能撤销已经发出的副作用。
+假设甲领取分片得到世代七，写完第一百一十九行，准备处理第一百二十行。甲先保存本行的稳定操作身份、目标、请求指纹和输入版本，再发送远程请求。目标已经提交，但响应丢失，甲随后发生长时间进程暂停。此时检查点仍停在第一百一十九行，分片记录中有第一百二十行的未决操作。数据库时间到达租约截止后，乙把同一 Shard 从过期 `RUNNING` 接管为自己的 `RUNNING`，原子递增世代至八，并读取原有检查点和未决集合。
 
-### 8.3.2 任务抢占与租约
+甲恢复后仍可能收到成功响应，但它已失去推进分片的权限。它以旧 owner 和世代续期、推进游标或宣布成功，均应被事实库拒绝。目标成功的业务事实并没有因此消失，乙需按第一百二十行原操作身份查询目标。查询得到完成凭证后，乙保存该凭证并推进检查点；若目标明确拒绝，记录可解释的失败后按任务策略继续或停止。目标仍未知时保持待核查，不能以一个新的操作身份再次写入。
 
+这里存在两种不同的证明。租约证明谁可以推进本地状态，目标凭证证明业务动作发生了什么。本地状态拒绝甲，不会撤销甲已经发往目标的请求。支持 fencing 的下游应校验单调世代，拒绝较旧写入；不支持该协议的外部服务必须提供稳定业务幂等和结果查询，才能在接管后安全恢复。缺少这些能力时，自动化只能停止新增副作用并转人工确认，不能承诺通过多发一次请求得到正确结果。
 
-任务领取可以先用数据库条件更新：查询处于 `QUEUED` 的任务，按优先级和创建时间排序，尝试把状态改为 `RUNNING`，同时写入 `lease_owner`、`lease_token` 和 `lease_expire_at`。只有持有当前租约令牌的 Worker 才能更新进度和释放租约。
+稳定操作身份不包含领取世代。世代用于区分谁有权推进，尝试号用于定位一次调用，业务身份表示需要完成的同一个动作。若乙把世代八加入幂等键，目标可能将原动作识别为新业务请求。分片、输入版本、行身份与动作共同形成稳定键；目标必须实际绑定请求指纹，拒绝相同键对应不同参数。恢复程序先使用此键查询，在确认原动作未执行且协议允许幂等重放后才重试。
+
+### 8.3.2 使用权威时间领取、续期和接管
+
+下面以 PostgreSQL 的 Read Committed 隔离级别表达协议，其他数据库应核验等价的锁、时间和返回结果语义。`shard` 保存 `shard_id`、`state`、`lease_owner`、非空递增整数 `lease_epoch`、`lease_expire_at`、`checkpoint` 和 `checkpoint_version`。新建行的世代为零，输入身份在本次 Run 内冻结。数据库是租约时间的裁决者，工作者时钟只用于提前停止，不用于决定过期。`clock_timestamp()` 读取数据库当前时间，避免用长事务开始时的时间判断权限。[[4]](#ref-4)
 
 ```sql
-UPDATE supply_task
+-- 首次领取、可重试领取和过期 RUNNING 接管共用一个条件写入。
+UPDATE shard
 SET state = 'RUNNING',
     lease_owner = :worker_id,
-    lease_token = :lease_token,
-    lease_expire_at = :expire_at,
-    version = version + 1
-WHERE task_id = :task_id
-  AND state IN ('QUEUED', 'RETRYING')
-  AND (lease_expire_at IS NULL OR lease_expire_at < CURRENT_TIMESTAMP)
-  AND version = :expected_version;
+    lease_epoch = lease_epoch + 1,
+    lease_expire_at = clock_timestamp() + :lease_duration
+WHERE shard_id = :shard_id
+  AND (
+      state IN ('PENDING', 'RETRYABLE')
+      OR (state = 'RUNNING'
+          AND lease_expire_at <= clock_timestamp())
+  )
+RETURNING lease_epoch, lease_expire_at,
+          checkpoint, checkpoint_version;
+
+-- 续期失败表示本次执行必须停止推进，不能顺便重新领取。
+UPDATE shard
+SET lease_expire_at = clock_timestamp() + :lease_duration
+WHERE shard_id = :shard_id
+  AND state = 'RUNNING'
+  AND lease_owner = :worker_id
+  AND lease_epoch = :lease_epoch
+  AND lease_expire_at > clock_timestamp()
+RETURNING lease_expire_at;
 ```
 
-如果受影响行数为 0，说明任务已被其他 Worker 抢占、状态已变化或版本冲突，当前 Worker 不能继续执行。数据库 CAS 足以解决低到中等竞争的任务领取；只有当领取请求极高、任务分片数量巨大或跨数据库协调成为瓶颈时，才考虑 Redis 或专门的调度服务。引入 Redis 锁并不会自动解决 Worker 宕机、业务幂等和数据库最终状态问题。
+执行者必须检查实际影响行数及返回值。领取零行表示当前没有获得权限，不能继续执行业务；续期零行表示状态、owner、世代或时间至少有一项失效，执行者停止发送新副作用。刚过期但尚未被乙接管的甲也不能续期复活；它需要走新的条件领取，获得新世代并重新读取检查点。这样过期边界只有一种解释，不会因“是否刚好有人接管”而改变旧执行者权限。
 
-租约续期必须是有限的。Worker 如果一直续期但实际没有推进 Checkpoint，说明它可能陷入死循环、依赖阻塞或毒性数据；监控应区分“心跳正常”和“业务进度正常”。当 Checkpoint 长时间不动，系统应暂停续期、转移任务或进入人工诊断，而不是让租约永远有效。
+领取和续期都必须使用短事务。候选列表的查询只是提示，即使多个工作者读到同一分片，也只有满足条件的写入能授予推进权限。数据库行锁把接管与续期串行化；甲先合法续期则乙不能接管，乙先取得新世代则甲的旧条件不再成立。PostgreSQL 在 Read Committed 下等待并发更新完成后，会对更新后的行重新检验 WHERE；更强隔离级别可能要求重试整个事务。[[5]](#ref-5)数据库切换可能影响时间和锁语义，部署验收需要验证时钟约束、故障切换后的世代不回退及已提交租约仍可查询，而不能只测试正常节点的一次更新。
 
+选择租约长度时，应测量步骤时长分布、进程暂停和状态库尾延迟。较短租约缩短故障恢复等待，却可能增加误接管、查询和状态冲突；较长租约降低误接管，却延迟真实故障后的接手。长计算可以分阶段续期，但每个最终提交仍须重新验证截止时间。心跳正常只说明执行器近期活动，检查点长期不动时应停止续期或暂停该工作并诊断，不能把重复续期当作业务进度。
 
-### 8.3.3 Checkpoint、分片与断点续跑
+数据库不可达时也不能无限假定自己合法。工作者应暂停新的远程动作，保留已经登记的在途身份；恢复连通后先确认当前 owner 与世代。不可撤销的请求可能继续在外部运行，其结果进入查询路径。领取压力过大时，可按分片类别分组、限制候选扫描批次、空扫描退避，并观察最老未执行年龄。跳过锁定行提高吞吐的代价是可能发生饥饿，因此仍需给长时间未被领取的分片提供可观察的调度入口。
 
+### 8.3.3 检查点必须同时提交执行证据
 
-Checkpoint 不是简单保存一个行号。它至少需要表达输入批次、分片、游标、最后成功对象、版本、处理统计和校验信息。对供应商分页接口，Checkpoint 可能是游标和上游快照版本；对对象存储文件，Checkpoint 可能是字节偏移加行号；对数据库扫描，Checkpoint 可能是稳定排序键而不是自增 ID。
+检查点表示一个可恢复的处理边界，不能仅表示已经读取到的行号。它应绑定输入版本、Shard、游标、逐项结果引用、未决操作和处理统计。第一百二十行未知而后面十行成功时，主游标可以停在第一百一十九行，重读时复用逐项结果；也可以在同一可靠交接中把未知行放入持久未决集合，再允许游标前进。后者必须让最终报告仍能看到未决数量，不能把分片标成全部成功。
 
-分片应建立在稳定的分片键上。按 `external_id` 哈希可以保证同一个对象尽量落在同一分片，降低同对象并发冲突；按文件行号分片更简单，但重试时需要确保源文件不可变；按城市或供应商分片便于限流，但可能产生热点。分片数量应由单分片处理时间、数据库连接数、下游配额和恢复目标共同决定。
+本地结果、检查点和分片状态可以放进一个短事务。先对分片行做带 owner、世代和权威时间的条件更新，取得提交资格；在同一事务内写入逐项证据和未决集合，再提交。任何一步失败都回滚。若条件更新零行，调用方必须回滚并丢弃这次状态推进，不能仍插入一份“执行成功”的结果。这里的权限以短事务中的条件更新为裁决点，后续接管需等待该事务释放行锁。
 
-供应商同步的推荐阶段是：Sharder 生成分片，Fetcher 拉取原始数据，Transformer 标准化和校验，Diff Worker 计算变化，Publisher 写入正式商品或 Staging，Reconciler 检查期望与实际。每个阶段都有自己的输入和输出，不要让一个 Worker 同时承担网络拉取、复杂转换、数据库发布和下游通知，否则任何一步变慢都会让重试边界变得模糊。
+```sql
+BEGIN;
+UPDATE shard
+SET checkpoint = :new_checkpoint,
+    checkpoint_version = checkpoint_version + 1,
+    state = :next_state
+WHERE shard_id = :shard_id
+  AND state = 'RUNNING'
+  AND lease_owner = :worker_id
+  AND lease_epoch = :lease_epoch
+  AND lease_expire_at > clock_timestamp()
+  AND checkpoint_version = :expected_checkpoint_version
+RETURNING checkpoint_version;
+-- 应用必须确认恰好更新一行，否则 ROLLBACK，禁止继续写证据。
+-- next_state 仅允许 RUNNING 或满足完成谓词的 SUCCEEDED。
+INSERT INTO shard_result (
+    shard_id, operation_id, input_version, result_ref, committed_epoch
+) VALUES (
+    :shard_id, :operation_id, :input_version, :result_ref, :lease_epoch
+);
+COMMIT;
+```
 
-**领取成功只授予一个有限的推进权限。** 继续使用冻结输入的批量导入任务。工作者甲领取分片后，进程因为长时间垃圾回收停止响应；租约到期，工作者乙取得新代次。甲随后恢复运行，此时内存中仍保存“我是执行者”的判断。若只在领取时检查租约，甲仍可能提交旧检查点，甚至覆盖乙的进度。因此，完成步骤、提交检查点和宣布分片结束，都必须验证当前所有者或领取代次；单纯依赖心跳监控无法阻止旧进程继续行动。
+`shard_result` 以稳定操作身份设置唯一约束，重复项先读取已保存结果并核验指纹；不应对冲突无条件覆盖。上述事务只保护本库事实，远程目标结果仍在事务之前取得并查询确认。证明文件若保存在对象存储，先持久化不可变对象，再在事务中登记引用及摘要；存储写入失败不能前进检查点，数据库提交失败留下的无引用对象可由保留期清理。数据库事务里等待远程上传会扩大接管阻塞，应在发布结果前完成上传验证。
 
-领取代次应在权威状态存储中以条件更新推进。假设当前代次为七，乙接管得到八；甲提交时仍携带七，状态存储拒绝这次更新。这个条件保护的是任务记录。若甲早已向外部商品服务发送写入请求，商品服务仍可能接受它；本地拒绝检查点不会撤销已经发生的外部事实。只有目标服务也能校验栅栏代次，或者对稳定业务操作身份提供真实幂等与结果查询，才能保护跨边界副作用。协议不具备这些能力时，就需要保留未知结果并限制自动接管的承诺。
+`SUCCEEDED` 的前提包括输入范围已覆盖、每项有明确结果、未决集合符合本次完成定义，且所需下游交接已经持久化。若本次允许部分失败，结果报告应区分失败、人工和等待下游，而不能用成功枚举掩盖未知。终态通知从本地提交后的可靠交接发出，不能在分片事务之前向用户宣称成功。
 
-这里的稳定业务身份与领取代次不能混淆。一次行级导入的业务意图可能在多个领取代次中继续恢复；如果每次接管都把代次放进目标端去重键，目标会把恢复视为新操作，从而重复创建对象。可以让业务身份固定，代次用于拒绝旧执行者的状态推进，尝试号用于定位每次调用。是否将代次传给外部服务取决于其栅栏协议，但它不应无条件改变业务意图。模型需要同时回答“哪一个动作”和“当前谁有权推进”这两个问题。
+验收应在远程提交前、远程提交后响应丢失、逐项证据写入前和检查点提交后分别暂停甲，让乙在权威租约到期后接管，再恢复甲并重放旧续期与提交。预期是旧世代全部被拒绝，乙查询原操作得到同一业务事实，检查点单调推进，报告没有遗漏未知行。测试还应让甲在到期后、乙尚未接管前续期，验证它同样失败。恢复保证由这些可重复的故障证据支撑，而不是由心跳曲线正常来推定。
 
-租约时间也要有统一解释。若各工作者使用自己的本地时钟决定谁过期，时钟漂移可能导致多个进程同时认为自己合法。可以让状态存储使用其权威时间比较租约，领取与续期都由同一契约裁决。工作者本地时间适合提前停止发送新请求，但最终提交仍由权威条件判断。网络延迟和暂停可能使合法工作者的续期过晚，系统需要接受这种情况发生，并让它安全停止，而不是把租约设计成进程绝不会超时的证明。
-
-续期失败时也应分类。明确发现代次已经变化，工作者停止新的副作用并让当前在途结果进入可查询记录；状态存储暂时不可达时，不能继续无限执行，同时假设自己仍拥有权限。可以按任务风险设置短暂容忍窗口或立即暂停，但外部提交的安全性仍取决于实际栅栏与幂等协议。任何策略都应限制失联期间可能新增的影响范围。对处理一行就产生不可逆动作的任务，容忍窗口的代价可能远大于纯计算任务。
-
-租约长度的选择是恢复速度与误接管之间的取舍。过短会在正常尾延迟或进程暂停时频繁接管，增加重复查询和状态冲突；过长则让真实故障后的等待时间变长。应根据步骤时长分布、心跳周期、状态存储尾延迟与可接受恢复时限测量，而不是使用一个覆盖所有任务的固定值。长计算步骤可以在计算中续期，但在最终提交前仍须检查代次。心跳正常只说明进程近期活动，不证明它完成了有用工作，因此还要监测检查点是否持续前进。
-
-领取查询本身也可能成为热点。所有工作者反复扫描同一批最早任务，会在无任务或高争用时放大数据库负载。可以按任务类别或分片分组，限制扫描批次并在空扫描后退避；使用数据库专有领取能力时，要核验隔离和锁行为。跳过已锁定行可以改善竞争，却不自动保证公平：长时间失败的任务可能不断被新任务越过。因此还需要最老任务年龄、领取失败率和饥饿任务的专门处理，而不能只观察总体吞吐。
+<a id="831-条件领取与租约隔离"></a>
+<a id="832-任务抢占与租约"></a>
+<a id="833-checkpoint分片与断点续跑"></a>
 
 ## 8.4 分片、游标与检查点提交
 
@@ -310,19 +353,19 @@ flowchart LR
   -> 解释推进速度、积压、失败原因、版本差异和恢复时间
 ```
 
-调度器只负责创建运行实例、规划分片和发出可执行意图，不应在内存里长时间循环处理全部数据。Worker 只负责领取可执行分片、在租约内完成工作、持久化结果并续租或释放，不应自行猜测全局进度。状态存储保存权威的运行事实；消息队列负责分发，不应成为唯一状态来源。Airflow 的 DAG 与 Task 模型也强调，DAG 负责依赖、重试和时间控制，Task 才是实际执行单元；这正是控制面与数据面分工的一个具体例子。[[4]](#ref-4) DolphinScheduler 的官方项目资料同样把 DAG 编排、Worker 隔离、暂停恢复和批量回填作为调度平台能力，说明调度平台负责执行治理，业务任务仍要自己定义输入、结果和幂等边界。[[5]](#ref-5)
+调度器只负责创建运行实例、规划分片和发出可执行意图，不应在内存里长时间循环处理全部数据。Worker 只负责领取可执行分片、在租约内完成工作、持久化结果并续租或释放，不应自行猜测全局进度。状态存储保存权威的运行事实；消息队列负责分发，不应成为唯一状态来源。Airflow 的 DAG 与 Task 模型也强调，DAG 负责依赖、重试和时间控制，Task 才是实际执行单元；这正是控制面与数据面分工的一个具体例子。[[6]](#ref-6) DolphinScheduler 的官方项目资料同样把 DAG 编排、Worker 隔离、暂停恢复和批量回填作为调度平台能力，说明调度平台负责执行治理，业务任务仍要自己定义输入、结果和幂等边界。[[7]](#ref-7)
 
 <a id="632-可靠交接意图消息与状态同时可追踪"></a>
 ### 8.4.2 可靠交接：意图、消息与状态同时可追踪
 
-如果请求需要异步交接，建议先在本地事务中写入 Run 意图，再写入 Outbox 事件，由 Relay 投递到队列。这样可以避免“数据库已创建任务但消息没发出”或“消息先发出但任务记录不存在”的断裂。Transactional Outbox 只解决本地业务事实与事件之间的双写窗口，Relay 仍可能在发送成功、更新投递状态前崩溃，因此消费者必须按事件 ID 或业务幂等键吸收重复。[[6]](#ref-6)[[7]](#ref-7) 如果一个 Step 还要协调多个业务服务，则应把每个服务的本地事实和补偿边界显式记录，不能把 Outbox 误当成跨服务全局事务；Saga 的价值正在于把长事务拆为本地事务，并为已完成步骤定义业务补偿。[[8]](#ref-8)
+如果请求需要异步交接，建议先在本地事务中写入 Run 意图，再写入 Outbox 事件，由 Relay 投递到队列。这样可以避免“数据库已创建任务但消息没发出”或“消息先发出但任务记录不存在”的断裂。Transactional Outbox 只解决本地业务事实与事件之间的双写窗口，Relay 仍可能在发送成功、更新投递状态前崩溃，因此消费者必须按事件 ID 或业务幂等键吸收重复。[[8]](#ref-8)[[9]](#ref-9) 如果一个 Step 还要协调多个业务服务，则应把每个服务的本地事实和补偿边界显式记录，不能把 Outbox 误当成跨服务全局事务；Saga 的价值正在于把长事务拆为本地事务，并为已完成步骤定义业务补偿。[[10]](#ref-10)
 
 消息契约至少应有 `event_id`、`task_id`、`run_id`、`step_id`、`shard_id`、业务主键、幂等键、输入版本、发生时间和过期时间。对于大对象，消息只保存对象存储引用与校验和；不能把可能无限增长的输入和上下文直接塞进队列。消费者确认成功的条件也要写清楚：是完成一次外部调用，还是完成本地事务、写入结果和推进 Checkpoint？如果只是调用成功但状态未落地，重新投递仍是正常路径。
 
 <a id="633-lease心跳与重新领取"></a>
 ### 8.4.3 Lease、心跳与重新领取
 
-Worker 领取 Shard 时写入 `owner_id`、`lease_until`、`attempt` 和 `heartbeat_at`。在租约内，Worker 可以续租；进程崩溃或网络隔离后，租约到期，调度器将 Shard 标记为可恢复并重新投递。租约不是锁住整个任务的长期数据库事务，而是一种“当前执行者暂时负责推进”的可过期声明。
+Worker 领取 Shard 时写入 `lease_owner`、递增的 `lease_epoch` 和 `lease_expire_at`。在租约内，续期与提交都验证 owner、世代和数据库权威时间；进程失联、租约到期后，新的执行者直接条件接管过期 `RUNNING`，无须先把它改成 `RETRYABLE`。调度器只发唤醒消息，权限以 8.3 节的原子更新为准。租约不是锁住整个任务的长期数据库事务，而是一种“当前执行者暂时负责推进”的可过期声明。
 
 重新领取意味着执行至少可能一次，所以必须配合幂等和版本校验。一个 Worker 可能已经完成外部副作用，却在写成功状态前失联；另一个 Worker 随后重新执行。如果下游有稳定幂等键，可以查询并吸收这次重复；如果没有查询能力，就必须把结果标为 `UNKNOWN`，进入对账或人工队列。把“租约过期”直接等价为“前一次一定没有执行”是危险的。
 
@@ -378,7 +421,7 @@ flowchart LR
 
 异步消息适合一条消息可以独立完成的动作，例如发送通知、刷新单个商品索引或补写非关键投影。消息体需要携带事件 ID、幂等键、业务主键和输入版本，调用方得到的是 `accepted`，不是已完成。Consumer 如果开始拉取多个数据源、维护多个阶段、等待人工、发布正式版本，就已经超出单消息任务的边界。
 
-Batch / 分布式 Job 适合全量同步、ETL、对账、索引重建、历史修复和训练任务。它的核心不是“后台慢慢跑”，而是把“处理全部对象”拆成可观察、可重试、可恢复的分片推进。Kubernetes Job 将一次性任务、并行完成计数和工作队列模式区分开，并允许挂起后恢复，这说明调度层的并行与业务层的对象状态仍然是两个需要分别建模的问题。[[9]](#ref-9)
+Batch / 分布式 Job 适合全量同步、ETL、对账、索引重建、历史修复和训练任务。它的核心不是“后台慢慢跑”，而是把“处理全部对象”拆成可观察、可重试、可恢复的分片推进。Kubernetes Job 将一次性任务、并行完成计数和工作队列模式区分开，并允许挂起后恢复，这说明调度层的并行与业务层的对象状态仍然是两个需要分别建模的问题。[[11]](#ref-11)
 
 **把现有执行方案的代价写入决策。**
 
@@ -396,9 +439,9 @@ Batch / 分布式 Job 适合全量同步、ETL、对账、索引重建、历史�
 | 验证指标 | 最老任务年龄、Shard 恢复时长、发布差异率、人工队列逾期量 |
 | 重新评估条件 | 数据规模、供应商协议、质量规则或人工处理量发生明显变化 |
 
-ADR 的价值在于把“为什么现在选择它”与“未来什么条件下应重新选择”分开。它也迫使团队承认获得的能力与牺牲的能力必须用同一组维度比较，不能只说“可靠性更高”而不说明成本、延迟、复杂度和人工负担。[[13]](#ref-13)
+ADR 的价值在于把“为什么现在选择它”与“未来什么条件下应重新选择”分开。它也迫使团队承认获得的能力与牺牲的能力必须用同一组维度比较，不能只说“可靠性更高”而不说明成本、延迟、复杂度和人工负担。[[12]](#ref-12)
 
-这不是规定所有系统必须走完的路线。能用同步短任务解决，就不要先上 Workflow；能用 Batch 解决，就不要默认上 Agent Runtime；能用单 Agent 解决，就不要为了“更像 AI 系统”直接拆成 Multi-Agent。阿里云的工程实践也把单体函数、事件触发和 Workflow 编排区分为不同适用区间：流程长、需要状态持久化和自定义重试时，才有理由承担 Workflow 的编排成本。[[14]](#ref-14) 真正的升级信号应来自新出现的事实：请求被阻塞、局部失败无法恢复、阶段需要门禁、输入需要动态理解，或者一个执行单元已经不能兼顾规划、执行和审查。
+这不是规定所有系统必须走完的路线。能用同步短任务解决，就不要先上 Workflow；能用 Batch 解决，就不要默认上 Agent Runtime；能用单 Agent 解决，就不要为了“更像 AI 系统”直接拆成 Multi-Agent。阿里云的工程实践也把单体函数、事件触发和 Workflow 编排区分为不同适用区间：流程长、需要状态持久化和自定义重试时，才有理由承担 Workflow 的编排成本。[[13]](#ref-13) 真正的升级信号应来自新出现的事实：请求被阻塞、局部失败无法恢复、阶段需要门禁、输入需要动态理解，或者一个执行单元已经不能兼顾规划、执行和审查。
 
 ## 8.6 完整案例：批量导入与局部恢复
 
@@ -465,7 +508,7 @@ Parser 只负责解析和基本格式错误，不应该直接发布商品。这�
 ### 8.6.5 重试、限流与 DLQ
 
 
-重试只适用于暂态失败，例如网络超时、依赖短暂不可用、数据库死锁或消息系统返回可恢复错误。参数错误、schema 不兼容、权限不足、商品冲突和风险拒绝不能通过重试解决。AWS 的工程建议强调，重试应限制在合适的一层，使用指数退避和抖动，并设置最大次数或最大耗时，避免多层重试叠加形成重试风暴。[[10]](#ref-10)
+重试只适用于暂态失败，例如网络超时、依赖短暂不可用、数据库死锁或消息系统返回可恢复错误。参数错误、schema 不兼容、权限不足、商品冲突和风险拒绝不能通过重试解决。AWS 的工程建议强调，重试应限制在合适的一层，使用指数退避和抖动，并设置最大次数或最大耗时，避免多层重试叠加形成重试风暴。[[14]](#ref-14)
 
 每个任务执行器都应定义重试预算：最大尝试次数、最大总耗时、单次超时、退避算法、可重试错误码和超过预算后的动作。重试间隔可以使用截断指数退避加随机抖动，但不能把随机数当作恢复策略本身。对供应商 API，还要叠加供应商级限流和熔断；对内部数据库，要避免每个行任务独立无限重试。
 
@@ -604,7 +647,7 @@ Worker 的扩容依据应来自瓶颈指标，而不是队列长度一个数字�
 <a id="874-暂停取消恢复与人工接管"></a>
 暂停表示保留 Run、Shard 和 Checkpoint，稍后继续；取消表示不再领取新工作，并让已运行的 Shard 在安全边界退出。Worker 应在页、批或对象边界检查控制标记，在完成当前原子单元并写入结果后退出。强行杀进程可以是故障处置手段，但不应被当作正常取消协议，因为它会把状态留在未知位置。
 
-恢复程序应先回收过期租约，再扫描 `RETRYABLE`、长期 `RUNNING` 和 `UNKNOWN` Shard。对未知外部副作用先查询或对账，确认安全后再投递；对长期无进度的执行器，要结合心跳、资源指标和最后 Checkpoint 判断是卡死、慢任务还是外部依赖阻塞。人工接管不能通过直接改库绕过状态机，操作台应展示进度、最近错误、外部请求号、影响范围和建议动作，并要求操作者填写理由、证据和后续验证。
+恢复程序扫描 `PENDING`、`RETRYABLE` 与过期 `RUNNING` Shard，通过 8.3 节的条件更新直接领取或接管；`UNKNOWN` 单独进入查询与对账，不混入普通重做队列。对未知外部副作用先查询或对账，确认安全后再投递；对长期无进度的执行器，要结合心跳、资源指标和最后 Checkpoint 判断是卡死、慢任务还是外部依赖阻塞。人工接管不能通过直接改库绕过状态机，操作台应展示进度、最近错误、外部请求号、影响范围和建议动作，并要求操作者填写理由、证据和后续验证。
 
 <a id="879-取消暂停和终止任务"></a>
 任务一旦进入异步执行，取消就不是删除一条任务记录。取消请求需要说明范围：取消尚未领取的任务、停止新的任务项、终止正在运行的分片，还是撤销已经发布的业务事实。前三种属于任务控制，最后一种属于业务补偿，必须使用不同的命令和权限。
@@ -647,7 +690,7 @@ Worker 的扩容依据应来自瓶颈指标，而不是队列长度一个数字�
 
 <a id="676-观测对账与发布保护"></a>
 <a id="876-观测对账与发布保护"></a>
-可观测性要让值班人员在几分钟内回答：Run 是否在推进，停在哪个 Step，哪些 Shard 受影响，下游是否被压垮，是否需要暂停或介入。日志、指标和追踪应携带 `task_id`、`run_id`、`step_id`、`shard_id`、幂等键、输入版本和外部请求号。OpenTelemetry 提供跨服务关联 Trace、Metric 和 Log 的统一语义，但业务字段仍需要由任务系统主动写入；没有这些字段，技术链路可见也不等于任务事实可见。[[11]](#ref-11)
+可观测性要让值班人员在几分钟内回答：Run 是否在推进，停在哪个 Step，哪些 Shard 受影响，下游是否被压垮，是否需要暂停或介入。日志、指标和追踪应携带 `task_id`、`run_id`、`step_id`、`shard_id`、幂等键、输入版本和外部请求号。OpenTelemetry 提供跨服务关联 Trace、Metric 和 Log 的统一语义，但业务字段仍需要由任务系统主动写入；没有这些字段，技术链路可见也不等于任务事实可见。[[15]](#ref-15)
 
 | 层级 | 必备事实 | 主要告警 |
 | --- | --- | --- |
@@ -665,7 +708,7 @@ Worker 的扩容依据应来自瓶颈指标，而不是队列长度一个数字�
 <a id="877-任务系统的测试与演练"></a>
 长任务不能只测试主路径。至少要演练：Worker 在外部调用成功后崩溃、消息重复投递、租约过期、Checkpoint 写入失败、游标失效、下游限流、数据库主从切换、旧版本晚到、发布门禁阻断、人工审批超时、Agent 工具返回歧义结果，以及恢复程序重复运行。
 
-测试结果应验证不变量，而不是只验证最终 HTTP 状态。例如同一幂等键不能产生两次副作用；旧版本不能覆盖新版本；暂停后不能新增未授权工作；取消后已运行的原子单元可以安全结束；人工拒绝后 Agent 不能自动重新提交同一高风险动作；对账差异必须能指向具体 Run、Step、Shard 和责任人。对于不可确定的模型行为，应使用固定任务集、工具桩、轨迹评估和人工抽检建立回归集，不要把一次“看起来合理”的回答当成可靠性证明。[[12]](#ref-12)
+测试结果应验证不变量，而不是只验证最终 HTTP 状态。例如同一幂等键不能产生两次副作用；旧版本不能覆盖新版本；暂停后不能新增未授权工作；取消后已运行的原子单元可以安全结束；人工拒绝后 Agent 不能自动重新提交同一高风险动作；对账差异必须能指向具体 Run、Step、Shard 和责任人。对于不可确定的模型行为，应使用固定任务集、工具桩、轨迹评估和人工抽检建立回归集，不要把一次“看起来合理”的回答当成可靠性证明。[[16]](#ref-16)
 
 ## 8.8 Agent 执行器扩展与方法论总结
 
@@ -733,9 +776,9 @@ Agent 可以根据观察选择下一步，但调用工具的事实、权限和�
 flowchart TB
     S0["来源 3"] --> C0["建模与历史解释"]
     C0 --> V["本章模型、取舍与案例验证"]
-    S1["来源 1,2,4,6,7,8"] --> C1["协作与恢复语义"]
+    S1["来源 1,2,6,8,9,10"] --> C1["协作与恢复语义"]
     C1 --> V["本章模型、取舍与案例验证"]
-    S2["来源 1,2,9,11"] --> C2["运行与验证"]
+    S2["来源 1,2,11,15"] --> C2["运行与验证"]
     C2 --> V["本章模型、取舍与案例验证"]
 ```
 
@@ -745,24 +788,28 @@ flowchart TB
 
 3. <a id="ref-3"></a> Kleppmann M. [*Designing Data-Intensive Applications*](https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/)[M]. O'Reilly Media, 2017. 用于数据系统的可靠性、可扩展性、可维护性和数据流处理权衡。
 
-4. <a id="ref-4"></a> Apache Airflow. [Core Concepts](https://airflow.apache.org/docs/apache-airflow/stable/core-concepts/)[EB/OL]. Apache Software Foundation, 2026. 用于说明 DAG、Task、依赖、重试和任务执行架构。
+4. <a id="ref-4"></a> PostgreSQL Global Development Group. [Date/Time Functions and Operators](https://www.postgresql.org/docs/19/functions-datetime.html#FUNCTIONS-DATETIME-CURRENT)[EB/OL]. PostgreSQL 19 Documentation, 2026. 核验日期：2026-12-05。用于区分当前事务时间与执行中变化的 clock_timestamp，租约协议为本章场景推导。
 
-5. <a id="ref-5"></a> Apache DolphinScheduler. [Apache DolphinScheduler](https://dolphinscheduler.apache.org/)[EB/OL]. Apache Software Foundation, 2026. 官方项目资料，用于补充 DAG 工作流、暂停恢复、工作组隔离和批量回填等调度能力。
+5. <a id="ref-5"></a> PostgreSQL Global Development Group. [Transaction Isolation](https://www.postgresql.org/docs/19/transaction-iso.html#XACT-READ-COMMITTED)[EB/OL]. PostgreSQL 19 Documentation, 2026. 核验日期：2026-12-05。用于说明 Read Committed 的并发 UPDATE 等待及 WHERE 重检语义。
 
-6. <a id="ref-6"></a> Richardson C. [Transactional Outbox](https://microservices.io/patterns/data/transactional-outbox.html)[EB/OL]. Microservices Patterns. 用于说明本地事实与事件可靠交接的双写边界。
+6. <a id="ref-6"></a> Apache Airflow. [Core Concepts](https://airflow.apache.org/docs/apache-airflow/stable/core-concepts/)[EB/OL]. Apache Software Foundation, 2026. 用于说明 DAG、Task、依赖、重试和任务执行架构。
 
-7. <a id="ref-7"></a> Richardson C. [Idempotent Consumer](https://microservices.io/patterns/communication-style/idempotent-consumer.html)[EB/OL]. Microservices Patterns. 用于说明至少一次投递下的重复消费处理。
+7. <a id="ref-7"></a> Apache DolphinScheduler. [Apache DolphinScheduler](https://dolphinscheduler.apache.org/)[EB/OL]. Apache Software Foundation, 2026. 官方项目资料，用于补充 DAG 工作流、暂停恢复、工作组隔离和批量回填等调度能力。
 
-8. <a id="ref-8"></a> Richardson C. [Saga Pattern](https://microservices.io/patterns/data/saga.html)[EB/OL]. Microservices Patterns. 用于区分跨服务流程协调、补偿和全局原子提交。
+8. <a id="ref-8"></a> Richardson C. [Transactional Outbox](https://microservices.io/patterns/data/transactional-outbox.html)[EB/OL]. Microservices Patterns. 用于说明本地事实与事件可靠交接的双写边界。
 
-9. <a id="ref-9"></a> Kubernetes. [Job 中文文档](https://kubernetes.io/zh-cn/docs/concepts/workloads/controllers/job/)[EB/OL]. Cloud Native Computing Foundation, 2026. 中文官方资料，用于说明一次性任务、并行 Job、工作队列和挂起恢复。
+9. <a id="ref-9"></a> Richardson C. [Idempotent Consumer](https://microservices.io/patterns/communication-style/idempotent-consumer.html)[EB/OL]. Microservices Patterns. 用于说明至少一次投递下的重复消费处理。
 
-10. <a id="ref-10"></a> Amazon Web Services, AWS Builders’ Library, “Timeouts, retries, and backoff with jitter”, [原始资料](https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/)。
+10. <a id="ref-10"></a> Richardson C. [Saga Pattern](https://microservices.io/patterns/data/saga.html)[EB/OL]. Microservices Patterns. 用于区分跨服务流程协调、补偿和全局原子提交。
 
-11. <a id="ref-11"></a> OpenTelemetry. [Documentation](https://opentelemetry.io/docs/)[EB/OL]. OpenTelemetry, 2026. 用于说明 Trace、Metric、Log 的关联观测基础。
+11. <a id="ref-11"></a> Kubernetes. [Job 中文文档](https://kubernetes.io/zh-cn/docs/concepts/workloads/controllers/job/)[EB/OL]. Cloud Native Computing Foundation, 2026. 中文官方资料，用于说明一次性任务、并行 Job、工作队列和挂起恢复。
 
-12. <a id="ref-12"></a> Anthropic. [Building effective agents](https://www.anthropic.com/engineering/building-effective-agents)[EB/OL]. Anthropic, 2024. 英文工程资料，用于区分 Workflow 与 Agent、工具契约、环境反馈和人类检查点。
+12. <a id="ref-12"></a> 周志明. [《凤凰架构：构建可靠的大型分布式系统》](https://icyfenix.cn/)[EB/OL]. 2026. 中文开源技术资料，用于补充分布式系统的可靠性、状态和架构演进视角。
 
-13. <a id="ref-13"></a> 周志明. [《凤凰架构：构建可靠的大型分布式系统》](https://icyfenix.cn/)[EB/OL]. 2026. 中文开源技术资料，用于补充分布式系统的可靠性、状态和架构演进视角。
+13. <a id="ref-13"></a> 阿里云开发者社区. [Serverless 工作流适用场景及最佳实践](https://developer.aliyun.com/article/751573)[EB/OL]. 阿里云开发者社区, 2020. 中文工程实践资料，用于补充单体函数、事件触发和 Workflow 编排之间的适用边界；具体产品行为以官方文档为准。
 
-14. <a id="ref-14"></a> 阿里云开发者社区. [Serverless 工作流适用场景及最佳实践](https://developer.aliyun.com/article/751573)[EB/OL]. 阿里云开发者社区, 2020. 中文工程实践资料，用于补充单体函数、事件触发和 Workflow 编排之间的适用边界；具体产品行为以官方文档为准。
+14. <a id="ref-14"></a> Amazon Web Services, AWS Builders’ Library, “Timeouts, retries, and backoff with jitter”, [原始资料](https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/)。
+
+15. <a id="ref-15"></a> OpenTelemetry. [Documentation](https://opentelemetry.io/docs/)[EB/OL]. OpenTelemetry, 2026. 用于说明 Trace、Metric、Log 的关联观测基础。
+
+16. <a id="ref-16"></a> Anthropic. [Building effective agents](https://www.anthropic.com/engineering/building-effective-agents)[EB/OL]. Anthropic, 2024. 英文工程资料，用于区分 Workflow 与 Agent、工具契约、环境反馈和人类检查点。

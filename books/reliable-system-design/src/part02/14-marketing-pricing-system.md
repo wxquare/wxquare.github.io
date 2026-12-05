@@ -219,7 +219,7 @@ DDD 并不要求所有业务对象都使用复杂聚合。简单的展示资格�
 |---|---|---|
 | `coupon_template` | `template_id`、`rule_version`、`total_quota`、`validity` | 描述可发行的券和规则 |
 | `coupon_user` | `coupon_id`、`user_id`、`status`、`expire_at` | 用户持有的具体权益 |
-| `coupon_reservation` | `reservation_id`、`order_id`、`coupon_id`、`expires_at` | 交易期间的冻结 |
+| `coupon_reservation` | `reservation_id`、`order_intent_id`、`bound_order_id`、`coupon_id`、`expires_at` | 交易期间的冻结 |
 | `coupon_ledger` | `event_id`、`action`、`before_status`、`after_status` | 不可变状态流水 |
 | `coupon_outbox` | `event_id`、`event_type`、`payload` | 可靠发布领域事件 |
 
@@ -321,7 +321,7 @@ DDD 并不要求所有业务对象都使用复杂聚合。简单的展示资格�
 | `AVAILABLE` | 试算、冻结 | 重复冻结同一券 | 用户选择并创建预占 |
 | `FROZEN` | 查询、确认、释放 | 再次被其他订单确认 | 订单创建成功或超时 |
 | `CONSUMED` | 查询、退款按业务规则补偿 | 再次使用 | 支付成功/履约确认 |
-| `RELEASED` | 审计、重新进入可用池（若策略允许） | 按旧订单消费 | 取消、支付失败或超时 |
+| `RELEASED` | 审计、重新进入可用池（若策略允许） | 按旧订单消费 | 订单合法关闭且资源未确认 |
 | `EXPIRED` | 审计 | 冻结或消费 | 过期任务或规则判断 |
 
 积分账户更适合“账户余额 + 不可变流水”，而不是只更新 `available_points`。流水中记录发放、冻结、消费、释放、退还和过期，每个动作带 `biz_id`、`idempotency_key` 和前序流水引用。预算也使用类似模型：预算桶有承诺额、已冻结额、已消费额和可用额，消费不应只依赖一个 Redis 计数器。
@@ -411,7 +411,7 @@ return {1, 'reserved'}
 可用积分 = 历史入账 + 退还 + 释放 - 已消费 - 已过期 - 已冻结
 账户不变量：available >= 0，frozen >= 0
 消费前提：available >= requested
-释放前提：冻结流水属于同一 order_id 和 reservation_id
+释放前提：冻结流水的原始 order_intent_id 与 reservation_id 匹配；已绑定时还需核对 bound_order_id
 ```
 
 积分有有效期时，消费还涉及批次选择，例如优先消费最早过期批次。这个选择必须进入冻结流水，否则退款时无法知道应该退回哪个批次。部分退款可以按订单行和组件分摊积分；如果产品不允许按行退还，要在规则中说明“整单退款后统一退还”，不能让售后服务自行决定。
@@ -732,7 +732,7 @@ SupplierQuote {
 }
 ```
 
-计价中心不能把“查询到了价格”误认为“资源已被锁定”。酒店房间、电影座位、机票和第三方券码可能需要另一个预订动作。若业务要求在创单时锁定供应商资源，价格快照应引用预订 token；支付失败时，取消预订也成为 Saga 的一个补偿步骤。若供应商只提供报价不提供锁定，则快照只能表达“在有效期内按策略尝试成交”，不能对用户承诺绝对可得。
+计价中心不能把“查询到了价格”误认为“资源已被锁定”。酒店房间、电影座位、机票和第三方券码可能需要另一个预订动作。若业务要求在创单时锁定供应商资源，价格快照应引用预订 token；订单合法关闭时，取消尚未确认的预订也是 Saga 的补偿步骤；支付结果未知时先查询原意图，不能仅因一次尝试失败释放资源。若供应商只提供报价不提供锁定，则快照只能表达“在有效期内按策略尝试成交”，不能对用户承诺绝对可得。
 
 动态报价缓存必须遵循最短有效期和品类策略。缓存命中后仍校验 `valid_until`，并在支付或创单前根据风险等级二次询价。对于用户展示，可返回“价格以结算为准”；对于已经支付的订单，后续供应商涨价不能直接转嫁给用户，系统应按照订单快照和履约/退款策略处理。
 
@@ -840,13 +840,33 @@ flowchart LR
 ```text
 EvaluateBenefits(request, scene) -> candidates, rejected_reasons, rule_version
 CalculateQuote(request, candidates, scene) -> price_components, allocations, quote
-ReserveBenefits(order_id, quote_id, selected_benefits, idempotency_key) -> reservations
+ReserveBenefits(order_intent_id, quote_id, selected_benefits, idempotency_key) -> reservations
+BindBenefits(order_intent_id, order_id, reservation_ids, idempotency_key) -> binding_status
+QueryBenefits(order_intent_id, reservation_ids) -> states, bound_order_id, expires_at
 CreateSnapshot(quote, reservations, idempotency_key) -> snapshot_id
 ConfirmBenefits(order_id, reservation_ids, idempotency_key) -> consumed
-ReleaseBenefits(order_id, reservation_ids, idempotency_key) -> released
+ReleaseBenefits(order_intent_id, bound_order_id?, reservation_ids, idempotency_key) -> released
 ```
 
-`EvaluateBenefits` 不修改券和预算，适合 PDP、购物车和结算预览；`ReserveBenefits` 才产生冻结记录，必须拥有订单或结算会话 ID。`CalculateQuote` 需要把营销返回的拒绝原因结构化，例如 `expired`、`threshold_not_met`、`scope_mismatch`、`quota_exhausted`、`risk_rejected`，不能只返回“优惠不可用”。结构化原因可以用于页面提示、运营分析和客服解释。
+`EvaluateBenefits` 不修改券和预算，适合 PDP、购物车和结算预览；`ReserveBenefits` 才产生冻结记录，以稳定的 `order_intent_id` 标识原始交易意图；正式 `order_id` 在创单成功后绑定。`CalculateQuote` 需要把营销返回的拒绝原因结构化，例如 `expired`、`threshold_not_met`、`scope_mismatch`、`quota_exhausted`、`risk_rejected`，不能只返回“优惠不可用”。结构化原因可以用于页面提示、运营分析和客服解释。
+
+
+<a id="resource-handoff"></a>
+**预占归属交接契约。** 本章的营销参与方按 `reservation_id` 保存不可变的原始 `order_intent_id`，并单独保存可为空的 `bound_order_id`。原始意图贯穿冻结、查单和失败恢复，绑定只增加正式订单引用。签名校验可证明凭证来源与内容完整性，资源是否仍有效必须由参与方查询和条件迁移裁决。
+
+| 动作 | 所有者核验与状态守卫 | 成功含义及失败后处理 |
+| --- | --- | --- |
+| 冻结 | 原意图、请求指纹和资源匹配，以幂等键保护唯一记录 | 返回预占 ID、状态与原到期时间；超时先查原意图 |
+| 绑定 | 原意图相同，尚未过期、未释放且未被另一订单绑定 | 一次性写入订单引用；同一订单重试返回原结果，另一订单绑定被拒绝 |
+| 确认 | 当前有效预占、原意图及绑定订单一致，订单业务前提成立 | 核销券、积分或预算；与过期和释放竞争时仅一个合法迁移成功 |
+| 释放或过期 | 原意图及预占 ID 匹配，已绑定时同时核对订单；状态仍允许释放 | 退回可恢复资源并记流水；已核销权益走显式逆向流程 |
+| 查询 | 依据原意图与预占 ID 读取权威记录 | 返回归属、状态与到期时间，恢复者据此继续绑定、确认或补偿 |
+
+绑定、到期和确认必须在同一资源所有者内通过状态与版本守卫串行裁决。绑定不会重置 `expires_at`，也不等于核销成功；到期已经胜出的预占不能被晚到绑定复活。订单域以意图唯一约束保证原意图只能创建一个订单，参与方维护意图到订单的唯一绑定，同一意图下的多份预占只能归属同一订单，并拒绝把同一预占绑定给另一个订单。原始意图不可被正式订单 ID 替换，否则创单响应丢失后将失去原查询入口。
+
+跨营销、库存和订单的绑定不具备一个原子提交点。订单先持久化意图和待交接记录，再逐个驱动参与方绑定；只有必要资源均有确认的绑定结果且仍满足有效性条件，才开放支付入口。某个绑定响应超时时，协调者查询原意图和对应预占，保留其他参与方已经成功的结果。确定失效后按订单关闭流程释放可释放资源，不能更换意图抢占一套新资源来掩盖原订单状态。
+
+订单已关闭后收到晚到支付成功，先核对资金事实，按原退款意图退款或人工处理，不能重新抢券、积分和库存来强行履约。该交接把 Saga 的参与者查询与补偿能力应用于本章场景，属于本书协议设计，不能仅依赖消息投递保证。[[14]](#ref-14) 同一幂等键必须保持同一请求参数，接口超时后的安全重试仍需遵守参与方的状态前提。[[15]](#ref-15) 凭证签发见[第 15 章](15-ecommerce-discovery-checkout.md)，创单与晚到支付处置见[第 16 章](16-ecommerce-order-fulfillment.md)。
 
 计价接口的请求必须显式包含 `scene`。PDP、列表页、购物车、创单和支付校验不是同一个 API 换一个枚举值，而是不同的正确性契约：PDP 接受短暂过期和部分结果；创单必须有完整组件和可用的基础价；支付校验必须拒绝过期供应商报价和快照金额不一致。一个“万能价格接口”往往把所有场景都降级到最严格的成本，或者把交易路径错误地降级为展示路径。
 
@@ -911,9 +931,20 @@ flowchart LR
 | 结算生成快照，创单/支付校验引用并验证 | 口径稳定，可审计，可防篡改 | 需要快照存储、有效期和失效处理 |
 | 只保存组件，不保存输入 | 存储小 | 规则和报价变化后无法重建当时结果 |
 
-**决策**：采用第三种方案。快照由服务端生成并带有请求指纹；订单创建时验证签名、版本、有效期和用户/商品关键字段；支付时比较订单应付金额、快照金额和支付单金额。动态价格过期时生成新快照并要求用户重新确认，而不是偷偷替换订单金额。
+**决策**：采用第三种方案。快照由服务端生成并带有请求指纹；订单创建时验证签名、版本、有效期和用户/商品关键字段，并按[交接契约](#resource-handoff)查询和绑定参与方资源；支付时比较订单应付金额、快照金额和支付单金额。动态价格过期时生成新快照并要求用户重新确认，而不是偷偷替换订单金额。
 
-该决策获得了一致口径、审计重放和安全校验，牺牲了部分实时性和存储空间；需要接受的风险是供应商报价在快照有效期内仍可能发生外部变化，因此品类策略必须明确“允许用快照成交”还是“支付前必须二次询价”。验证快照拒绝率、金额差异和争议复算成功率；供应商无法兑现承诺、重签影响结算成功率或存储超预算时复议。失败时冻结旧快照，查询原订单意图，再要求用户确认新快照。[[6]](#ref-6)
+该决策获得了一致口径、审计重放和安全校验，牺牲了部分实时性和存储空间；需要接受的风险是供应商报价在快照有效期内仍可能发生外部变化，因此品类策略必须明确“允许用快照成交”还是“支付前必须二次询价”。失败时禁止旧报价用于新创单，先查询原订单意图，已成单则沿原合同处理；未成单才签发新快照并要求重新确认。[[6]](#ref-6)
+
+本例选择服务端不可变快照；供应商能保证有效期内成交时，订单按有效快照履约。无法提供该承诺的品类在支付前重新询价，价格变化须由用户确认，不能套用已有快照继续扣款。以下验证窗口和阈值均为案例假设，生产值需由业务损失与流量校准。
+
+| 验证项 | 比较口径与观察窗口 | 复议条件与责任 |
+|---|---|---|
+| 重签与结算转化 | 固定同站点、品类、供应商及报价有效期分组，以变更前七天为基线；灰度同时保留旧策略对照，连续观察七天。每组以进入结算的独立意图为分母，十分钟内成单为成功；另计重签意图占比 | 假设任一有效组累计至少一千次结算，两个连续十五分钟窗口成单率比同时段对照低两个百分点且重签占比升高，计价值班者暂停放量，产品与计价负责人核查归因并决定改有效期、重签时机或撤回策略。样本不足继续受控观测，不能宣称改善 |
+| 金额与承诺 | 对账订单快照、支付单与渠道金额，按意图查询未知；逐笔核查供应商拒绝兑现有效报价的原因 | 任一确认的错误扣款立即止血，由支付、计价与财务负责人处理；供应商违约触发该来源暂停新承诺，由供应商负责人复议保价或二次询价协议 |
+| 历史解释与成本 | 对争议样本逐笔验证输入、规则版本及分摊可复算性，每日记录缺失原因；按当前留存策略预测未来三十天存储成本并与已批准预算比较 | 不可复算先冻结对应规则放量，计价负责人修复证据；成本预计超预算时由存储与业务负责人评估归档，保证仍被订单引用的快照可读取 |
+
+暂停或撤回只影响新报价策略。旧快照、已创建订单和已提交退款保留原版本，变更发起人记录原因、受影响意图与核查结论；渠道扣款未知的意图先查明资金事实，再决定是否要求用户重新确认。这样回切配置不会变成对存量合同的重新定价。
+
 
 
 ### 14.5.2 配置发布与规则版本
@@ -1020,8 +1051,8 @@ flowchart LR
 4. 选择合法优惠组合，生成组件和初步分摊；
 5. 冻结券、积分、营销预算和必要的商品库存；
 6. 在冻结结果和价格组件都成功后写入价格快照；
-7. 创建待支付订单，订单保存快照 ID 和所有冻结资源 ID；
-8. 生成支付单，支付单金额来自快照而非客户端参数。
+7. 创建资源准备中的订单，保存快照与预占引用，可靠推进参与方绑定；
+8. 必要绑定已确认且资源仍有效时条件推进可支付，再由支付域生成支付单，金额来自快照。
 
 这里存在一个重要的竞态：如果先冻结营销权益，后写价格快照失败，必须有补偿释放；如果先写快照，后冻结失败，快照只能标记为不可用，不能被订单复用。因此订单编排器需要把每一步的状态写入流程表，使用幂等键重复推进，而不是在超时后盲目从第一步重新执行。
 
@@ -1052,14 +1083,26 @@ sequenceDiagram
   I-->>C: stock_reservation_id
   C->>P: CreateSnapshot(quote, reservations)
   P-->>C: snapshot_id, payable
-  C->>O: CreateOrder(snapshot_id, payable)
-  O-->>C: order_id(PENDING_PAY)
-  C->>Pay: CreatePayment(order_id, snapshot_id, payable)
-  Pay-->>U: 收银台
-  Pay-->>O: 支付回调(event_id)
-  O->>M: ConfirmBenefits(order_id, reservation_ids)
-  O->>I: ConfirmStock(order_id, stock_reservation_id)
-  O-->>C: PAID
+  C->>O: CreateOrder(order_intent_id, snapshot_id, payable)
+  O-->>C: order_id(RESOURCE_PREPARING)
+  C->>M: BindBenefits(order_intent_id, order_id, reservation_ids)
+  M-->>C: 已绑定且仍有效
+  C->>I: BindStock(order_intent_id, order_id, stock_reservation_id)
+  I-->>C: 已绑定且仍有效
+  C->>O: 请求确认资源就绪
+  O->>O: 核验必要绑定及有效期，CAS推进PENDING_PAYMENT
+  alt 资源就绪且订单仍可支付
+    O-->>C: 支付资格
+    C->>Pay: CreatePayment(order_id, snapshot_id, payable)
+    Pay-->>U: 收银台
+    Pay-->>O: 已验证的支付事实(event_id)
+    O->>M: ConfirmBenefits(order_id, reservation_ids)
+    O->>I: ConfirmStock(order_id, stock_reservation_id)
+    O-->>C: PAID与资源处理进度
+  else 就绪未知或资源已失效
+    O-->>C: 查询原绑定或关闭补偿，不开放支付
+    C-->>U: 资源准备中或明确拒绝
+  end
 ```
 
 如果营销冻结成功、库存冻结失败，编排器释放营销冻结；如果库存冻结成功、快照写入失败，释放库存并把营销释放任务写入补偿表；如果支付回调重复，订单和营销确认都以 `event_id`、订单号和资源 ID 做幂等。支付回调到达时，订单系统不应根据回调金额直接更新订单金额，而应查询订单快照并比较金额和币种。
