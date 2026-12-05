@@ -35,7 +35,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-7febe266.js";
+            window.path_to_searchindex_js = "../searchindex-b86f6c31.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-cb078a04.js"></script>
@@ -421,7 +421,7 @@ flowchart LR
 <ul>
 <li>购物车只保存用户意愿。</li>
 <li>进入结算页时，库存中心才执行 <code>ReserveInventory</code>。</li>
-<li>支付失败、超时取消、风控拒绝后，必须显式释放预占。</li>
+<li>单次支付尝试失败不自动释放预占；订单合法关闭后才释放未确认资源，支付未知先查单并按约定裁决到期。</li>
 </ul>
 <h3 id="1514-订单与售后需要保留的历史承诺"><a class="header" href="#1514-订单与售后需要保留的历史承诺">15.1.4 订单与售后需要保留的历史承诺</a></h3>
 <p>交接时必须保存当时承诺的内容和资源引用，后续支付、履约和售后据此判断合法迁移。历史快照负责解释合同，当前状态负责决定今天仍能执行的动作。</p>
@@ -1217,8 +1217,9 @@ flowchart LR
 <tr><td>商品校验通过</td><td>价格校验失败</td><td>直接返回失效项</td><td>无</td><td>CHECKOUT_REJECTED</td></tr>
 <tr><td>价格试算成功</td><td>库存预占失败</td><td>取消价格上下文</td><td>过期清理价格上下文</td><td>CHECKOUT_REJECTED</td></tr>
 <tr><td>库存预占成功</td><td>营销占用失败</td><td>释放库存</td><td>预占超时扫描</td><td>RESERVE_RELEASED</td></tr>
-<tr><td>营销占用成功</td><td>订单落库失败</td><td>释放库存和权益</td><td>按 <code>checkout_id</code> 反查订单</td><td>COMPENSATING</td></tr>
-<tr><td>订单已落库</td><td>支付未完成</td><td>保持待支付</td><td>超时关闭并回补</td><td>CLOSED / EXPIRED</td></tr>
+<tr><td>营销占用成功</td><td>创单响应未知</td><td>按原意图查询唯一订单，保留预占记录</td><td>意图明确关闭后才补偿；已成单继续绑定</td><td>ORDER_PENDING / COMPENSATING</td></tr>
+<tr><td>订单已落库</td><td>必要资源绑定未完成</td><td>保持资源准备中，禁止支付</td><td>按原资源身份查绑定或关闭补偿</td><td>RESOURCE_PREPARING</td></tr>
+<tr><td>订单可支付</td><td>未支付或尝试未知</td><td>查询支付域意图，尝试失败可按规则继续</td><td>意图终止后条件关闭；迟到成功退款或人工收敛</td><td>PENDING_PAYMENT / CLOSED</td></tr>
 </tbody>
 </table>
 </div>
@@ -1343,6 +1344,7 @@ flowchart LR
 </pre>
 
 <h3 id="1551-凭证的业务语义"><a class="header" href="#1551-凭证的业务语义">15.5.1 凭证的业务语义</a></h3>
+<p>凭证签发与消费沿用<a href="14-marketing-pricing-system.html#resource-handoff">第 14 章资源交接协议</a>：以订单意图关联预占，正式订单产生后逐份绑定；绑定响应丢失时查询原身份，凭证过期也不能直接推断订单未创建。</p>
 <p>结算凭证绑定用户、商品和行项目、数量、价格与权益规则版本、资源预占引用、金额和币种、过期时间以及完整性校验。它不是支付成功或订单已创建的证明。服务端必须定义签发者、单次使用或复用规则、撤销和查询能力，以及到期后是否自动释放相关资源。</p>
 <p>交易提交时，订单服务核验凭证来源、用户身份、有效期和绑定参数，并按原意图键检查是否已有订单。商品下架、规则发生必须重新确认的变化、预占已经释放等情形要返回可解释的刷新或拒绝。若创建请求超时，不允许换一个凭证立刻重建订单；先查询原订单意图的权威结果。</p>
 <h2 id="156-完整案例发现商品到提交结算"><a class="header" href="#156-完整案例发现商品到提交结算">15.6 完整案例：发现商品到提交结算</a></h2>

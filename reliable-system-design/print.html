@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-7febe266.js";
+            window.path_to_searchindex_js = "searchindex-b86f6c31.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-cb078a04.js"></script>
@@ -5083,7 +5083,7 @@ Run 可以经历 <code>PENDING</code>、<code>PLANNED</code>、<code>RUNNING</co
 <tr><td><code>payload_uri</code></td><td>指向原始文件或不可变输入</td><td>无法重建解析结果</td></tr>
 <tr><td><code>schema_version</code></td><td>标识输入结构</td><td>老文件被新解析器误读</td></tr>
 <tr><td><code>state</code></td><td>表达任务当前阶段</td><td>无法区分排队、执行和恢复</td></tr>
-<tr><td><code>lease_owner</code> / <code>lease_expire_at</code></td><td>控制 Worker 租约</td><td>机器宕机后任务永久卡住</td></tr>
+<tr><td><code>lease_owner</code> / <code>lease_epoch</code> / <code>lease_expire_at</code></td><td>控制 Worker 租约</td><td>机器宕机后任务永久卡住</td></tr>
 <tr><td><code>checkpoint</code></td><td>记录可恢复进度</td><td>重启只能从头执行</td></tr>
 <tr><td><code>success_count</code> / <code>failure_count</code></td><td>汇总结果</td><td>无法给运营准确反馈</td></tr>
 <tr><td><code>error_file_uri</code></td><td>保存行级错误</td><td>失败无法修复和重提</td></tr>
@@ -5117,49 +5117,92 @@ Run 可以经历 <code>PENDING</code>、<code>PLANNED</code>、<code>RUNNING</co
 <p>任务查询还要暴露版本和一致性边界。客户端看到 <code>published_count = 1000</code>，并不等于搜索已有一千条文档；接口可以返回 <code>projection_pending = 143</code>、<code>inventory_pending = 27</code> 和最近一次对账时间。这样前端能够展示“内容已发布，库存初始化中”，运营也能区分任务执行慢和下游投影慢。</p>
 <p>错误报告应该支持机器读取和人工修复。机器字段包括错误码、规则 ID、字段路径、对象 ID、是否可重试和关联事件；人工字段包括解释、示例、建议值和修复入口。错误码应保持稳定，文案可以迭代。对于同一规则在一万行中重复出现的错误，可以按规则聚合并提供受影响行列表，避免生成无法使用的长文本。</p>
 <h2 id="83-条件领取租约与旧执行者隔离"><a class="header" href="#83-条件领取租约与旧执行者隔离">8.3 条件领取、租约与旧执行者隔离</a></h2>
-<p>图 8-3：条件领取、租约与旧执行者隔离的关键关系。</p>
+<p>图 8-3：过期接管只转移推进权限，已发送的外部请求仍须查询。</p>
 <pre class="mermaid">
 sequenceDiagram
  participant W1 as 旧执行者
- participant DB as 任务事实库
+ participant DB as 分片事实库
+ participant T as 外部目标
  participant W2 as 新执行者
- W1-&gt;&gt;DB: 领取世代 7
- W1-&gt;&gt;W1: 网络中断
- W2-&gt;&gt;DB: 租约到期后领取世代 8
- W1-&gt;&gt;DB: 尝试以世代 7 提交
- DB--&gt;&gt;W1: 条件不匹配，拒绝
- W2-&gt;&gt;DB: 世代 8 提交结果和检查点
+ W1-&gt;&gt;DB: 领取 Shard，得到 epoch 7
+ W1-&gt;&gt;T: 用稳定 operation_id 写入
+ T--xW1: 响应丢失
+ W2-&gt;&gt;DB: 条件接管过期 RUNNING，epoch 增至 8
+ DB--&gt;&gt;W2: 当前检查点和未决操作
+ W1-&gt;&gt;DB: epoch 7 续期或提交
+ DB--&gt;&gt;W1: 拒绝旧世代
+ W2-&gt;&gt;T: 查询原 operation_id
+ T--&gt;&gt;W2: 已完成或明确拒绝
+ W2-&gt;&gt;DB: 校验 owner、epoch、截止时间并提交证据
 </pre>
 
-<h3 id="831-条件领取与租约隔离"><a class="header" href="#831-条件领取与租约隔离">8.3.1 条件领取与租约隔离</a></h3>
-<p>领取任务必须是可竞争的条件写入：只有待执行或租约已过期的工作才能以当前版本转为运行中，并记录 owner、截止时间和递增执行世代。只在单个数据库事务内完成的短状态迁移通常不需要独立租约；跨事务执行或调用外部系统时，租约用于声明暂时的执行责任，而不是证明旧进程已经死亡。</p>
-<p>租约到期后，新执行者可以领取同一工作。旧执行者即使后来恢复，也必须在提交状态、结果和检查点时带上执行世代，数据库仅接受当前 owner 与当前世代。对支持 fencing token 的下游，传递单调递增世代，由下游拒绝旧世代。对不支持 fencing 的外部 API，仍需稳定业务幂等键、结果查询及未知状态；租约本身不能撤销已经发出的副作用。</p>
-<h3 id="832-任务抢占与租约"><a class="header" href="#832-任务抢占与租约">8.3.2 任务抢占与租约</a></h3>
-<p>任务领取可以先用数据库条件更新：查询处于 <code>QUEUED</code> 的任务，按优先级和创建时间排序，尝试把状态改为 <code>RUNNING</code>，同时写入 <code>lease_owner</code>、<code>lease_token</code> 和 <code>lease_expire_at</code>。只有持有当前租约令牌的 Worker 才能更新进度和释放租约。</p>
-<pre><code class="language-sql">UPDATE supply_task
+<h3 id="831-从故障时间线确定推进权限"><a class="header" href="#831-从故障时间线确定推进权限">8.3.1 从故障时间线确定推进权限</a></h3>
+<p>本章统一以 Shard 为领取对象。<code>PENDING</code> 表示尚未执行，<code>RETRYABLE</code> 表示上次已经确定可以重试，<code>RUNNING</code> 表示某个执行者在有限时间内负责推进。租约过期的 <code>RUNNING</code> 直接参与条件接管，不先改成 <code>RETRYABLE</code>；后者容易在两次写入之间丢失原执行者与待核查操作的关系。调度器可以发现过期项并发送唤醒消息，最终所有权仍由事实库条件更新裁决。<code>UNKNOWN</code> 不进入普通重做队列，查询和人工核查由独立恢复动作推进。</p>
+<p>假设甲领取分片得到世代七，写完第一百一十九行，准备处理第一百二十行。甲先保存本行的稳定操作身份、目标、请求指纹和输入版本，再发送远程请求。目标已经提交，但响应丢失，甲随后发生长时间进程暂停。此时检查点仍停在第一百一十九行，分片记录中有第一百二十行的未决操作。数据库时间到达租约截止后，乙把同一 Shard 从过期 <code>RUNNING</code> 接管为自己的 <code>RUNNING</code>，原子递增世代至八，并读取原有检查点和未决集合。</p>
+<p>甲恢复后仍可能收到成功响应，但它已失去推进分片的权限。它以旧 owner 和世代续期、推进游标或宣布成功，均应被事实库拒绝。目标成功的业务事实并没有因此消失，乙需按第一百二十行原操作身份查询目标。查询得到完成凭证后，乙保存该凭证并推进检查点；若目标明确拒绝，记录可解释的失败后按任务策略继续或停止。目标仍未知时保持待核查，不能以一个新的操作身份再次写入。</p>
+<p>这里存在两种不同的证明。租约证明谁可以推进本地状态，目标凭证证明业务动作发生了什么。本地状态拒绝甲，不会撤销甲已经发往目标的请求。支持 fencing 的下游应校验单调世代，拒绝较旧写入；不支持该协议的外部服务必须提供稳定业务幂等和结果查询，才能在接管后安全恢复。缺少这些能力时，自动化只能停止新增副作用并转人工确认，不能承诺通过多发一次请求得到正确结果。</p>
+<p>稳定操作身份不包含领取世代。世代用于区分谁有权推进，尝试号用于定位一次调用，业务身份表示需要完成的同一个动作。若乙把世代八加入幂等键，目标可能将原动作识别为新业务请求。分片、输入版本、行身份与动作共同形成稳定键；目标必须实际绑定请求指纹，拒绝相同键对应不同参数。恢复程序先使用此键查询，在确认原动作未执行且协议允许幂等重放后才重试。</p>
+<h3 id="832-使用权威时间领取续期和接管"><a class="header" href="#832-使用权威时间领取续期和接管">8.3.2 使用权威时间领取、续期和接管</a></h3>
+<p>下面以 PostgreSQL 的 Read Committed 隔离级别表达协议，其他数据库应核验等价的锁、时间和返回结果语义。<code>shard</code> 保存 <code>shard_id</code>、<code>state</code>、<code>lease_owner</code>、非空递增整数 <code>lease_epoch</code>、<code>lease_expire_at</code>、<code>checkpoint</code> 和 <code>checkpoint_version</code>。新建行的世代为零，输入身份在本次 Run 内冻结。数据库是租约时间的裁决者，工作者时钟只用于提前停止，不用于决定过期。<code>clock_timestamp()</code> 读取数据库当前时间，避免用长事务开始时的时间判断权限。<a href="#ref-4-7">[4]</a></p>
+<pre><code class="language-sql">-- 首次领取、可重试领取和过期 RUNNING 接管共用一个条件写入。
+UPDATE shard
 SET state = 'RUNNING',
     lease_owner = :worker_id,
-    lease_token = :lease_token,
-    lease_expire_at = :expire_at,
-    version = version + 1
-WHERE task_id = :task_id
-  AND state IN ('QUEUED', 'RETRYING')
-  AND (lease_expire_at IS NULL OR lease_expire_at &lt; CURRENT_TIMESTAMP)
-  AND version = :expected_version;
+    lease_epoch = lease_epoch + 1,
+    lease_expire_at = clock_timestamp() + :lease_duration
+WHERE shard_id = :shard_id
+  AND (
+      state IN ('PENDING', 'RETRYABLE')
+      OR (state = 'RUNNING'
+          AND lease_expire_at &lt;= clock_timestamp())
+  )
+RETURNING lease_epoch, lease_expire_at,
+          checkpoint, checkpoint_version;
+
+-- 续期失败表示本次执行必须停止推进，不能顺便重新领取。
+UPDATE shard
+SET lease_expire_at = clock_timestamp() + :lease_duration
+WHERE shard_id = :shard_id
+  AND state = 'RUNNING'
+  AND lease_owner = :worker_id
+  AND lease_epoch = :lease_epoch
+  AND lease_expire_at &gt; clock_timestamp()
+RETURNING lease_expire_at;
 </code></pre>
-<p>如果受影响行数为 0，说明任务已被其他 Worker 抢占、状态已变化或版本冲突，当前 Worker 不能继续执行。数据库 CAS 足以解决低到中等竞争的任务领取；只有当领取请求极高、任务分片数量巨大或跨数据库协调成为瓶颈时，才考虑 Redis 或专门的调度服务。引入 Redis 锁并不会自动解决 Worker 宕机、业务幂等和数据库最终状态问题。</p>
-<p>租约续期必须是有限的。Worker 如果一直续期但实际没有推进 Checkpoint，说明它可能陷入死循环、依赖阻塞或毒性数据；监控应区分“心跳正常”和“业务进度正常”。当 Checkpoint 长时间不动，系统应暂停续期、转移任务或进入人工诊断，而不是让租约永远有效。</p>
-<h3 id="833-checkpoint分片与断点续跑"><a class="header" href="#833-checkpoint分片与断点续跑">8.3.3 Checkpoint、分片与断点续跑</a></h3>
-<p>Checkpoint 不是简单保存一个行号。它至少需要表达输入批次、分片、游标、最后成功对象、版本、处理统计和校验信息。对供应商分页接口，Checkpoint 可能是游标和上游快照版本；对对象存储文件，Checkpoint 可能是字节偏移加行号；对数据库扫描，Checkpoint 可能是稳定排序键而不是自增 ID。</p>
-<p>分片应建立在稳定的分片键上。按 <code>external_id</code> 哈希可以保证同一个对象尽量落在同一分片，降低同对象并发冲突；按文件行号分片更简单，但重试时需要确保源文件不可变；按城市或供应商分片便于限流，但可能产生热点。分片数量应由单分片处理时间、数据库连接数、下游配额和恢复目标共同决定。</p>
-<p>供应商同步的推荐阶段是：Sharder 生成分片，Fetcher 拉取原始数据，Transformer 标准化和校验，Diff Worker 计算变化，Publisher 写入正式商品或 Staging，Reconciler 检查期望与实际。每个阶段都有自己的输入和输出，不要让一个 Worker 同时承担网络拉取、复杂转换、数据库发布和下游通知，否则任何一步变慢都会让重试边界变得模糊。</p>
-<p><strong>领取成功只授予一个有限的推进权限。</strong> 继续使用冻结输入的批量导入任务。工作者甲领取分片后，进程因为长时间垃圾回收停止响应；租约到期，工作者乙取得新代次。甲随后恢复运行，此时内存中仍保存“我是执行者”的判断。若只在领取时检查租约，甲仍可能提交旧检查点，甚至覆盖乙的进度。因此，完成步骤、提交检查点和宣布分片结束，都必须验证当前所有者或领取代次；单纯依赖心跳监控无法阻止旧进程继续行动。</p>
-<p>领取代次应在权威状态存储中以条件更新推进。假设当前代次为七，乙接管得到八；甲提交时仍携带七，状态存储拒绝这次更新。这个条件保护的是任务记录。若甲早已向外部商品服务发送写入请求，商品服务仍可能接受它；本地拒绝检查点不会撤销已经发生的外部事实。只有目标服务也能校验栅栏代次，或者对稳定业务操作身份提供真实幂等与结果查询，才能保护跨边界副作用。协议不具备这些能力时，就需要保留未知结果并限制自动接管的承诺。</p>
-<p>这里的稳定业务身份与领取代次不能混淆。一次行级导入的业务意图可能在多个领取代次中继续恢复；如果每次接管都把代次放进目标端去重键，目标会把恢复视为新操作，从而重复创建对象。可以让业务身份固定，代次用于拒绝旧执行者的状态推进，尝试号用于定位每次调用。是否将代次传给外部服务取决于其栅栏协议，但它不应无条件改变业务意图。模型需要同时回答“哪一个动作”和“当前谁有权推进”这两个问题。</p>
-<p>租约时间也要有统一解释。若各工作者使用自己的本地时钟决定谁过期，时钟漂移可能导致多个进程同时认为自己合法。可以让状态存储使用其权威时间比较租约，领取与续期都由同一契约裁决。工作者本地时间适合提前停止发送新请求，但最终提交仍由权威条件判断。网络延迟和暂停可能使合法工作者的续期过晚，系统需要接受这种情况发生，并让它安全停止，而不是把租约设计成进程绝不会超时的证明。</p>
-<p>续期失败时也应分类。明确发现代次已经变化，工作者停止新的副作用并让当前在途结果进入可查询记录；状态存储暂时不可达时，不能继续无限执行，同时假设自己仍拥有权限。可以按任务风险设置短暂容忍窗口或立即暂停，但外部提交的安全性仍取决于实际栅栏与幂等协议。任何策略都应限制失联期间可能新增的影响范围。对处理一行就产生不可逆动作的任务，容忍窗口的代价可能远大于纯计算任务。</p>
-<p>租约长度的选择是恢复速度与误接管之间的取舍。过短会在正常尾延迟或进程暂停时频繁接管，增加重复查询和状态冲突；过长则让真实故障后的等待时间变长。应根据步骤时长分布、心跳周期、状态存储尾延迟与可接受恢复时限测量，而不是使用一个覆盖所有任务的固定值。长计算步骤可以在计算中续期，但在最终提交前仍须检查代次。心跳正常只说明进程近期活动，不证明它完成了有用工作，因此还要监测检查点是否持续前进。</p>
-<p>领取查询本身也可能成为热点。所有工作者反复扫描同一批最早任务，会在无任务或高争用时放大数据库负载。可以按任务类别或分片分组，限制扫描批次并在空扫描后退避；使用数据库专有领取能力时，要核验隔离和锁行为。跳过已锁定行可以改善竞争，却不自动保证公平：长时间失败的任务可能不断被新任务越过。因此还需要最老任务年龄、领取失败率和饥饿任务的专门处理，而不能只观察总体吞吐。</p>
+<p>执行者必须检查实际影响行数及返回值。领取零行表示当前没有获得权限，不能继续执行业务；续期零行表示状态、owner、世代或时间至少有一项失效，执行者停止发送新副作用。刚过期但尚未被乙接管的甲也不能续期复活；它需要走新的条件领取，获得新世代并重新读取检查点。这样过期边界只有一种解释，不会因“是否刚好有人接管”而改变旧执行者权限。</p>
+<p>领取和续期都必须使用短事务。候选列表的查询只是提示，即使多个工作者读到同一分片，也只有满足条件的写入能授予推进权限。数据库行锁把接管与续期串行化；甲先合法续期则乙不能接管，乙先取得新世代则甲的旧条件不再成立。PostgreSQL 在 Read Committed 下等待并发更新完成后，会对更新后的行重新检验 WHERE；更强隔离级别可能要求重试整个事务。<a href="#ref-5-7">[5]</a>数据库切换可能影响时间和锁语义，部署验收需要验证时钟约束、故障切换后的世代不回退及已提交租约仍可查询，而不能只测试正常节点的一次更新。</p>
+<p>选择租约长度时，应测量步骤时长分布、进程暂停和状态库尾延迟。较短租约缩短故障恢复等待，却可能增加误接管、查询和状态冲突；较长租约降低误接管，却延迟真实故障后的接手。长计算可以分阶段续期，但每个最终提交仍须重新验证截止时间。心跳正常只说明执行器近期活动，检查点长期不动时应停止续期或暂停该工作并诊断，不能把重复续期当作业务进度。</p>
+<p>数据库不可达时也不能无限假定自己合法。工作者应暂停新的远程动作，保留已经登记的在途身份；恢复连通后先确认当前 owner 与世代。不可撤销的请求可能继续在外部运行，其结果进入查询路径。领取压力过大时，可按分片类别分组、限制候选扫描批次、空扫描退避，并观察最老未执行年龄。跳过锁定行提高吞吐的代价是可能发生饥饿，因此仍需给长时间未被领取的分片提供可观察的调度入口。</p>
+<h3 id="833-检查点必须同时提交执行证据"><a class="header" href="#833-检查点必须同时提交执行证据">8.3.3 检查点必须同时提交执行证据</a></h3>
+<p>检查点表示一个可恢复的处理边界，不能仅表示已经读取到的行号。它应绑定输入版本、Shard、游标、逐项结果引用、未决操作和处理统计。第一百二十行未知而后面十行成功时，主游标可以停在第一百一十九行，重读时复用逐项结果；也可以在同一可靠交接中把未知行放入持久未决集合，再允许游标前进。后者必须让最终报告仍能看到未决数量，不能把分片标成全部成功。</p>
+<p>本地结果、检查点和分片状态可以放进一个短事务。先对分片行做带 owner、世代和权威时间的条件更新，取得提交资格；在同一事务内写入逐项证据和未决集合，再提交。任何一步失败都回滚。若条件更新零行，调用方必须回滚并丢弃这次状态推进，不能仍插入一份“执行成功”的结果。这里的权限以短事务中的条件更新为裁决点，后续接管需等待该事务释放行锁。</p>
+<pre><code class="language-sql">BEGIN;
+UPDATE shard
+SET checkpoint = :new_checkpoint,
+    checkpoint_version = checkpoint_version + 1,
+    state = :next_state
+WHERE shard_id = :shard_id
+  AND state = 'RUNNING'
+  AND lease_owner = :worker_id
+  AND lease_epoch = :lease_epoch
+  AND lease_expire_at &gt; clock_timestamp()
+  AND checkpoint_version = :expected_checkpoint_version
+RETURNING checkpoint_version;
+-- 应用必须确认恰好更新一行，否则 ROLLBACK，禁止继续写证据。
+-- next_state 仅允许 RUNNING 或满足完成谓词的 SUCCEEDED。
+INSERT INTO shard_result (
+    shard_id, operation_id, input_version, result_ref, committed_epoch
+) VALUES (
+    :shard_id, :operation_id, :input_version, :result_ref, :lease_epoch
+);
+COMMIT;
+</code></pre>
+<p><code>shard_result</code> 以稳定操作身份设置唯一约束，重复项先读取已保存结果并核验指纹；不应对冲突无条件覆盖。上述事务只保护本库事实，远程目标结果仍在事务之前取得并查询确认。证明文件若保存在对象存储，先持久化不可变对象，再在事务中登记引用及摘要；存储写入失败不能前进检查点，数据库提交失败留下的无引用对象可由保留期清理。数据库事务里等待远程上传会扩大接管阻塞，应在发布结果前完成上传验证。</p>
+<p><code>SUCCEEDED</code> 的前提包括输入范围已覆盖、每项有明确结果、未决集合符合本次完成定义，且所需下游交接已经持久化。若本次允许部分失败，结果报告应区分失败、人工和等待下游，而不能用成功枚举掩盖未知。终态通知从本地提交后的可靠交接发出，不能在分片事务之前向用户宣称成功。</p>
+<p>验收应在远程提交前、远程提交后响应丢失、逐项证据写入前和检查点提交后分别暂停甲，让乙在权威租约到期后接管，再恢复甲并重放旧续期与提交。预期是旧世代全部被拒绝，乙查询原操作得到同一业务事实，检查点单调推进，报告没有遗漏未知行。测试还应让甲在到期后、乙尚未接管前续期，验证它同样失败。恢复保证由这些可重复的故障证据支撑，而不是由心跳曲线正常来推定。</p>
+<p><a id="831-条件领取与租约隔离"></a>
+<a id="832-任务抢占与租约"></a>
+<a id="833-checkpoint分片与断点续跑"></a></p>
 <h2 id="84-分片游标与检查点提交"><a class="header" href="#84-分片游标与检查点提交">8.4 分片、游标与检查点提交</a></h2>
 <p>图 8-4：分片、游标与检查点提交的关键关系。</p>
 <pre class="mermaid">
@@ -5199,14 +5242,14 @@ flowchart LR
 观测层：Metrics / Logs / Traces / Alerts / Reconciliation
   -&gt; 解释推进速度、积压、失败原因、版本差异和恢复时间
 </code></pre>
-<p>调度器只负责创建运行实例、规划分片和发出可执行意图，不应在内存里长时间循环处理全部数据。Worker 只负责领取可执行分片、在租约内完成工作、持久化结果并续租或释放，不应自行猜测全局进度。状态存储保存权威的运行事实；消息队列负责分发，不应成为唯一状态来源。Airflow 的 DAG 与 Task 模型也强调，DAG 负责依赖、重试和时间控制，Task 才是实际执行单元；这正是控制面与数据面分工的一个具体例子。<a href="#ref-4-7">[4]</a> DolphinScheduler 的官方项目资料同样把 DAG 编排、Worker 隔离、暂停恢复和批量回填作为调度平台能力，说明调度平台负责执行治理，业务任务仍要自己定义输入、结果和幂等边界。<a href="#ref-5-7">[5]</a></p>
+<p>调度器只负责创建运行实例、规划分片和发出可执行意图，不应在内存里长时间循环处理全部数据。Worker 只负责领取可执行分片、在租约内完成工作、持久化结果并续租或释放，不应自行猜测全局进度。状态存储保存权威的运行事实；消息队列负责分发，不应成为唯一状态来源。Airflow 的 DAG 与 Task 模型也强调，DAG 负责依赖、重试和时间控制，Task 才是实际执行单元；这正是控制面与数据面分工的一个具体例子。<a href="#ref-6-6">[6]</a> DolphinScheduler 的官方项目资料同样把 DAG 编排、Worker 隔离、暂停恢复和批量回填作为调度平台能力，说明调度平台负责执行治理，业务任务仍要自己定义输入、结果和幂等边界。<a href="#ref-7-6">[7]</a></p>
 <p><a id="632-可靠交接意图消息与状态同时可追踪"></a></p>
 <h3 id="842-可靠交接意图消息与状态同时可追踪"><a class="header" href="#842-可靠交接意图消息与状态同时可追踪">8.4.2 可靠交接：意图、消息与状态同时可追踪</a></h3>
-<p>如果请求需要异步交接，建议先在本地事务中写入 Run 意图，再写入 Outbox 事件，由 Relay 投递到队列。这样可以避免“数据库已创建任务但消息没发出”或“消息先发出但任务记录不存在”的断裂。Transactional Outbox 只解决本地业务事实与事件之间的双写窗口，Relay 仍可能在发送成功、更新投递状态前崩溃，因此消费者必须按事件 ID 或业务幂等键吸收重复。<a href="#ref-6-6">[6]</a><a href="#ref-7-6">[7]</a> 如果一个 Step 还要协调多个业务服务，则应把每个服务的本地事实和补偿边界显式记录，不能把 Outbox 误当成跨服务全局事务；Saga 的价值正在于把长事务拆为本地事务，并为已完成步骤定义业务补偿。<a href="#ref-8-6">[8]</a></p>
+<p>如果请求需要异步交接，建议先在本地事务中写入 Run 意图，再写入 Outbox 事件，由 Relay 投递到队列。这样可以避免“数据库已创建任务但消息没发出”或“消息先发出但任务记录不存在”的断裂。Transactional Outbox 只解决本地业务事实与事件之间的双写窗口，Relay 仍可能在发送成功、更新投递状态前崩溃，因此消费者必须按事件 ID 或业务幂等键吸收重复。<a href="#ref-8-6">[8]</a><a href="#ref-9-5">[9]</a> 如果一个 Step 还要协调多个业务服务，则应把每个服务的本地事实和补偿边界显式记录，不能把 Outbox 误当成跨服务全局事务；Saga 的价值正在于把长事务拆为本地事务，并为已完成步骤定义业务补偿。<a href="#ref-10-5">[10]</a></p>
 <p>消息契约至少应有 <code>event_id</code>、<code>task_id</code>、<code>run_id</code>、<code>step_id</code>、<code>shard_id</code>、业务主键、幂等键、输入版本、发生时间和过期时间。对于大对象，消息只保存对象存储引用与校验和；不能把可能无限增长的输入和上下文直接塞进队列。消费者确认成功的条件也要写清楚：是完成一次外部调用，还是完成本地事务、写入结果和推进 Checkpoint？如果只是调用成功但状态未落地，重新投递仍是正常路径。</p>
 <p><a id="633-lease心跳与重新领取"></a></p>
 <h3 id="843-lease心跳与重新领取"><a class="header" href="#843-lease心跳与重新领取">8.4.3 Lease、心跳与重新领取</a></h3>
-<p>Worker 领取 Shard 时写入 <code>owner_id</code>、<code>lease_until</code>、<code>attempt</code> 和 <code>heartbeat_at</code>。在租约内，Worker 可以续租；进程崩溃或网络隔离后，租约到期，调度器将 Shard 标记为可恢复并重新投递。租约不是锁住整个任务的长期数据库事务，而是一种“当前执行者暂时负责推进”的可过期声明。</p>
+<p>Worker 领取 Shard 时写入 <code>lease_owner</code>、递增的 <code>lease_epoch</code> 和 <code>lease_expire_at</code>。在租约内，续期与提交都验证 owner、世代和数据库权威时间；进程失联、租约到期后，新的执行者直接条件接管过期 <code>RUNNING</code>，无须先把它改成 <code>RETRYABLE</code>。调度器只发唤醒消息，权限以 8.3 节的原子更新为准。租约不是锁住整个任务的长期数据库事务，而是一种“当前执行者暂时负责推进”的可过期声明。</p>
 <p>重新领取意味着执行至少可能一次，所以必须配合幂等和版本校验。一个 Worker 可能已经完成外部副作用，却在写成功状态前失联；另一个 Worker 随后重新执行。如果下游有稳定幂等键，可以查询并吸收这次重复；如果没有查询能力，就必须把结果标为 <code>UNKNOWN</code>，进入对账或人工队列。把“租约过期”直接等价为“前一次一定没有执行”是危险的。</p>
 <p><a id="634-查询管理和数据接口"></a></p>
 <h3 id="844-查询管理和数据接口"><a class="header" href="#844-查询管理和数据接口">8.4.4 查询、管理和数据接口</a></h3>
@@ -5241,7 +5284,7 @@ flowchart LR
 <h3 id="852-同步异步与-batch-的边界"><a class="header" href="#852-同步异步与-batch-的边界">8.5.2 同步、异步与 Batch 的边界</a></h3>
 <p>同步请求适合校验、查询、单次规则计算和小范围写入。它的价值是及时给出确定结果，而不是把所有工作都放在请求线程里。一旦执行时长不可预测、需要大量 I/O 或调用方只需要“已受理”，就应建立异步交接边界。</p>
 <p>异步消息适合一条消息可以独立完成的动作，例如发送通知、刷新单个商品索引或补写非关键投影。消息体需要携带事件 ID、幂等键、业务主键和输入版本，调用方得到的是 <code>accepted</code>，不是已完成。Consumer 如果开始拉取多个数据源、维护多个阶段、等待人工、发布正式版本，就已经超出单消息任务的边界。</p>
-<p>Batch / 分布式 Job 适合全量同步、ETL、对账、索引重建、历史修复和训练任务。它的核心不是“后台慢慢跑”，而是把“处理全部对象”拆成可观察、可重试、可恢复的分片推进。Kubernetes Job 将一次性任务、并行完成计数和工作队列模式区分开，并允许挂起后恢复，这说明调度层的并行与业务层的对象状态仍然是两个需要分别建模的问题。<a href="#ref-9-5">[9]</a></p>
+<p>Batch / 分布式 Job 适合全量同步、ETL、对账、索引重建、历史修复和训练任务。它的核心不是“后台慢慢跑”，而是把“处理全部对象”拆成可观察、可重试、可恢复的分片推进。Kubernetes Job 将一次性任务、并行完成计数和工作队列模式区分开，并允许挂起后恢复，这说明调度层的并行与业务层的对象状态仍然是两个需要分别建模的问题。<a href="#ref-11-5">[11]</a></p>
 <p><strong>把现有执行方案的代价写入决策。</strong></p>
 <p>以“供应商同步是否采用 Workflow + Batch”为例，ADR 不应只写“推荐使用某某框架”，而应记录：</p>
 <div class="table-wrapper">
@@ -5262,8 +5305,8 @@ flowchart LR
 </tbody>
 </table>
 </div>
-<p>ADR 的价值在于把“为什么现在选择它”与“未来什么条件下应重新选择”分开。它也迫使团队承认获得的能力与牺牲的能力必须用同一组维度比较，不能只说“可靠性更高”而不说明成本、延迟、复杂度和人工负担。<a href="#ref-13-4">[13]</a></p>
-<p>这不是规定所有系统必须走完的路线。能用同步短任务解决，就不要先上 Workflow；能用 Batch 解决，就不要默认上 Agent Runtime；能用单 Agent 解决，就不要为了“更像 AI 系统”直接拆成 Multi-Agent。阿里云的工程实践也把单体函数、事件触发和 Workflow 编排区分为不同适用区间：流程长、需要状态持久化和自定义重试时，才有理由承担 Workflow 的编排成本。<a href="#ref-14-4">[14]</a> 真正的升级信号应来自新出现的事实：请求被阻塞、局部失败无法恢复、阶段需要门禁、输入需要动态理解，或者一个执行单元已经不能兼顾规划、执行和审查。</p>
+<p>ADR 的价值在于把“为什么现在选择它”与“未来什么条件下应重新选择”分开。它也迫使团队承认获得的能力与牺牲的能力必须用同一组维度比较，不能只说“可靠性更高”而不说明成本、延迟、复杂度和人工负担。<a href="#ref-12-5">[12]</a></p>
+<p>这不是规定所有系统必须走完的路线。能用同步短任务解决，就不要先上 Workflow；能用 Batch 解决，就不要默认上 Agent Runtime；能用单 Agent 解决，就不要为了“更像 AI 系统”直接拆成 Multi-Agent。阿里云的工程实践也把单体函数、事件触发和 Workflow 编排区分为不同适用区间：流程长、需要状态持久化和自定义重试时，才有理由承担 Workflow 的编排成本。<a href="#ref-13-4">[13]</a> 真正的升级信号应来自新出现的事实：请求被阻塞、局部失败无法恢复、阶段需要门禁、输入需要动态理解，或者一个执行单元已经不能兼顾规划、执行和审查。</p>
 <h2 id="86-完整案例批量导入与局部恢复"><a class="header" href="#86-完整案例批量导入与局部恢复">8.6 完整案例：批量导入与局部恢复</a></h2>
 <p>图 8-6：完整案例：批量导入与局部恢复的关键关系。</p>
 <pre class="mermaid">
@@ -5309,7 +5352,7 @@ flowchart LR
 <p>Parser 只负责解析和基本格式错误，不应该直接发布商品。这样可以把“文件不合法”和“业务不允许发布”分开。每个 <code>Task Item</code> 保存原始行号、规范化结果、目标外部 ID、指纹、差异摘要和错误列表。错误信息应指出字段、规则、实际值和建议修复方式，而不是只返回“导入失败”。</p>
 <p>批量更新需要区分三种结果：没有变化、可自动发布、需要人工审核。没有变化的行应该标记为 <code>SKIPPED_NOOP</code>，不重复触发下游刷新；可自动发布的行可以进入批量 Staging；高风险或字段主导权冲突的行进入人工队列。一个文件的任务状态可以是部分成功，不能因为 1 行失败就把 99,999 行成功结果全部回滚，也不能为了显示成功率而吞掉失败行。</p>
 <h3 id="865-重试限流与-dlq"><a class="header" href="#865-重试限流与-dlq">8.6.5 重试、限流与 DLQ</a></h3>
-<p>重试只适用于暂态失败，例如网络超时、依赖短暂不可用、数据库死锁或消息系统返回可恢复错误。参数错误、schema 不兼容、权限不足、商品冲突和风险拒绝不能通过重试解决。AWS 的工程建议强调，重试应限制在合适的一层，使用指数退避和抖动，并设置最大次数或最大耗时，避免多层重试叠加形成重试风暴。<a href="#ref-10-5">[10]</a></p>
+<p>重试只适用于暂态失败，例如网络超时、依赖短暂不可用、数据库死锁或消息系统返回可恢复错误。参数错误、schema 不兼容、权限不足、商品冲突和风险拒绝不能通过重试解决。AWS 的工程建议强调，重试应限制在合适的一层，使用指数退避和抖动，并设置最大次数或最大耗时，避免多层重试叠加形成重试风暴。<a href="#ref-14-4">[14]</a></p>
 <p>每个任务执行器都应定义重试预算：最大尝试次数、最大总耗时、单次超时、退避算法、可重试错误码和超过预算后的动作。重试间隔可以使用截断指数退避加随机抖动，但不能把随机数当作恢复策略本身。对供应商 API，还要叠加供应商级限流和熔断；对内部数据库，要避免每个行任务独立无限重试。</p>
 <p>DLQ 不是“失败数据垃圾桶”，而是带有处置策略的待治理集合。进入 DLQ 时要记录原始事件、失败阶段、错误类型、最后一次尝试、依赖响应、可重试截止时间和建议动作。DLQ 消费可以分为自动回放、修复后回放、人工确认后回放和永久关闭四类。回放前要重新检查版本和幂等键，不能把几天前的旧事件不加判断地重新写成当前事实。</p>
 <p><strong>批量任务的容量、领取和交付约束。</strong></p>
@@ -5422,7 +5465,7 @@ WHERE supplier_id = :supplier_id
 <p><a id="674-暂停取消恢复与人工接管"></a>
 <a id="874-暂停取消恢复与人工接管"></a>
 暂停表示保留 Run、Shard 和 Checkpoint，稍后继续；取消表示不再领取新工作，并让已运行的 Shard 在安全边界退出。Worker 应在页、批或对象边界检查控制标记，在完成当前原子单元并写入结果后退出。强行杀进程可以是故障处置手段，但不应被当作正常取消协议，因为它会把状态留在未知位置。</p>
-<p>恢复程序应先回收过期租约，再扫描 <code>RETRYABLE</code>、长期 <code>RUNNING</code> 和 <code>UNKNOWN</code> Shard。对未知外部副作用先查询或对账，确认安全后再投递；对长期无进度的执行器，要结合心跳、资源指标和最后 Checkpoint 判断是卡死、慢任务还是外部依赖阻塞。人工接管不能通过直接改库绕过状态机，操作台应展示进度、最近错误、外部请求号、影响范围和建议动作，并要求操作者填写理由、证据和后续验证。</p>
+<p>恢复程序扫描 <code>PENDING</code>、<code>RETRYABLE</code> 与过期 <code>RUNNING</code> Shard，通过 8.3 节的条件更新直接领取或接管；<code>UNKNOWN</code> 单独进入查询与对账，不混入普通重做队列。对未知外部副作用先查询或对账，确认安全后再投递；对长期无进度的执行器，要结合心跳、资源指标和最后 Checkpoint 判断是卡死、慢任务还是外部依赖阻塞。人工接管不能通过直接改库绕过状态机，操作台应展示进度、最近错误、外部请求号、影响范围和建议动作，并要求操作者填写理由、证据和后续验证。</p>
 <p><a id="879-取消暂停和终止任务"></a>
 任务一旦进入异步执行，取消就不是删除一条任务记录。取消请求需要说明范围：取消尚未领取的任务、停止新的任务项、终止正在运行的分片，还是撤销已经发布的业务事实。前三种属于任务控制，最后一种属于业务补偿，必须使用不同的命令和权限。</p>
 <p>暂停适合供应商限流、规则临时下线、数据库维护和人工确认。暂停时要保存原因、暂停者、影响分片和恢复条件；Worker 不能只停止心跳后等待租约自然过期，否则会把可恢复状态伪装成故障。恢复时重新检查任务版本、输入版本和规则版本，必要时把仍未处理的任务项放回队列。</p>
@@ -5455,7 +5498,7 @@ WHERE supplier_id = :supplier_id
 <h3 id="875-观测对账与故障演练"><a class="header" href="#875-观测对账与故障演练">8.7.5 观测、对账与故障演练</a></h3>
 <p><a id="676-观测对账与发布保护"></a>
 <a id="876-观测对账与发布保护"></a>
-可观测性要让值班人员在几分钟内回答：Run 是否在推进，停在哪个 Step，哪些 Shard 受影响，下游是否被压垮，是否需要暂停或介入。日志、指标和追踪应携带 <code>task_id</code>、<code>run_id</code>、<code>step_id</code>、<code>shard_id</code>、幂等键、输入版本和外部请求号。OpenTelemetry 提供跨服务关联 Trace、Metric 和 Log 的统一语义，但业务字段仍需要由任务系统主动写入；没有这些字段，技术链路可见也不等于任务事实可见。<a href="#ref-11-5">[11]</a></p>
+可观测性要让值班人员在几分钟内回答：Run 是否在推进，停在哪个 Step，哪些 Shard 受影响，下游是否被压垮，是否需要暂停或介入。日志、指标和追踪应携带 <code>task_id</code>、<code>run_id</code>、<code>step_id</code>、<code>shard_id</code>、幂等键、输入版本和外部请求号。OpenTelemetry 提供跨服务关联 Trace、Metric 和 Log 的统一语义，但业务字段仍需要由任务系统主动写入；没有这些字段，技术链路可见也不等于任务事实可见。<a href="#ref-15-4">[15]</a></p>
 <div class="table-wrapper">
 <table>
 <thead>
@@ -5475,7 +5518,7 @@ WHERE supplier_id = :supplier_id
 <p><a id="677-任务系统的测试与演练"></a>
 <a id="877-任务系统的测试与演练"></a>
 长任务不能只测试主路径。至少要演练：Worker 在外部调用成功后崩溃、消息重复投递、租约过期、Checkpoint 写入失败、游标失效、下游限流、数据库主从切换、旧版本晚到、发布门禁阻断、人工审批超时、Agent 工具返回歧义结果，以及恢复程序重复运行。</p>
-<p>测试结果应验证不变量，而不是只验证最终 HTTP 状态。例如同一幂等键不能产生两次副作用；旧版本不能覆盖新版本；暂停后不能新增未授权工作；取消后已运行的原子单元可以安全结束；人工拒绝后 Agent 不能自动重新提交同一高风险动作；对账差异必须能指向具体 Run、Step、Shard 和责任人。对于不可确定的模型行为，应使用固定任务集、工具桩、轨迹评估和人工抽检建立回归集，不要把一次“看起来合理”的回答当成可靠性证明。<a href="#ref-12-5">[12]</a></p>
+<p>测试结果应验证不变量，而不是只验证最终 HTTP 状态。例如同一幂等键不能产生两次副作用；旧版本不能覆盖新版本；暂停后不能新增未授权工作；取消后已运行的原子单元可以安全结束；人工拒绝后 Agent 不能自动重新提交同一高风险动作；对账差异必须能指向具体 Run、Step、Shard 和责任人。对于不可确定的模型行为，应使用固定任务集、工具桩、轨迹评估和人工抽检建立回归集，不要把一次“看起来合理”的回答当成可靠性证明。<a href="#ref-16-3">[16]</a></p>
 <h2 id="88-agent-执行器扩展与方法论总结"><a class="header" href="#88-agent-执行器扩展与方法论总结">8.8 Agent 执行器扩展与方法论总结</a></h2>
 <p>图 8-8：Agent 执行器扩展与方法论总结的关键关系。</p>
 <pre class="mermaid">
@@ -5534,9 +5577,9 @@ flowchart LR
 flowchart TB
     S0["来源 3"] --&gt; C0["建模与历史解释"]
     C0 --&gt; V["本章模型、取舍与案例验证"]
-    S1["来源 1,2,4,6,7,8"] --&gt; C1["协作与恢复语义"]
+    S1["来源 1,2,6,8,9,10"] --&gt; C1["协作与恢复语义"]
     C1 --&gt; V["本章模型、取舍与案例验证"]
-    S2["来源 1,2,9,11"] --&gt; C2["运行与验证"]
+    S2["来源 1,2,11,15"] --&gt; C2["运行与验证"]
     C2 --&gt; V["本章模型、取舍与案例验证"]
 </pre>
 
@@ -5551,37 +5594,43 @@ flowchart TB
 <p><a id="ref-3-7"></a> Kleppmann M. <a href="https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/"><em>Designing Data-Intensive Applications</em></a>[M]. O’Reilly Media, 2017. 用于数据系统的可靠性、可扩展性、可维护性和数据流处理权衡。</p>
 </li>
 <li>
-<p><a id="ref-4-7"></a> Apache Airflow. <a href="https://airflow.apache.org/docs/apache-airflow/stable/core-concepts/">Core Concepts</a>[EB/OL]. Apache Software Foundation, 2026. 用于说明 DAG、Task、依赖、重试和任务执行架构。</p>
+<p><a id="ref-4-7"></a> PostgreSQL Global Development Group. <a href="https://www.postgresql.org/docs/19/functions-datetime.html#FUNCTIONS-DATETIME-CURRENT">Date/Time Functions and Operators</a>[EB/OL]. PostgreSQL 19 Documentation, 2026. 核验日期：2026-12-05。用于区分当前事务时间与执行中变化的 clock_timestamp，租约协议为本章场景推导。</p>
 </li>
 <li>
-<p><a id="ref-5-7"></a> Apache DolphinScheduler. <a href="https://dolphinscheduler.apache.org/">Apache DolphinScheduler</a>[EB/OL]. Apache Software Foundation, 2026. 官方项目资料，用于补充 DAG 工作流、暂停恢复、工作组隔离和批量回填等调度能力。</p>
+<p><a id="ref-5-7"></a> PostgreSQL Global Development Group. <a href="https://www.postgresql.org/docs/19/transaction-iso.html#XACT-READ-COMMITTED">Transaction Isolation</a>[EB/OL]. PostgreSQL 19 Documentation, 2026. 核验日期：2026-12-05。用于说明 Read Committed 的并发 UPDATE 等待及 WHERE 重检语义。</p>
 </li>
 <li>
-<p><a id="ref-6-6"></a> Richardson C. <a href="https://microservices.io/patterns/data/transactional-outbox.html">Transactional Outbox</a>[EB/OL]. Microservices Patterns. 用于说明本地事实与事件可靠交接的双写边界。</p>
+<p><a id="ref-6-6"></a> Apache Airflow. <a href="https://airflow.apache.org/docs/apache-airflow/stable/core-concepts/">Core Concepts</a>[EB/OL]. Apache Software Foundation, 2026. 用于说明 DAG、Task、依赖、重试和任务执行架构。</p>
 </li>
 <li>
-<p><a id="ref-7-6"></a> Richardson C. <a href="https://microservices.io/patterns/communication-style/idempotent-consumer.html">Idempotent Consumer</a>[EB/OL]. Microservices Patterns. 用于说明至少一次投递下的重复消费处理。</p>
+<p><a id="ref-7-6"></a> Apache DolphinScheduler. <a href="https://dolphinscheduler.apache.org/">Apache DolphinScheduler</a>[EB/OL]. Apache Software Foundation, 2026. 官方项目资料，用于补充 DAG 工作流、暂停恢复、工作组隔离和批量回填等调度能力。</p>
 </li>
 <li>
-<p><a id="ref-8-6"></a> Richardson C. <a href="https://microservices.io/patterns/data/saga.html">Saga Pattern</a>[EB/OL]. Microservices Patterns. 用于区分跨服务流程协调、补偿和全局原子提交。</p>
+<p><a id="ref-8-6"></a> Richardson C. <a href="https://microservices.io/patterns/data/transactional-outbox.html">Transactional Outbox</a>[EB/OL]. Microservices Patterns. 用于说明本地事实与事件可靠交接的双写边界。</p>
 </li>
 <li>
-<p><a id="ref-9-5"></a> Kubernetes. <a href="https://kubernetes.io/zh-cn/docs/concepts/workloads/controllers/job/">Job 中文文档</a>[EB/OL]. Cloud Native Computing Foundation, 2026. 中文官方资料，用于说明一次性任务、并行 Job、工作队列和挂起恢复。</p>
+<p><a id="ref-9-5"></a> Richardson C. <a href="https://microservices.io/patterns/communication-style/idempotent-consumer.html">Idempotent Consumer</a>[EB/OL]. Microservices Patterns. 用于说明至少一次投递下的重复消费处理。</p>
 </li>
 <li>
-<p><a id="ref-10-5"></a> Amazon Web Services, AWS Builders’ Library, “Timeouts, retries, and backoff with jitter”, <a href="https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/">原始资料</a>。</p>
+<p><a id="ref-10-5"></a> Richardson C. <a href="https://microservices.io/patterns/data/saga.html">Saga Pattern</a>[EB/OL]. Microservices Patterns. 用于区分跨服务流程协调、补偿和全局原子提交。</p>
 </li>
 <li>
-<p><a id="ref-11-5"></a> OpenTelemetry. <a href="https://opentelemetry.io/docs/">Documentation</a>[EB/OL]. OpenTelemetry, 2026. 用于说明 Trace、Metric、Log 的关联观测基础。</p>
+<p><a id="ref-11-5"></a> Kubernetes. <a href="https://kubernetes.io/zh-cn/docs/concepts/workloads/controllers/job/">Job 中文文档</a>[EB/OL]. Cloud Native Computing Foundation, 2026. 中文官方资料，用于说明一次性任务、并行 Job、工作队列和挂起恢复。</p>
 </li>
 <li>
-<p><a id="ref-12-5"></a> Anthropic. <a href="https://www.anthropic.com/engineering/building-effective-agents">Building effective agents</a>[EB/OL]. Anthropic, 2024. 英文工程资料，用于区分 Workflow 与 Agent、工具契约、环境反馈和人类检查点。</p>
+<p><a id="ref-12-5"></a> 周志明. <a href="https://icyfenix.cn/">《凤凰架构：构建可靠的大型分布式系统》</a>[EB/OL]. 2026. 中文开源技术资料，用于补充分布式系统的可靠性、状态和架构演进视角。</p>
 </li>
 <li>
-<p><a id="ref-13-4"></a> 周志明. <a href="https://icyfenix.cn/">《凤凰架构：构建可靠的大型分布式系统》</a>[EB/OL]. 2026. 中文开源技术资料，用于补充分布式系统的可靠性、状态和架构演进视角。</p>
+<p><a id="ref-13-4"></a> 阿里云开发者社区. <a href="https://developer.aliyun.com/article/751573">Serverless 工作流适用场景及最佳实践</a>[EB/OL]. 阿里云开发者社区, 2020. 中文工程实践资料，用于补充单体函数、事件触发和 Workflow 编排之间的适用边界；具体产品行为以官方文档为准。</p>
 </li>
 <li>
-<p><a id="ref-14-4"></a> 阿里云开发者社区. <a href="https://developer.aliyun.com/article/751573">Serverless 工作流适用场景及最佳实践</a>[EB/OL]. 阿里云开发者社区, 2020. 中文工程实践资料，用于补充单体函数、事件触发和 Workflow 编排之间的适用边界；具体产品行为以官方文档为准。</p>
+<p><a id="ref-14-4"></a> Amazon Web Services, AWS Builders’ Library, “Timeouts, retries, and backoff with jitter”, <a href="https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/">原始资料</a>。</p>
+</li>
+<li>
+<p><a id="ref-15-4"></a> OpenTelemetry. <a href="https://opentelemetry.io/docs/">Documentation</a>[EB/OL]. OpenTelemetry, 2026. 用于说明 Trace、Metric、Log 的关联观测基础。</p>
+</li>
+<li>
+<p><a id="ref-16-3"></a> Anthropic. <a href="https://www.anthropic.com/engineering/building-effective-agents">Building effective agents</a>[EB/OL]. Anthropic, 2024. 英文工程资料，用于区分 Workflow 与 Agent、工具契约、环境反馈和人类检查点。</p>
 </li>
 </ol>
 <div style="break-before: page; page-break-before: always;"></div>
@@ -5816,7 +5865,7 @@ sequenceDiagram
 <p>进度水位要定义对象和起止点：源提交到投递、投递到应用、应用到对外查询分别可能耗时。消息偏移或消费者成功率只能说明某段工作的位置；它不直接证明目标数据与权威数据相等。对账还要比较对象集合、关键字段摘要、版本、删除和业务容忍窗口，并记录查询时间和覆盖范围。</p>
 <p><strong>索引是版本化投影，不是第二个商品主库</strong></p>
 <p>搜索索引的数据流应从商品中心、上架系统、生命周期治理和运营配置产生事件，经消息总线进入索引 Worker，再写入 Elasticsearch 的写别名或新版本索引。索引 Worker 只拥有“如何构建搜索投影”的职责，不拥有商品正式状态、价格真相或库存总账。派生投影可重建这一点意味着：索引文档必须保留来源版本、更新时间和构建版本，不能只保存最终字段而丢失判断依据。<a href="#ref-13-5">[13]</a></p>
-<p>增量更新至少需要三道保护。第一，以 <code>spu_id</code> 或 <code>sku_id</code> 作为分区键，让同一聚合的事件尽量有序；第二，在文档中写入 <code>source_version</code>，消费端使用版本条件更新，拒绝旧事件覆盖新事件；第三，消费者记录 <code>event_id</code> 和处理结果，重复投递只重放幂等写入。Kafka 的至少一次投递和幂等生产者可以降低重复风险，但不能替代索引文档版本和业务对账。<a href="#ref-14-5">[14]</a><a href="#ref-15-4">[15]</a></p>
+<p>增量更新至少需要三道保护。第一，以 <code>spu_id</code> 或 <code>sku_id</code> 作为分区键，让同一聚合的事件尽量有序；第二，在文档中写入 <code>source_version</code>，消费端使用版本条件更新，拒绝旧事件覆盖新事件；第三，消费者记录 <code>event_id</code> 和处理结果，重复投递只重放幂等写入。Kafka 的至少一次投递和幂等生产者可以降低重复风险，但不能替代索引文档版本和业务对账。<a href="#ref-14-5">[14]</a><a href="#ref-15-5">[15]</a></p>
 <p>全量重建不能直接覆盖线上索引。更稳妥的流程是创建带 <code>mapping_version</code> 的新索引，执行全量快照和增量追平，抽样比较文档数量、版本和关键字段，再通过原子别名切换读流量。切换后保留旧索引一段观察窗口，以便在零结果率、召回量或排序指标异常时快速回滚。别名切换的原子性只能保证读入口的一致，不能保证新索引已经包含所有最新事件，因此切换前后的版本差异仍需由对账任务检查。</p>
 <p><strong>删除、下架与索引修复的语义</strong></p>
 <p>搜索投影对删除和下架不能只做“把文档删掉”这一种处理。商品被软删除、下架、审核拒绝、店铺冻结或生命周期过期时，事件应携带原因、来源版本和生效时间；索引消费者根据事件类型决定是从可搜索集合移除、保留不可见文档供历史回放，还是只更新过滤字段。这样客服和数据团队仍能区分“用户没有搜到”与“商品本来存在但当前不可搜”，也便于重新上架时从主数据重建完整文档。</p>
@@ -5916,7 +5965,7 @@ flowchart LR
 <p><strong>查询契约要表达用户语义，而不是暴露索引细节</strong></p>
 <p>统一查询服务的接口不应让调用方直接传 Elasticsearch DSL。DSL 是当前检索实现的内部协议，一旦把它暴露给 App、运营后台或多个 BFF，任何一个调用方都可能依赖某个字段名、默认排序或脚本行为，最终导致索引 mapping 无法演进。更稳妥的接口是以业务语义表达请求：<code>scene</code>、关键词、类目、店铺、筛选条件、排序意图、分页游标、站点、用户上下文摘要和数据新鲜度要求。服务端负责校验字段白名单、规范化条件、补齐默认过滤，并将内部查询计划记录下来。</p>
 <p>查询契约还要明确“没有提供”和“明确选择空值”的区别。例如用户未选择品牌，意味着不增加品牌过滤；用户选择“无品牌”或某个空属性，则可能是一个合法筛选条件。价格区间、时间区间、地理半径和库存状态也不能只用字符串传递，否则不同客户端会对边界、时区和单位产生不同解释。接口层应输出规范化后的条件摘要和拒绝原因，使日志能够回答“用户到底请求了什么”，而不是只留下一个无法复现的原始 URL。</p>
-<p>查询取消同样属于契约的一部分。用户快速修改关键词时，前一个请求即使已经发出，也不应继续无限消耗召回、排序和 Hydrate 预算。网关可以使用请求截止时间和取消信号，服务内部在阶段边界检查剩余预算；已经进入不可取消的批量调用时，则通过小批量、连接池隔离和结果丢弃避免把过时请求写入缓存。W3C Trace Context 规定的传播字段可以帮助跨网关、查询编排和下游依赖关联同一条调用链，<a href="#ref-16-3">[16]</a> 但 <code>trace_id</code> 只用于技术关联，不能替代业务上的 <code>query_id</code>、实验桶和结果版本。<a href="#ref-17-3">[17]</a></p>
+<p>查询取消同样属于契约的一部分。用户快速修改关键词时，前一个请求即使已经发出，也不应继续无限消耗召回、排序和 Hydrate 预算。网关可以使用请求截止时间和取消信号，服务内部在阶段边界检查剩余预算；已经进入不可取消的批量调用时，则通过小批量、连接池隔离和结果丢弃避免把过时请求写入缓存。W3C Trace Context 规定的传播字段可以帮助跨网关、查询编排和下游依赖关联同一条调用链，<a href="#ref-16-4">[16]</a> 但 <code>trace_id</code> 只用于技术关联，不能替代业务上的 <code>query_id</code>、实验桶和结果版本。<a href="#ref-17-3">[17]</a></p>
 <p>这一区分在故障排查时尤其重要：同一个 <code>trace_id</code> 可能因为重试产生多条尝试，而同一个 <code>query_id</code> 代表用户界面上的一次查询意图；页面刷新、自动补全和主搜索也应有不同的请求类型。若把这些标识混成一个字段，指标会把取消请求、重试请求和真正完成的请求混在一起，既无法计算搜索转化漏斗，也无法判断下游超时是用户主动离开还是系统确实变慢。</p>
 <p><strong>多路召回必须有预算、去重和质量闭环</strong></p>
 <p>单路关键词召回并不能覆盖所有商品表达，但增加类目召回、品牌召回、运营池、历史点击召回或向量召回后，复杂度不会只增加一个接口。每一路都要声明候选上限、超时预算、过滤条件、优先级、去重键和失败语义。查询编排器先为每一路分配预算，再以展示单元的稳定 ID 去重，最后将候选集交给粗排和精排；任何一路超时，都应允许主链路使用其余候选完成，而不是把所有结果判为失败。</p>
@@ -6248,10 +6297,10 @@ flowchart TB
 <p><a id="ref-14-5"></a> Apache Kafka, “Design: Message Delivery Semantics / Using Transactions”, 4.1 版本文档, <a href="https://kafka.apache.org/41/design/design/">原始资料</a>，核验日期：2026-10-09。</p>
 </li>
 <li>
-<p><a id="ref-15-4"></a> Apache Kafka, “Upgrade Notes: Idempotent and Transactional Producers”, official documentation, <a href="https://kafka.apache.org/38/getting-started/upgrade/">原始资料</a></p>
+<p><a id="ref-15-5"></a> Apache Kafka, “Upgrade Notes: Idempotent and Transactional Producers”, official documentation, <a href="https://kafka.apache.org/38/getting-started/upgrade/">原始资料</a></p>
 </li>
 <li>
-<p><a id="ref-16-3"></a> World Wide Web Consortium, “Trace Context”, W3C Recommendation, <a href="https://www.w3.org/TR/trace-context/">原始资料</a></p>
+<p><a id="ref-16-4"></a> World Wide Web Consortium, “Trace Context”, W3C Recommendation, <a href="https://www.w3.org/TR/trace-context/">原始资料</a></p>
 </li>
 <li>
 <p><a id="ref-17-3"></a> OpenTelemetry, “General Semantic Conventions”, official specification, <a href="https://opentelemetry.io/docs/specs/semconv/general/">原始资料</a></p>
@@ -6655,9 +6704,9 @@ sequenceDiagram
 <p>正常链路中最容易被忽略的是第 6 步的边界：消费者确认消息前，订单事实、处理记录和需要发送的后续事件应当形成可恢复的提交点；如果业务更新提交了但消息确认失败，消息会再次投递，此时唯一约束和状态条件必须让第二次处理变成查询已有结果，而不是再次扣库存。把本地事务、事件外发和消费者幂等组合起来，是《凤凰架构》中反复讨论的分布式一致性实践之一。<a href="#ref-13-6">[13]</a></p>
 <p><a id="962-重复超时和乱序"></a></p>
 <h3 id="1062-重复超时和乱序"><a class="header" href="#1062-重复超时和乱序">10.6.2 重复、超时和乱序</a></h3>
-<p>用户重复点击时，入口幂等键保证只获得一个受理结果；消息重复消费时，订单服务使用业务请求 ID 或唯一订单约束；预扣成功但订单响应超时时，不能重新申请一份库存，而应查询原请求状态。AWS 的幂等 API 设计也把“客户端不知道服务端是否已经产生副作用”视为重试的基本问题，建议使用客户端提供的唯一 token 让服务端返回同一结果。<a href="#ref-14-6">[14]</a> 从客户端请求角度看，这也是 Idempotent Receiver 模式要解决的问题：请求可能已经完成但响应丢失，服务端应根据唯一请求标识返回已保存结果，而不是再次执行。<a href="#ref-15-5">[15]</a></p>
+<p>用户重复点击时，入口幂等键保证只获得一个受理结果；消息重复消费时，订单服务使用业务请求 ID 或唯一订单约束；预扣成功但订单响应超时时，不能重新申请一份库存，而应查询原请求状态。AWS 的幂等 API 设计也把“客户端不知道服务端是否已经产生副作用”视为重试的基本问题，建议使用客户端提供的唯一 token 让服务端返回同一结果。<a href="#ref-14-6">[14]</a> 从客户端请求角度看，这也是 Idempotent Receiver 模式要解决的问题：请求可能已经完成但响应丢失，服务端应根据唯一请求标识返回已保存结果，而不是再次执行。<a href="#ref-15-6">[15]</a></p>
 <p>支付超时与订单创建失败是不同故障：前者可能需要等待支付状态并最终关闭订单，后者需要立即释放预扣。事件乱序时，状态机必须根据版本或允许迁移表拒绝旧事件，不能简单使用“最后收到的消息覆盖当前状态”。例如已支付订单收到旧的“待支付”事件时，旧事件只能记录为过期消息，不能把订单倒退。</p>
-<p>重试也必须分层控制。AWS 的可靠性指南建议使用指数退避、随机抖动和最大重试次数，以避免多个客户端在同一时刻重复冲击已经限流的服务。<a href="#ref-16-4">[16]</a> 对库存和订单这样的非幂等业务，还要先判断“是否已产生事实”，再决定是否重试；对网络超时不能直接假设业务失败。</p>
+<p>重试也必须分层控制。AWS 的可靠性指南建议使用指数退避、随机抖动和最大重试次数，以避免多个客户端在同一时刻重复冲击已经限流的服务。<a href="#ref-16-5">[16]</a> 对库存和订单这样的非幂等业务，还要先判断“是否已产生事实”，再决定是否重试；对网络超时不能直接假设业务失败。</p>
 <p><a id="963-对账回补与未知结果"></a></p>
 <h3 id="1063-对账回补与未知结果"><a class="header" href="#1063-对账回补与未知结果">10.6.3 对账、回补与未知结果</a></h3>
 <p>秒杀系统至少需要两条恢复任务：一条扫描“预扣存在但受理记录缺失或未推进”的记录，另一条扫描“订单关闭但预扣未释放”的记录。扫描任务不能简单全表重试，而应根据租约、版本和最后更新时间领取任务，避免多个补偿 worker 同时操作同一业务对象。</p>
@@ -6891,10 +6940,10 @@ flowchart TB
 <p><a id="ref-14-6"></a> Malcolm Featonby，<a href="https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/">“Making Retries Safe with Idempotent APIs”</a>，Amazon Builders’ Library，访问：2026-09-21。</p>
 </li>
 <li>
-<p><a id="ref-15-5"></a> Unmesh Joshi，<a href="https://martinfowler.com/articles/patterns-of-distributed-systems/idempotent-receiver.html">“Idempotent Receiver”</a>，<em>Patterns of Distributed Systems</em>，Martin Fowler，2023。</p>
+<p><a id="ref-15-6"></a> Unmesh Joshi，<a href="https://martinfowler.com/articles/patterns-of-distributed-systems/idempotent-receiver.html">“Idempotent Receiver”</a>，<em>Patterns of Distributed Systems</em>，Martin Fowler，2023。</p>
 </li>
 <li>
-<p><a id="ref-16-4"></a> Amazon Web Services，<a href="https://docs.aws.amazon.com/wellarchitected/2022-03-31/framework/rel_mitigate_interaction_failure_limit_retries.html">“Control and limit retry calls”</a>，<em>AWS Well-Architected Framework</em>，2022。</p>
+<p><a id="ref-16-5"></a> Amazon Web Services，<a href="https://docs.aws.amazon.com/wellarchitected/2022-03-31/framework/rel_mitigate_interaction_failure_limit_retries.html">“Control and limit retry calls”</a>，<em>AWS Well-Architected Framework</em>，2022。</p>
 </li>
 <li>
 <p><a id="ref-17-4"></a> Apache RocketMQ，<a href="https://rocketmq.apache.org/zh/docs/featureBehavior/10consumerretrypolicy/">“消费重试”</a>，Apache RocketMQ 中文文档，访问：2026-09-21。</p>
@@ -7626,7 +7675,10 @@ flowchart LR
 
 <p>不同领域可以先以模块存在，再根据独立扩展、隔离和组织责任选择部署。一个领域单独运行后，网络故障和独立发布会改变失败方式：订单不能直接更新库存库，支付回调不能直接覆盖履约事实。跨边界契约明确身份、金额和数量单位、幂等作用域、状态查询、超时语义和接收方的职责；故障时先确定哪一份事实已经提交，再选择重试、补偿或人工处理。</p>
 <h2 id="118-方法论组合与阅读路线"><a class="header" href="#118-方法论组合与阅读路线">11.8 方法论组合与阅读路线</a></h2>
-<p><strong>ADR：逻辑领域先行，部署按需拆分。</strong> 候选为单体、模块化单体和独立服务。本例按独立变化与容量隔离决定拆分，接受部署及协作成本；迁移失败按入口切回旧适配器，保留新事实并对账。以跨域失败率和变更协调次数验证，团队或容量约束改变时复议。酒店案例依次交接<a href="#第-12-章-商品中心与供给治理多源建模审核发布与生命周期">商品版本</a>、<a href="#第-13-章-库存系统资源建模并发预占与账实一致">逐日预占</a>、<a href="#第-14-章-营销与计价系统权益约束价格承诺与资损控制">报价分摊</a>、<a href="#第-15-章-商品发现与交易准备搜索详情购物车与结算">结算凭证</a>和<a href="#第-16-章-订单与履约全生命周期创单支付交付与售后">订单资金事实</a>。</p>
+<p><strong>ADR：以模块化单体起步，先隔离供给执行器。</strong> 以下部署与阈值为本例假设。单团队初期同时维护交易与供给，候选为无模块边界的单体、模块化单体和全域独立服务。选择模块化单体：商品、库存、营销、计价、结算、订单、支付保留模块接口和写入所有权，先共用部署与数据库实例；供应商同步任务使用独立进程、连接池和配额，正式商品写入仍经商品模块。这样减少网络与发布协调，接受模块共享数据库故障域及部署节奏的代价。</p>
+<p>首次服务拆分只独立部署供应商同步执行器，由它接管任务和原始快照的读写接口；本轮保留原存储与协议，正式商品和订单事实保持原所有者。假设连续两周按相同供应商与任务规模比较，三天出现最老增量任务超过二十分钟，且供给竞争使创单 P99 超过假设的两秒预算；限速与进程隔离仍无法缓解时，供给负责人提交容量证据，交易负责人审核影响，架构负责人批准独立部署。拆分后比较相同负载下创单延迟、任务年龄和人工补偿量；未改善则复议拆分边界。</p>
+<p>回切限于旧执行器仍能解释当前任务协议的窗口。先暂停新领取，隔离旧执行世代并核查在途写入，再让旧执行器从已提交检查点接管。新服务已写入的任务与快照保留在同一权威存储，正式发布按原意图查单和对账；不把旧备份覆盖到新事实上。若旧执行器不兼容新状态，保持入口暂停并前向修复，由供给负责人确认差异收敛后恢复。其他领域在容量或团队边界变化时另立 ADR。</p>
+<p>酒店案例依次交接<a href="#第-12-章-商品中心与供给治理多源建模审核发布与生命周期">商品版本</a>、<a href="#第-13-章-库存系统资源建模并发预占与账实一致">逐日预占</a>、<a href="#第-14-章-营销与计价系统权益约束价格承诺与资损控制">报价分摊</a>、<a href="#第-15-章-商品发现与交易准备搜索详情购物车与结算">结算凭证</a>和<a href="#第-16-章-订单与履约全生命周期创单支付交付与售后">订单资金事实</a>。</p>
 <p>图 11-8：方法论组合与阅读路线的关键关系。</p>
 <pre class="mermaid">
 flowchart LR
@@ -7641,20 +7693,9 @@ flowchart LR
     N3 --&gt; N4
 </pre>
 
-<p>本章是全书的<strong>总领章</strong>，目标不是替代后续各章的深度，而是建立三样东西：<strong>同一套词汇</strong>（限界上下文与十二个系统）、<strong>同一张依赖图</strong>（应用与数据架构）、<strong>同一套交互纪律</strong>（同步 / 异步 / 数据同步的组合拳）。<a href="#ref-2-10">[2]</a><a href="#ref-5-10">[5]</a></p>
-<p><strong>你可以带走的关键结论</strong>：</p>
-<ol>
-<li><strong>四视角对齐</strong>：BA 决定投资与语义边界，AA 决定可部署单元与依赖方向，DA 决定权威数据与投影路径，TA 决定规模化运行时能力。缺任一视角，评审容易出现「各说各话」。</li>
-<li><strong>十二个核心系统</strong>：商品中心、库存、营销、计价、搜索、购物车、结算编排、订单、支付、商品上架、供给与运营、生命周期治理——分别对应第 12 章至第 16 章的主体叙事；其中第 12 章在工程上常合并多个部署单元，但在治理上仍建议按职责拆分讨论。</li>
-<li><strong>域分类指导排兵</strong>：核心域（订单、支付、结算、购物车）追求正确性与可审计性；支撑域追求稳定与可替换的集成契约；通用域追求成本与 SLO 的平衡。搜索处于「通用技术 + 核心体验」的交叉带，第 15 章会展开其 Hydrate 与降级策略，第 16 章继续讨论交易事实和后续履约。</li>
-<li><strong>交互模式不可偏科</strong>：只有同步会导致故障传播；只有异步会拉长不一致窗口；只有批式同步无法满足实时导购。实际架构是在 <strong>SLA、成本、团队成熟度</strong> 约束下的组合。</li>
-<li><strong>三条主链路是阅读地图</strong>：商品流回答「货怎么进来并被发现」；订单流回答「承诺如何形成」；支付流回答「资金如何闭环」。后续章节均可挂载到这三条链上自检：本章的哪个小节、哪张图覆盖了当前话题。</li>
-</ol>
-<p><strong>与第 6 章的衔接</strong>：第 5、6、9 章分别讨论可靠写入、跨域协调和数据传播，并说明各自的适用边界。建议在阅读实战章节时，用 11.4 的时序图遮住文字，尝试<strong>口述一遍</strong>每条箭头上的失败与补偿，检验是否已建立全景肌肉记忆。</p>
-<p><strong>与第 12 章至第 16 章的衔接</strong>：进入任一系统章时，建议先回答四个问题——<strong>谁是上游、谁是下游、我的 SSOT 是什么、我发布哪些事件</strong>。答不上来则回到 11.3.1 边界表补齐。</p>
-<p><strong>面向架构师的自检清单（离开本章前）</strong>：能否在 10 分钟内手绘 11.1.2 依赖图并标出三条可能形成环的依赖？能否用业务语言向非技术干系人解释「为什么搜索不是订单的一部分」？能否列举支付回调失败时的三个系统状态组合及各自补偿动作？若尚不能，建议在笔记中重画一遍 11.4 时序图，再进入后续系统实战章节。</p>
-<p><strong>建议阅读顺序</strong>：若你更熟悉业务，可按 11.4 节三条链路走读，再回看 11.1.1 的限界上下文；若你更熟悉工程，可从 11.1.2 与 11.6 节开始，把依赖与交互模式对齐后再进入各系统章节。若你正在准备架构评审，可携带 11.1.3、11.6.2 与 11.3.3 作为一页纸附录。</p>
-<p>方法论篇提供建模、写入、协调、流程、任务、数据流和容量七种判断工具。商品供给、库存、营销计价、发现结算以及订单履约分别在后续章节应用这些工具；每个案例不必重复通用机制，但要展示自己独有的约束和失败收敛路径。</p>
+<p>本章把业务、应用、数据和技术视角对齐，领域边界与部署单元分别表达；十二个系统表示职责，不要求初期对应十二套服务。限界上下文帮助解释模型，部署决策还需比较容量、组织和恢复成本。<a href="#ref-2-10">[2]</a><a href="#ref-5-10">[5]</a></p>
+<p>阅读实战章节时，沿 11.4 的商品、订单和支付链路检查每个交接：谁拥有事实，接口承诺什么，结果未知由谁查询，部分成功如何补偿。模型边界见 11.3，跨域写入见第 5、6 章，传播与投影见第 9 章。后续案例应展开本域约束，通用机制通过交叉引用衔接。</p>
+<p>离开本章前，可尝试画出核心依赖，推演支付成功但订单未更新，以及商品下架但旧订单继续履约两种情形。若无法定位权威记录、恢复责任和用户状态，应回到相应契约核对；图上服务齐全不能替代失败路径的说明。</p>
 <p><a id="107-参考资料"></a></p>
 <h2 id="119-参考资料"><a class="header" href="#119-参考资料">11.9 参考资料</a></h2>
 <p>图 11-9：来源支撑的论点范围。来源直接支持概念和机制，本章的业务组合、容量假设与失败处理选择属于场景推导。</p>
@@ -8279,7 +8320,7 @@ flowchart LR
 <p>这条边界意味着“页面上显示可售”不等于“订单一定可创建”。列表页的可售状态是用户体验提示，交易前校验才是事实判断。反过来，交易前校验也不能要求搜索索引实时更新后才能继续，因为这会让读流量和高频库存变化把同一个系统拖垮。</p>
 <p><a id="1147-事件总线不是万能数据库"></a>
 <a id="1257-事件总线不是万能数据库"></a></p>
-<p>事件总线适合传输事实和驱动投影，但不应成为所有查询的唯一数据库。事件需要保留期限、分区、顺序、重放和 schema 演进策略；消费者也需要自己的状态、去重表和失败队列。Kafka 的幂等生产能力主要解决生产者重试造成的重复写入，不能自动保证跨服务业务动作端到端只执行一次。<a href="#ref-15-6">[15]</a> 中文消息系统资料也反复强调生产、消费、重试和死信之间的边界，说明“消息发出”与“业务完成”必须分开度量。<a href="#ref-16-5">[16]</a></p>
+<p>事件总线适合传输事实和驱动投影，但不应成为所有查询的唯一数据库。事件需要保留期限、分区、顺序、重放和 schema 演进策略；消费者也需要自己的状态、去重表和失败队列。Kafka 的幂等生产能力主要解决生产者重试造成的重复写入，不能自动保证跨服务业务动作端到端只执行一次。<a href="#ref-15-7">[15]</a> 中文消息系统资料也反复强调生产、消费、重试和死信之间的边界，说明“消息发出”与“业务完成”必须分开度量。<a href="#ref-16-6">[16]</a></p>
 <p>对于必须审计的发布和库存动作，业务数据库中的正式记录、操作日志和快照仍然是权威事实。消息只承担传播和解耦作用。对于需要全量重建的搜索或看板，可以保留事件流和批量快照；对于订单合同，则应以订单本地不可变记录为主。企业集成模式中的幂等消费者和消息重试模式也说明，消费者必须把重复消息视为正常输入，而不是异常例外。<a href="#ref-17-5">[17]</a></p>
 <p><a id="1161-正式商品模型的写入边界"></a>
 <a id="1258-正式商品模型的写入边界"></a></p>
@@ -8426,7 +8467,7 @@ if event.version &gt; projection.version:
 <p>如果一次事件包含跨实体变化，不要只使用一个模糊的全局版本。可以使用聚合版本、字段版本或发布批次版本，但必须让消费者知道比较维度。供应商外部版本也不能直接等同于商品中心版本，平台需要在来源域完成映射，并保留来源版本以便审计。</p>
 <p><a id="1165-版本快照和下游事件"></a>
 <a id="12512-版本快照和下游事件"></a></p>
-<p>在消息系统中，至少一次投递是常见现实。消费者要有去重策略：可以用事件 ID 建立消费记录，可以用聚合版本做条件更新，也可以使用二者组合。Kafka 的幂等生产和事务消息可以改善生产链路，但消费者仍需处理业务数据库写入、外部 API 调用和重复事件；不能把消息系统的“恰好一次”宣传成所有业务副作用都只执行一次。<a href="#ref-15-6">[15]</a></p>
+<p>在消息系统中，至少一次投递是常见现实。消费者要有去重策略：可以用事件 ID 建立消费记录，可以用聚合版本做条件更新，也可以使用二者组合。Kafka 的幂等生产和事务消息可以改善生产链路，但消费者仍需处理业务数据库写入、外部 API 调用和重复事件；不能把消息系统的“恰好一次”宣传成所有业务副作用都只执行一次。<a href="#ref-15-7">[15]</a></p>
 <h3 id="1255-类目模板与数据完整性"><a class="header" href="#1255-类目模板与数据完整性">12.5.5 类目模板与数据完整性</a></h3>
 <p><a id="1162-类目模板和异构品类"></a>
 <a id="1259-类目模板和异构品类"></a></p>
@@ -8986,10 +9027,10 @@ flowchart TB
 <p><a id="ref-14-7"></a> Amazon Web Services, AWS Builders’ Library, “Making retries safe with idempotent APIs”, <a href="https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/">原始资料</a>。</p>
 </li>
 <li>
-<p><a id="ref-15-6"></a> Apache Software Foundation, <em>Apache Kafka Documentation 4.0</em>, “Design” and “Producer Configs”, <a href="https://kafka.apache.org/40/design/design/">原始资料</a>；<a href="https://kafka.apache.org/documentation/#producerconfigs">原始资料</a>。</p>
+<p><a id="ref-15-7"></a> Apache Software Foundation, <em>Apache Kafka Documentation 4.0</em>, “Design” and “Producer Configs”, <a href="https://kafka.apache.org/40/design/design/">原始资料</a>；<a href="https://kafka.apache.org/documentation/#producerconfigs">原始资料</a>。</p>
 </li>
 <li>
-<p><a id="ref-16-5"></a> Apache RocketMQ 社区，《基本概念》，RocketMQ 中文文档，<a href="https://rocketmq.apache.org/zh/docs/introduction/02concepts/">原始资料</a>。</p>
+<p><a id="ref-16-6"></a> Apache RocketMQ 社区，《基本概念》，RocketMQ 中文文档，<a href="https://rocketmq.apache.org/zh/docs/introduction/02concepts/">原始资料</a>。</p>
 </li>
 <li>
 <p><a id="ref-17-5"></a> Gregor Hohpe, Bobby Woolf, <em>Enterprise Integration Patterns: Designing, Building, and Deploying Messaging Solutions</em>, Addison-Wesley, 2003, <a href="https://www.enterpriseintegrationpatterns.com/">原始资料</a>.</p>
@@ -9587,7 +9628,7 @@ reconstructed balance
 <li>调整后的 Ledger 事件；</li>
 <li>对投影、订单和报表的影响范围。</li>
 </ul>
-<p>如果业务确实需要设置绝对值，也应把它表达为“基于 expected_version 的校正命令”。版本不匹配时，管理员重新读取并确认，而不是静默覆盖其他人的新事实。腾讯云的 Redis 命令与版本资料提醒使用者关注命令语义、版本差异和运行环境边界<a href="#ref-14-8">[14]</a><a href="#ref-15-7">[15]</a><a href="#ref-16-6">[16]</a>；同样的原则也适用于库存的恢复脚本：脚本版本、数据版本和运行环境都必须可记录。</p>
+<p>如果业务确实需要设置绝对值，也应把它表达为“基于 expected_version 的校正命令”。版本不匹配时，管理员重新读取并确认，而不是静默覆盖其他人的新事实。腾讯云的 Redis 命令与版本资料提醒使用者关注命令语义、版本差异和运行环境边界<a href="#ref-14-8">[14]</a><a href="#ref-15-8">[15]</a><a href="#ref-16-7">[16]</a>；同样的原则也适用于库存的恢复脚本：脚本版本、数据版本和运行环境都必须可记录。</p>
 <p>归档策略要区分在线恢复与审计恢复。在线系统可能只保留最近几个月的热台账，并把更早的记录写入低成本归档存储；但查询旧订单时仍应能通过摘要索引定位归档分片。归档前计算校验和，恢复时验证校验和，避免“文件存在”被误认为“事实完整”。对于含有券码明文、供应商凭证或用户信息的记录，归档还要执行脱敏、加密和访问控制，不能为了审计而扩大敏感数据暴露面。</p>
 <p>这套分层的好处是故障时能选择最小恢复范围：只丢 Redis，重建投影；只丢 Outbox Relay，继续补发；只丢一个消费者分区，按 watermark 重放；只有事实库损坏时，才需要进入更高等级的备份恢复。每种恢复都要定义停止条件，防止修复任务在事实不确定时继续写入新承诺。</p>
 <p><a id="1247-索引分片与批量导入"></a></p>
@@ -10688,10 +10729,10 @@ flowchart TB
 <p><a id="ref-14-8"></a> 腾讯云, “Redis 命令规范”, 腾讯云文档, <a href="https://intl.cloud.tencent.com/zh/document/product/239/56004">原始资料</a>.</p>
 </li>
 <li>
-<p><a id="ref-15-7"></a> 腾讯云, “Redis 版本差异”, 腾讯云文档, <a href="https://intl.cloud.tencent.com/zh/document/product/239/77219">原始资料</a>.</p>
+<p><a id="ref-15-8"></a> 腾讯云, “Redis 版本差异”, 腾讯云文档, <a href="https://intl.cloud.tencent.com/zh/document/product/239/77219">原始资料</a>.</p>
 </li>
 <li>
-<p><a id="ref-16-6"></a> 腾讯云, “Redis 命令参考”, 腾讯云文档, <a href="https://cloud.tencent.com/document/product/239/76287">原始资料</a>.</p>
+<p><a id="ref-16-7"></a> 腾讯云, “Redis 命令参考”, 腾讯云文档, <a href="https://cloud.tencent.com/document/product/239/76287">原始资料</a>.</p>
 </li>
 <li>
 <p><a id="ref-17-6"></a> Apache Seata, “Saga 模式”, Apache Seata 中文文档, <a href="https://seata.apache.org/zh-cn/docs/user/mode/saga/">原始资料</a>.</p>
@@ -10911,7 +10952,7 @@ erDiagram
 <tbody>
 <tr><td><code>coupon_template</code></td><td><code>template_id</code>、<code>rule_version</code>、<code>total_quota</code>、<code>validity</code></td><td>描述可发行的券和规则</td></tr>
 <tr><td><code>coupon_user</code></td><td><code>coupon_id</code>、<code>user_id</code>、<code>status</code>、<code>expire_at</code></td><td>用户持有的具体权益</td></tr>
-<tr><td><code>coupon_reservation</code></td><td><code>reservation_id</code>、<code>order_id</code>、<code>coupon_id</code>、<code>expires_at</code></td><td>交易期间的冻结</td></tr>
+<tr><td><code>coupon_reservation</code></td><td><code>reservation_id</code>、<code>order_intent_id</code>、<code>bound_order_id</code>、<code>coupon_id</code>、<code>expires_at</code></td><td>交易期间的冻结</td></tr>
 <tr><td><code>coupon_ledger</code></td><td><code>event_id</code>、<code>action</code>、<code>before_status</code>、<code>after_status</code></td><td>不可变状态流水</td></tr>
 <tr><td><code>coupon_outbox</code></td><td><code>event_id</code>、<code>event_type</code>、<code>payload</code></td><td>可靠发布领域事件</td></tr>
 </tbody>
@@ -10997,7 +11038,7 @@ erDiagram
 <tr><td><code>AVAILABLE</code></td><td>试算、冻结</td><td>重复冻结同一券</td><td>用户选择并创建预占</td></tr>
 <tr><td><code>FROZEN</code></td><td>查询、确认、释放</td><td>再次被其他订单确认</td><td>订单创建成功或超时</td></tr>
 <tr><td><code>CONSUMED</code></td><td>查询、退款按业务规则补偿</td><td>再次使用</td><td>支付成功/履约确认</td></tr>
-<tr><td><code>RELEASED</code></td><td>审计、重新进入可用池（若策略允许）</td><td>按旧订单消费</td><td>取消、支付失败或超时</td></tr>
+<tr><td><code>RELEASED</code></td><td>审计、重新进入可用池（若策略允许）</td><td>按旧订单消费</td><td>订单合法关闭且资源未确认</td></tr>
 <tr><td><code>EXPIRED</code></td><td>审计</td><td>冻结或消费</td><td>过期任务或规则判断</td></tr>
 </tbody>
 </table>
@@ -11076,7 +11117,7 @@ return {1, 'reserved'}
 <pre><code class="language-text">可用积分 = 历史入账 + 退还 + 释放 - 已消费 - 已过期 - 已冻结
 账户不变量：available &gt;= 0，frozen &gt;= 0
 消费前提：available &gt;= requested
-释放前提：冻结流水属于同一 order_id 和 reservation_id
+释放前提：冻结流水的原始 order_intent_id 与 reservation_id 匹配；已绑定时还需核对 bound_order_id
 </code></pre>
 <p>积分有有效期时，消费还涉及批次选择，例如优先消费最早过期批次。这个选择必须进入冻结流水，否则退款时无法知道应该退回哪个批次。部分退款可以按订单行和组件分摊积分；如果产品不允许按行退还，要在规则中说明“整单退款后统一退还”，不能让售后服务自行决定。</p>
 <p><a id="1345-券积分与补贴的逆向流程"></a>
@@ -11334,7 +11375,7 @@ type PricingCalculator interface {
   source_version       客户端/供应商协议版本
 }
 </code></pre>
-<p>计价中心不能把“查询到了价格”误认为“资源已被锁定”。酒店房间、电影座位、机票和第三方券码可能需要另一个预订动作。若业务要求在创单时锁定供应商资源，价格快照应引用预订 token；支付失败时，取消预订也成为 Saga 的一个补偿步骤。若供应商只提供报价不提供锁定，则快照只能表达“在有效期内按策略尝试成交”，不能对用户承诺绝对可得。</p>
+<p>计价中心不能把“查询到了价格”误认为“资源已被锁定”。酒店房间、电影座位、机票和第三方券码可能需要另一个预订动作。若业务要求在创单时锁定供应商资源，价格快照应引用预订 token；订单合法关闭时，取消尚未确认的预订也是 Saga 的补偿步骤；支付结果未知时先查询原意图，不能仅因一次尝试失败释放资源。若供应商只提供报价不提供锁定，则快照只能表达“在有效期内按策略尝试成交”，不能对用户承诺绝对可得。</p>
 <p>动态报价缓存必须遵循最短有效期和品类策略。缓存命中后仍校验 <code>valid_until</code>，并在支付或创单前根据风险等级二次询价。对于用户展示，可返回“价格以结算为准”；对于已经支付的订单，后续供应商涨价不能直接转嫁给用户，系统应按照订单快照和履约/退款策略处理。</p>
 <p><a id="13510-新品类接入四步法"></a>
 <a id="14310-新品类接入四步法"></a>
@@ -11418,12 +11459,33 @@ flowchart LR
 <p>营销和计价的接口要区分只读评估与有副作用操作。一个最小契约如下：</p>
 <pre><code class="language-text">EvaluateBenefits(request, scene) -&gt; candidates, rejected_reasons, rule_version
 CalculateQuote(request, candidates, scene) -&gt; price_components, allocations, quote
-ReserveBenefits(order_id, quote_id, selected_benefits, idempotency_key) -&gt; reservations
+ReserveBenefits(order_intent_id, quote_id, selected_benefits, idempotency_key) -&gt; reservations
+BindBenefits(order_intent_id, order_id, reservation_ids, idempotency_key) -&gt; binding_status
+QueryBenefits(order_intent_id, reservation_ids) -&gt; states, bound_order_id, expires_at
 CreateSnapshot(quote, reservations, idempotency_key) -&gt; snapshot_id
 ConfirmBenefits(order_id, reservation_ids, idempotency_key) -&gt; consumed
-ReleaseBenefits(order_id, reservation_ids, idempotency_key) -&gt; released
+ReleaseBenefits(order_intent_id, bound_order_id?, reservation_ids, idempotency_key) -&gt; released
 </code></pre>
-<p><code>EvaluateBenefits</code> 不修改券和预算，适合 PDP、购物车和结算预览；<code>ReserveBenefits</code> 才产生冻结记录，必须拥有订单或结算会话 ID。<code>CalculateQuote</code> 需要把营销返回的拒绝原因结构化，例如 <code>expired</code>、<code>threshold_not_met</code>、<code>scope_mismatch</code>、<code>quota_exhausted</code>、<code>risk_rejected</code>，不能只返回“优惠不可用”。结构化原因可以用于页面提示、运营分析和客服解释。</p>
+<p><code>EvaluateBenefits</code> 不修改券和预算，适合 PDP、购物车和结算预览；<code>ReserveBenefits</code> 才产生冻结记录，以稳定的 <code>order_intent_id</code> 标识原始交易意图；正式 <code>order_id</code> 在创单成功后绑定。<code>CalculateQuote</code> 需要把营销返回的拒绝原因结构化，例如 <code>expired</code>、<code>threshold_not_met</code>、<code>scope_mismatch</code>、<code>quota_exhausted</code>、<code>risk_rejected</code>，不能只返回“优惠不可用”。结构化原因可以用于页面提示、运营分析和客服解释。</p>
+<p><a id="resource-handoff"></a>
+<strong>预占归属交接契约。</strong> 本章的营销参与方按 <code>reservation_id</code> 保存不可变的原始 <code>order_intent_id</code>，并单独保存可为空的 <code>bound_order_id</code>。原始意图贯穿冻结、查单和失败恢复，绑定只增加正式订单引用。签名校验可证明凭证来源与内容完整性，资源是否仍有效必须由参与方查询和条件迁移裁决。</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>动作</th><th>所有者核验与状态守卫</th><th>成功含义及失败后处理</th></tr>
+</thead>
+<tbody>
+<tr><td>冻结</td><td>原意图、请求指纹和资源匹配，以幂等键保护唯一记录</td><td>返回预占 ID、状态与原到期时间；超时先查原意图</td></tr>
+<tr><td>绑定</td><td>原意图相同，尚未过期、未释放且未被另一订单绑定</td><td>一次性写入订单引用；同一订单重试返回原结果，另一订单绑定被拒绝</td></tr>
+<tr><td>确认</td><td>当前有效预占、原意图及绑定订单一致，订单业务前提成立</td><td>核销券、积分或预算；与过期和释放竞争时仅一个合法迁移成功</td></tr>
+<tr><td>释放或过期</td><td>原意图及预占 ID 匹配，已绑定时同时核对订单；状态仍允许释放</td><td>退回可恢复资源并记流水；已核销权益走显式逆向流程</td></tr>
+<tr><td>查询</td><td>依据原意图与预占 ID 读取权威记录</td><td>返回归属、状态与到期时间，恢复者据此继续绑定、确认或补偿</td></tr>
+</tbody>
+</table>
+</div>
+<p>绑定、到期和确认必须在同一资源所有者内通过状态与版本守卫串行裁决。绑定不会重置 <code>expires_at</code>，也不等于核销成功；到期已经胜出的预占不能被晚到绑定复活。订单域以意图唯一约束保证原意图只能创建一个订单，参与方维护意图到订单的唯一绑定，同一意图下的多份预占只能归属同一订单，并拒绝把同一预占绑定给另一个订单。原始意图不可被正式订单 ID 替换，否则创单响应丢失后将失去原查询入口。</p>
+<p>跨营销、库存和订单的绑定不具备一个原子提交点。订单先持久化意图和待交接记录，再逐个驱动参与方绑定；只有必要资源均有确认的绑定结果且仍满足有效性条件，才开放支付入口。某个绑定响应超时时，协调者查询原意图和对应预占，保留其他参与方已经成功的结果。确定失效后按订单关闭流程释放可释放资源，不能更换意图抢占一套新资源来掩盖原订单状态。</p>
+<p>订单已关闭后收到晚到支付成功，先核对资金事实，按原退款意图退款或人工处理，不能重新抢券、积分和库存来强行履约。该交接把 Saga 的参与者查询与补偿能力应用于本章场景，属于本书协议设计，不能仅依赖消息投递保证。<a href="#ref-14-9">[14]</a> 同一幂等键必须保持同一请求参数，接口超时后的安全重试仍需遵守参与方的状态前提。<a href="#ref-15-9">[15]</a> 凭证签发见<a href="#第-15-章-商品发现与交易准备搜索详情购物车与结算">第 15 章</a>，创单与晚到支付处置见<a href="#第-16-章-订单与履约全生命周期创单支付交付与售后">第 16 章</a>。</p>
 <p>计价接口的请求必须显式包含 <code>scene</code>。PDP、列表页、购物车、创单和支付校验不是同一个 API 换一个枚举值，而是不同的正确性契约：PDP 接受短暂过期和部分结果；创单必须有完整组件和可用的基础价；支付校验必须拒绝过期供应商报价和快照金额不一致。一个“万能价格接口”往往把所有场景都降级到最严格的成本，或者把交易路径错误地降级为展示路径。</p>
 <h3 id="1444-快照与规则版本"><a class="header" href="#1444-快照与规则版本">14.4.4 快照与规则版本</a></h3>
 <p>快照传递的决策及其代价见 <a href="#snapshot-adr">14.5.1 节</a>，规则发布和版本管理见 14.5.2 节。接口应携带快照身份与规则版本，让订单能够验证交易输入并解释历史金额。</p>
@@ -11471,8 +11533,22 @@ flowchart LR
 </tbody>
 </table>
 </div>
-<p><strong>决策</strong>：采用第三种方案。快照由服务端生成并带有请求指纹；订单创建时验证签名、版本、有效期和用户/商品关键字段；支付时比较订单应付金额、快照金额和支付单金额。动态价格过期时生成新快照并要求用户重新确认，而不是偷偷替换订单金额。</p>
-<p>该决策获得了一致口径、审计重放和安全校验，牺牲了部分实时性和存储空间；需要接受的风险是供应商报价在快照有效期内仍可能发生外部变化，因此品类策略必须明确“允许用快照成交”还是“支付前必须二次询价”。验证快照拒绝率、金额差异和争议复算成功率；供应商无法兑现承诺、重签影响结算成功率或存储超预算时复议。失败时冻结旧快照，查询原订单意图，再要求用户确认新快照。<a href="#ref-6-11">[6]</a></p>
+<p><strong>决策</strong>：采用第三种方案。快照由服务端生成并带有请求指纹；订单创建时验证签名、版本、有效期和用户/商品关键字段，并按<a href="#resource-handoff">交接契约</a>查询和绑定参与方资源；支付时比较订单应付金额、快照金额和支付单金额。动态价格过期时生成新快照并要求用户重新确认，而不是偷偷替换订单金额。</p>
+<p>该决策获得了一致口径、审计重放和安全校验，牺牲了部分实时性和存储空间；需要接受的风险是供应商报价在快照有效期内仍可能发生外部变化，因此品类策略必须明确“允许用快照成交”还是“支付前必须二次询价”。失败时禁止旧报价用于新创单，先查询原订单意图，已成单则沿原合同处理；未成单才签发新快照并要求重新确认。<a href="#ref-6-11">[6]</a></p>
+<p>本例选择服务端不可变快照；供应商能保证有效期内成交时，订单按有效快照履约。无法提供该承诺的品类在支付前重新询价，价格变化须由用户确认，不能套用已有快照继续扣款。以下验证窗口和阈值均为案例假设，生产值需由业务损失与流量校准。</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>验证项</th><th>比较口径与观察窗口</th><th>复议条件与责任</th></tr>
+</thead>
+<tbody>
+<tr><td>重签与结算转化</td><td>固定同站点、品类、供应商及报价有效期分组，以变更前七天为基线；灰度同时保留旧策略对照，连续观察七天。每组以进入结算的独立意图为分母，十分钟内成单为成功；另计重签意图占比</td><td>假设任一有效组累计至少一千次结算，两个连续十五分钟窗口成单率比同时段对照低两个百分点且重签占比升高，计价值班者暂停放量，产品与计价负责人核查归因并决定改有效期、重签时机或撤回策略。样本不足继续受控观测，不能宣称改善</td></tr>
+<tr><td>金额与承诺</td><td>对账订单快照、支付单与渠道金额，按意图查询未知；逐笔核查供应商拒绝兑现有效报价的原因</td><td>任一确认的错误扣款立即止血，由支付、计价与财务负责人处理；供应商违约触发该来源暂停新承诺，由供应商负责人复议保价或二次询价协议</td></tr>
+<tr><td>历史解释与成本</td><td>对争议样本逐笔验证输入、规则版本及分摊可复算性，每日记录缺失原因；按当前留存策略预测未来三十天存储成本并与已批准预算比较</td><td>不可复算先冻结对应规则放量，计价负责人修复证据；成本预计超预算时由存储与业务负责人评估归档，保证仍被订单引用的快照可读取</td></tr>
+</tbody>
+</table>
+</div>
+<p>暂停或撤回只影响新报价策略。旧快照、已创建订单和已提交退款保留原版本，变更发起人记录原因、受影响意图与核查结论；渠道扣款未知的意图先查明资金事实，再决定是否要求用户重新确认。这样回切配置不会变成对存量合同的重新定价。</p>
 <h3 id="1452-配置发布与规则版本"><a class="header" href="#1452-配置发布与规则版本">14.5.2 配置发布与规则版本</a></h3>
 <p>规则配置不是直接改一行数据库记录。发布流程至少包括草稿、校验、审批、仿真、灰度、生效和下线。校验器应检查：时间窗口是否重叠；互斥组是否形成环；折扣是否超过上限；适用商品集合是否为空；预算是否有承担方；不同币种的金额是否使用正确精度；规则是否引用了已删除的券或店铺；新的活动是否会绕过最低价保护。</p>
 <p>每次发布生成不可变的 <code>rule_version</code>。预览返回这个版本，快照引用这个版本，客服查询按这个版本重放。配置中心可以缓存当前版本，但数据库仍保存版本历史和发布人。回滚不是把配置改回旧值，而是把旧版本重新标记为有效并记录新的发布事件，避免审计时间线被覆盖。</p>
@@ -11553,8 +11629,8 @@ flowchart LR
 <li>选择合法优惠组合，生成组件和初步分摊；</li>
 <li>冻结券、积分、营销预算和必要的商品库存；</li>
 <li>在冻结结果和价格组件都成功后写入价格快照；</li>
-<li>创建待支付订单，订单保存快照 ID 和所有冻结资源 ID；</li>
-<li>生成支付单，支付单金额来自快照而非客户端参数。</li>
+<li>创建资源准备中的订单，保存快照与预占引用，可靠推进参与方绑定；</li>
+<li>必要绑定已确认且资源仍有效时条件推进可支付，再由支付域生成支付单，金额来自快照。</li>
 </ol>
 <p>这里存在一个重要的竞态：如果先冻结营销权益，后写价格快照失败，必须有补偿释放；如果先写快照，后冻结失败，快照只能标记为不可用，不能被订单复用。因此订单编排器需要把每一步的状态写入流程表，使用幂等键重复推进，而不是在超时后盲目从第一步重新执行。</p>
 <p><a id="1364-端到端时序图"></a>
@@ -11582,14 +11658,26 @@ sequenceDiagram
   I--&gt;&gt;C: stock_reservation_id
   C-&gt;&gt;P: CreateSnapshot(quote, reservations)
   P--&gt;&gt;C: snapshot_id, payable
-  C-&gt;&gt;O: CreateOrder(snapshot_id, payable)
-  O--&gt;&gt;C: order_id(PENDING_PAY)
-  C-&gt;&gt;Pay: CreatePayment(order_id, snapshot_id, payable)
-  Pay--&gt;&gt;U: 收银台
-  Pay--&gt;&gt;O: 支付回调(event_id)
-  O-&gt;&gt;M: ConfirmBenefits(order_id, reservation_ids)
-  O-&gt;&gt;I: ConfirmStock(order_id, stock_reservation_id)
-  O--&gt;&gt;C: PAID
+  C-&gt;&gt;O: CreateOrder(order_intent_id, snapshot_id, payable)
+  O--&gt;&gt;C: order_id(RESOURCE_PREPARING)
+  C-&gt;&gt;M: BindBenefits(order_intent_id, order_id, reservation_ids)
+  M--&gt;&gt;C: 已绑定且仍有效
+  C-&gt;&gt;I: BindStock(order_intent_id, order_id, stock_reservation_id)
+  I--&gt;&gt;C: 已绑定且仍有效
+  C-&gt;&gt;O: 请求确认资源就绪
+  O-&gt;&gt;O: 核验必要绑定及有效期，CAS推进PENDING_PAYMENT
+  alt 资源就绪且订单仍可支付
+    O--&gt;&gt;C: 支付资格
+    C-&gt;&gt;Pay: CreatePayment(order_id, snapshot_id, payable)
+    Pay--&gt;&gt;U: 收银台
+    Pay--&gt;&gt;O: 已验证的支付事实(event_id)
+    O-&gt;&gt;M: ConfirmBenefits(order_id, reservation_ids)
+    O-&gt;&gt;I: ConfirmStock(order_id, stock_reservation_id)
+    O--&gt;&gt;C: PAID与资源处理进度
+  else 就绪未知或资源已失效
+    O--&gt;&gt;C: 查询原绑定或关闭补偿，不开放支付
+    C--&gt;&gt;U: 资源准备中或明确拒绝
+  end
 </pre>
 
 <p>如果营销冻结成功、库存冻结失败，编排器释放营销冻结；如果库存冻结成功、快照写入失败，释放库存并把营销释放任务写入补偿表；如果支付回调重复，订单和营销确认都以 <code>event_id</code>、订单号和资源 ID 做幂等。支付回调到达时，订单系统不应根据回调金额直接更新订单金额，而应查询订单快照并比较金额和币种。</p>
@@ -11614,11 +11702,11 @@ sequenceDiagram
 </tbody>
 </table>
 </div>
-<p>幂等键应该绑定业务动作，而不是只绑定 HTTP 请求。比如 <code>reserve_coupon:{order_intent_id}</code>、<code>confirm_points:{order_id}</code>、<code>payment_callback:{payment_event_id}</code>。Stripe 的 API 文档把幂等键视为客户端安全重试的契约，并且要求同一个键复用时请求参数保持一致；这比在服务端“遇到重复就返回成功”更严格，也更能避免调用方误复用键。<a href="#ref-15-8">[15]</a></p>
+<p>幂等键应该绑定业务动作，而不是只绑定 HTTP 请求。比如 <code>reserve_coupon:{order_intent_id}</code>、<code>confirm_points:{order_id}</code>、<code>payment_callback:{payment_event_id}</code>。Stripe 的 API 文档把幂等键视为客户端安全重试的契约，并且要求同一个键复用时请求参数保持一致；这比在服务端“遇到重复就返回成功”更严格，也更能避免调用方误复用键。<a href="#ref-15-9">[15]</a></p>
 <p><a id="1366-支付校验与用户确认"></a>
 <a id="1466-支付校验与用户确认"></a>
 支付校验至少比较四项：订单快照应付金额、支付单创建金额、渠道回调金额、币种。对于多支付方式、部分支付和合并支付，要定义快照粒度：是整单快照，还是每个支付子单一份快照。支付成功并不自动代表所有权益都已经消费，订单状态推进和营销确认可以异步，但订单对用户必须有明确的“支付处理中”状态，避免前端重复提交。</p>
-<p>价格变化时，用户体验策略应和品类策略绑定：价格下降可以提示并让用户确认新价；价格上涨通常需要显式二次确认；供应商不可预订可以提供替代日期或退款路径；优惠失效要展示失效原因和可选替代优惠。最终价格研究说明，用户对多商品促销可能更关注展示时的最终可支付金额，而不是单独的折扣标记，因此结算页必须展示行价、优惠、费用和最终价，而不是只展示“省了多少”。<a href="#ref-16-7">[16]</a></p>
+<p>价格变化时，用户体验策略应和品类策略绑定：价格下降可以提示并让用户确认新价；价格上涨通常需要显式二次确认；供应商不可预订可以提供替代日期或退款路径；优惠失效要展示失效原因和可选替代优惠。最终价格研究说明，用户对多商品促销可能更关注展示时的最终可支付金额，而不是单独的折扣标记，因此结算页必须展示行价、优惠、费用和最终价，而不是只展示“省了多少”。<a href="#ref-16-8">[16]</a></p>
 <h3 id="1464-跨店铺分摊与承担方"><a class="header" href="#1464-跨店铺分摊与承担方">14.6.4 跨店铺分摊与承担方</a></h3>
 <p>出资方分摊与用户退款分摊是两个账务视角。前者回答损失由谁承担，后者回答用户已付多少；它们需可关联，但不能仅靠订单总优惠反推。</p>
 <p><a id="1367-跨店铺满减与行级分摊"></a>
@@ -11980,10 +12068,10 @@ flowchart TB
 <p><a id="ref-14-9"></a> Chris Richardson, “Pattern: Saga”, microservices.io, 2017, <a href="https://microservices.io/patterns/data/saga.html">原始资料</a></p>
 </li>
 <li>
-<p><a id="ref-15-8"></a> Stripe, “Idempotent requests”, Stripe API Reference, 2025, <a href="https://docs.stripe.com/api/idempotent_requests">原始资料</a></p>
+<p><a id="ref-15-9"></a> Stripe, “Idempotent requests”, Stripe API Reference, 2025, <a href="https://docs.stripe.com/api/idempotent_requests">原始资料</a></p>
 </li>
 <li>
-<p><a id="ref-16-7"></a> Ke Zhang, “Final Price Neglect in Multi-Product Promotions: How Non-Integrated Price Reductions Promote Higher-Priced Products”, <em>Journal of Consumer Research</em>, 2024, <a href="https://academic.oup.com/jcr/article/50/6/1097/7220485">原始资料</a></p>
+<p><a id="ref-16-8"></a> Ke Zhang, “Final Price Neglect in Multi-Product Promotions: How Non-Integrated Price Reductions Promote Higher-Priced Products”, <em>Journal of Consumer Research</em>, 2024, <a href="https://academic.oup.com/jcr/article/50/6/1097/7220485">原始资料</a></p>
 </li>
 <li>
 <p><a id="ref-17-7"></a> 周志明，《凤凰架构：构建可靠的大型分布式系统》，2021，<a href="https://icyfenix.cn/pdf/the-fenix-project.pdf">原始资料</a></p>
@@ -12246,7 +12334,7 @@ flowchart LR
 <ul>
 <li>购物车只保存用户意愿。</li>
 <li>进入结算页时，库存中心才执行 <code>ReserveInventory</code>。</li>
-<li>支付失败、超时取消、风控拒绝后，必须显式释放预占。</li>
+<li>单次支付尝试失败不自动释放预占；订单合法关闭后才释放未确认资源，支付未知先查单并按约定裁决到期。</li>
 </ul>
 <h3 id="1514-订单与售后需要保留的历史承诺"><a class="header" href="#1514-订单与售后需要保留的历史承诺">15.1.4 订单与售后需要保留的历史承诺</a></h3>
 <p>交接时必须保存当时承诺的内容和资源引用，后续支付、履约和售后据此判断合法迁移。历史快照负责解释合同，当前状态负责决定今天仍能执行的动作。</p>
@@ -13042,12 +13130,13 @@ flowchart LR
 <tr><td>商品校验通过</td><td>价格校验失败</td><td>直接返回失效项</td><td>无</td><td>CHECKOUT_REJECTED</td></tr>
 <tr><td>价格试算成功</td><td>库存预占失败</td><td>取消价格上下文</td><td>过期清理价格上下文</td><td>CHECKOUT_REJECTED</td></tr>
 <tr><td>库存预占成功</td><td>营销占用失败</td><td>释放库存</td><td>预占超时扫描</td><td>RESERVE_RELEASED</td></tr>
-<tr><td>营销占用成功</td><td>订单落库失败</td><td>释放库存和权益</td><td>按 <code>checkout_id</code> 反查订单</td><td>COMPENSATING</td></tr>
-<tr><td>订单已落库</td><td>支付未完成</td><td>保持待支付</td><td>超时关闭并回补</td><td>CLOSED / EXPIRED</td></tr>
+<tr><td>营销占用成功</td><td>创单响应未知</td><td>按原意图查询唯一订单，保留预占记录</td><td>意图明确关闭后才补偿；已成单继续绑定</td><td>ORDER_PENDING / COMPENSATING</td></tr>
+<tr><td>订单已落库</td><td>必要资源绑定未完成</td><td>保持资源准备中，禁止支付</td><td>按原资源身份查绑定或关闭补偿</td><td>RESOURCE_PREPARING</td></tr>
+<tr><td>订单可支付</td><td>未支付或尝试未知</td><td>查询支付域意图，尝试失败可按规则继续</td><td>意图终止后条件关闭；迟到成功退款或人工收敛</td><td>PENDING_PAYMENT / CLOSED</td></tr>
 </tbody>
 </table>
 </div>
-<p>这张表的关键不是“每一步都同步回滚”，而是为每一步保留可识别的凭证和可重试的补偿入口。Transactional Outbox 与 Polling Publisher 模式把本地事务中的业务事实和待发送消息绑定，再由发布器可靠投递，适合把订单落库与补偿事件连接起来。<a href="#ref-15-9">[15]</a><a href="#ref-16-8">[16]</a> 但 Outbox 只解决“事件不丢”的一部分问题，消费端仍必须幂等，外部资源仍必须支持查询和撤销。</p>
+<p>这张表的关键不是“每一步都同步回滚”，而是为每一步保留可识别的凭证和可重试的补偿入口。Transactional Outbox 与 Polling Publisher 模式把本地事务中的业务事实和待发送消息绑定，再由发布器可靠投递，适合把订单落库与补偿事件连接起来。<a href="#ref-15-10">[15]</a><a href="#ref-16-9">[16]</a> 但 Outbox 只解决“事件不丢”的一部分问题，消费端仍必须幂等，外部资源仍必须支持查询和撤销。</p>
 <p><strong>结算性能预算与降级顺序</strong></p>
 <p>结算是交易前同步链路，不能把所有可选权益都堆进主请求。可以按以下优先级做预算：</p>
 <div class="table-wrapper">
@@ -13168,6 +13257,7 @@ flowchart LR
 </pre>
 
 <h3 id="1551-凭证的业务语义"><a class="header" href="#1551-凭证的业务语义">15.5.1 凭证的业务语义</a></h3>
+<p>凭证签发与消费沿用<a href="#resource-handoff">第 14 章资源交接协议</a>：以订单意图关联预占，正式订单产生后逐份绑定；绑定响应丢失时查询原身份，凭证过期也不能直接推断订单未创建。</p>
 <p>结算凭证绑定用户、商品和行项目、数量、价格与权益规则版本、资源预占引用、金额和币种、过期时间以及完整性校验。它不是支付成功或订单已创建的证明。服务端必须定义签发者、单次使用或复用规则、撤销和查询能力，以及到期后是否自动释放相关资源。</p>
 <p>交易提交时，订单服务核验凭证来源、用户身份、有效期和绑定参数，并按原意图键检查是否已有订单。商品下架、规则发生必须重新确认的变化、预占已经释放等情形要返回可解释的刷新或拒绝。若创建请求超时，不允许换一个凭证立刻重建订单；先查询原订单意图的权威结果。</p>
 <h2 id="156-完整案例发现商品到提交结算"><a class="header" href="#156-完整案例发现商品到提交结算">15.6 完整案例：发现商品到提交结算</a></h2>
@@ -13510,10 +13600,10 @@ flowchart TB
 <p><a id="ref-14-10"></a> Stripe, “Idempotent requests”, official API documentation, <a href="https://docs.stripe.com/api/idempotent_requests">原始资料</a></p>
 </li>
 <li>
-<p><a id="ref-15-9"></a> Chris Richardson, “Pattern: Transactional outbox”, microservices.io, <a href="https://microservices.io/patterns/data/transactional-outbox">原始资料</a></p>
+<p><a id="ref-15-10"></a> Chris Richardson, “Pattern: Transactional outbox”, microservices.io, <a href="https://microservices.io/patterns/data/transactional-outbox">原始资料</a></p>
 </li>
 <li>
-<p><a id="ref-16-8"></a> Chris Richardson, “Pattern: Polling publisher”, microservices.io, <a href="https://microservices.io/patterns/data/polling-publisher.html">原始资料</a></p>
+<p><a id="ref-16-9"></a> Chris Richardson, “Pattern: Polling publisher”, microservices.io, <a href="https://microservices.io/patterns/data/polling-publisher.html">原始资料</a></p>
 </li>
 <li>
 <p><a id="ref-17-8"></a> Google SRE, “Monitoring Distributed Systems”, Google SRE Book, <a href="https://sre.google/sre-book/monitoring-distributed-systems/">原始资料</a></p>
@@ -13538,7 +13628,7 @@ flowchart LR
 </pre>
 
 <h3 id="1611-场景画像"><a class="header" href="#1611-场景画像">16.1.1 场景画像</a></h3>
-<p>用户点击“提交订单”后，订单中心依据结算凭证落地商品、价格和履约快照，再由支付结果推进状态；失败、超时或风控拒绝必须释放库存与权益。</p>
+<p>用户点击“提交订单”后，订单中心依据结算凭证落地商品、价格和履约快照，再由支付结果推进状态；原意图明确终止或订单合法关闭后才释放未确认资源；支付未知先查单，已确认资源走售后逆向。</p>
 <h3 id="1612-关键技术点"><a class="header" href="#1612-关键技术点">16.1.2 关键技术点</a></h3>
 <p>创单阶段的关键追问集中在幂等、凭证、快照、补偿和安全边界；下文用数据模型、状态机、时序和 ADR 分别展开，不在此重复问答表。</p>
 <p><a id="15111-订单数据模型演进与主权边界"></a></p>
@@ -13678,14 +13768,15 @@ flowchart LR
 
 <p><a id="1515-创单本地事务与消息发布"></a></p>
 <h3 id="1631-创单事务与可靠交接"><a class="header" href="#1631-创单事务与可靠交接">16.3.1 创单事务与可靠交接</a></h3>
+<p>结算预占与正式订单的身份绑定遵循<a href="#resource-handoff">第 14 章资源交接协议</a>。创单先按稳定意图在订单库裁决唯一订单，再可靠推进各资源绑定；全部必要绑定未完成时，订单保持资源准备中，不开放支付。</p>
 <p><a id="1631-创单本地事务与消息发布"></a>
-提交订单的本地事务只做本域必须同时成立的事情：验证凭证归属、写入订单主单与子单、写入订单项和快照、创建支付单引用、生成初始状态事件或 Outbox 记录。它不应该在数据库事务中同步等待支付渠道、物流系统或所有回补动作。</p>
+提交订单的本地事务只做本域必须同时成立的事情：验证凭证归属、写入订单主单与子单、写入订单项和快照、记录待请求支付意图、生成初始状态事件或 Outbox 记录。它不应该在数据库事务中同步等待支付渠道、物流系统或所有回补动作。</p>
 <p>事务边界可以表达为：</p>
 <pre><code class="language-text">BEGIN
   consume checkout token
   insert order / sub_order / item
   insert snapshots
-  insert payment_order
+  insert payment_intent_request
   insert outbox(OrderCreated)
 COMMIT
 
@@ -13856,7 +13947,7 @@ reconciler -&gt; query status and compensate
 <p>也就是说，Redis 锁不是为了替代数据库唯一约束，而是为了减少无意义的重复流量冲击商品、库存、营销和订单中心。</p>
 <p>因此这里更稳妥的结论是：</p>
 <blockquote>
-<p><strong>创单幂等要做成“前端防抖 + 结算服务 submit_token 防重 + 订单中心唯一索引兜底 + 结果缓存顺水推舟”的四层模型。Redis 负责前置消峰，数据库负责最终绝对幂等。</strong></p>
+<p><strong>创单幂等要做成“前端防抖 + 结算服务 submit_token 防重 + 订单中心唯一索引兜底 + 结果缓存顺水推舟”的四层模型。Redis 负责前置消峰，数据库以原意图唯一约束和请求指纹裁决重复提交。</strong></p>
 </blockquote>
 <p><strong>预生成的订单号能不能直接作为创单幂等 token</strong></p>
 <p>在创单幂等设计里，还有一个非常实用的工程化问题：</p>
@@ -13870,7 +13961,7 @@ reconciler -&gt; query status and compensate
 <li>用户进入确认订单页时，系统先生成一个全局唯一的 <code>order_no</code>；</li>
 <li>这个 <code>order_no</code> 先不落订单主表；</li>
 <li>而是先作为一次性的创单提交凭证，写入 Redis，设置合理的过期时间；</li>
-<li>真正提交订单时，前端带着这个 <code>order_no</code> 回来，由后端原子消费它，再执行正式创单。</li>
+<li>真正提交订单时，前端带着这个 <code>order_no</code> 回来，由后端原子领取提交资格，再执行正式创单。</li>
 </ul>
 <p>这意味着，一个预生成订单号同时承担了两层身份：</p>
 <ul>
@@ -13904,7 +13995,7 @@ reconciler -&gt; query status and compensate
 <li>结算服务预生成 <code>order_no</code>；</li>
 <li>Redis 写入 <code>order:submit:{order_no}</code>，TTL 例如 15~30 分钟；</li>
 <li>前端提交订单时，原样带回这个 <code>order_no</code>；</li>
-<li>后端先原子消费 Redis 中的提交凭证；</li>
+<li>后端先原子领取 Redis 中的提交资格，权威提交结果仍由原意图记录裁决；</li>
 <li>再进入正式创单事务；</li>
 <li>订单表以 <code>order_no unique</code> 最终兜底。</li>
 </ol>
@@ -14196,34 +14287,35 @@ sequenceDiagram
     participant IV as 库存中心
     participant MK as 营销中心
 
-    Note over FE,CO: 用户进入确认页 → 预生成 order_no（存 Redis，有效期 15~30min）
-
-    FE-&gt;&gt;CO: SubmitOrder(order_no, price_token, reserve_ids, coupon_tokens, ...)
-
-    CO-&gt;&gt;R: Lua原子消费 order_no 凭证
-
-    alt 凭证不存在或已过期
-        CO-&gt;&gt;O: queryOrderByOrderNo(order_no)
-        O--&gt;&gt;CO: 已有订单 / 未找到
-        CO--&gt;&gt;FE: 返回已有订单 或 "页面已超时，请刷新重试"
-    else 第一次有效提交
-        CO-&gt;&gt;P: 商品静态合规校验
-        CO-&gt;&gt;PR: 价格签名 + 版本校验（price_token）
-        CO-&gt;&gt;IV: 库存预占凭证校验（reserve_ids）
-        CO-&gt;&gt;MK: 营销权益校验（coupon_tokens）
-
-        alt 任意校验失败
-            CO--&gt;&gt;FE: 返回具体错误（不删 Redis 凭证，允许重试）
-        else 全部校验通过
-            CO-&gt;&gt;CO: 组装订单快照 SnapshotDTO
-            CO-&gt;&gt;O: CreateOrder(order_no, orderDTO, snapshotDTO)
-
-            Note over O: 本地事务
-            O-&gt;&gt;O: 1. 插入 orders（order_no 唯一索引）&lt;br&gt;2. 插入 order_snapshot&lt;br&gt;3. 记录操作日志
-            O--&gt;&gt;CO: 成功
-
-            CO-&gt;&gt;R: 删除 order_no 凭证（仅成功后删除）
-            CO--&gt;&gt;FE: 创建成功 + order_id
+    Note over FE,CO: 预生成稳定意图，可用预分配order_no表示；TTL只是缓存窗口
+    FE-&gt;&gt;CO: SubmitOrder(order_intent_id, request_fingerprint, credentials)
+    CO-&gt;&gt;R: 原子领取提交资格，不以删除缓存裁决创单结果
+    alt 资格缺失、已领取或响应未知
+        CO-&gt;&gt;O: 按原意图查询权威订单与提交结果
+        O--&gt;&gt;CO: 已创建、仍待查或意图已关闭
+        CO--&gt;&gt;FE: 返回原结果或处理中，关闭后才要求重新确认
+    else 首次领取
+        CO-&gt;&gt;P: 商品合规与版本校验
+        CO-&gt;&gt;PR: 校验报价身份、签名与有效期
+        CO-&gt;&gt;IV: 查询原库存预占与有效期
+        CO-&gt;&gt;MK: 查询原权益预占与有效期
+        alt 明确校验拒绝
+            CO-&gt;&gt;O: 持久化原意图的拒绝或关闭决定
+            CO--&gt;&gt;FE: 可解释拒绝，不盲建新意图
+        else 校验通过
+            CO-&gt;&gt;O: CreateOrder(原意图, 请求指纹, 快照, 预占引用)
+            O-&gt;&gt;O: 本地事务保存唯一订单、RESOURCE_PREPARING与绑定Outbox
+            O-&gt;&gt;IV: Bind(原意图, order_id, reserve_ids)
+            O-&gt;&gt;MK: Bind(原意图, order_id, reservation_ids)
+            alt 全部必要绑定已确认且资源仍有效
+                O-&gt;&gt;O: 条件推进为PENDING_PAYMENT
+                O--&gt;&gt;CO: 订单可支付
+                CO--&gt;&gt;FE: order_id与支付入口
+            else 绑定未知或失效
+                O-&gt;&gt;O: 查询原资源，必要时持久化关闭与补偿
+                O--&gt;&gt;CO: 资源准备中或明确拒绝
+                CO--&gt;&gt;FE: 显示原订单进度，不开放支付
+            end
         end
     end
 </pre>
@@ -14235,7 +14327,7 @@ sequenceDiagram
 <li><strong>创单前只做预占（Reserve）</strong></li>
 <li><strong>创单成功后保存订单事实</strong></li>
 <li><strong>支付成功后再做确认（Confirm）</strong></li>
-<li><strong>创单失败、支付失败、超时取消后再做取消（Cancel）</strong></li>
+<li><strong>创单意图明确终止或订单合法关闭后，再申请取消未确认预占（Cancel）</strong></li>
 </ul>
 <p>本例将这些步骤组织为持久化的 <strong>Saga 编排</strong>。它的核心思想是：</p>
 <blockquote>
@@ -14257,7 +14349,7 @@ sequenceDiagram
 <tbody>
 <tr><td>创单前</td><td><code>Reserve</code></td><td>预占库存、预占权益、冻结报价结果，拿到 <code>reserve_ids / coupon_tokens / price_token</code></td></tr>
 <tr><td>支付成功后</td><td><code>Confirm</code></td><td>正式确认库存消耗、权益消耗，把预占资源转成成交事实</td></tr>
-<tr><td>失败或取消后</td><td><code>Cancel</code></td><td>释放库存、释放权益、失效价格凭证，避免僵尸资源</td></tr>
+<tr><td>创单意图明确终止或订单合法关闭后</td><td><code>Cancel</code></td><td>仅释放未确认资源；已确认资源按售后逆向处理</td></tr>
 </tbody>
 </table>
 </div>
@@ -14307,7 +14399,7 @@ sequenceDiagram
 <ul>
 <li><strong>创单时做资源预占</strong></li>
 <li><strong>支付成功后 Confirm 库存和权益</strong></li>
-<li><strong>创单失败、支付失败或超时后 Cancel 资源</strong></li>
+<li><strong>支付意图终止且订单合法关闭后，Cancel 未确认资源；未知结果先查询</strong></li>
 <li><strong>通过 Outbox 可靠交接本地已提交事实，后续状态由幂等、查询、补偿与对账收敛</strong></li>
 </ul>
 <p>它的优势在于：</p>
@@ -14369,7 +14461,7 @@ sequenceDiagram
 <li>渠道还可能通过异步通知、查询接口或对账文件给出最终结果。</li>
 <li>支付中心归一化渠道结果，订单中心消费支付事实并推进订单状态。</li>
 </ol>
-<p>同步返回只代表一次请求的即时结果，不能自动覆盖异步通知和对账事实。尤其是移动端、网页支付和银行转账场景，用户可能在客户端超时后已经完成扣款，或者渠道通知先于前端响应到达。支付中心应维护支付单状态、渠道流水号、金额、币种、渠道和通知版本；订单中心只消费标准化的 <code>PaymentSucceeded</code>、<code>PaymentFailed</code>、<code>PaymentPending</code>、<code>RefundSucceeded</code> 等事实事件。</p>
+<p>同步返回只代表一次请求的即时结果，不能自动覆盖异步通知和对账事实。尤其是移动端、网页支付和银行转账场景，用户可能在客户端超时后已经完成扣款，或者渠道通知先于前端响应到达。支付中心应维护支付单状态、渠道流水号、金额、币种、渠道和通知版本；订单中心只消费标准化的 <code>PaymentSucceeded</code>、<code>PaymentAttemptFailed</code>、<code>PaymentResultUnknown</code>、<code>PaymentIntentTerminated</code>、<code>RefundSucceeded</code> 等事实事件。</p>
 <p>对外支付接口要采用幂等键。AWS Builders’ Library 将幂等 API 视为安全重试的基础：客户端可以重试同一请求，而服务端不会因为网络丢包重复创建副作用。<a href="#ref-9-12">[9]</a> Stripe 的接口文档也将幂等键与请求参数绑定，避免同一个键被意外用于不同的请求。<a href="#ref-10-12">[10]</a> 在本章的交易模型中，支付幂等键至少应包含订单或支付单身份，不能只使用用户 ID 或任意随机请求 ID。</p>
 <p><strong>支付域中的四类对象</strong></p>
 <p>支付系统最容易出现的模型错误，是只设计一张“支付表”，让订单号、渠道号、退款号和分账信息都堆在同一行。支付过程至少包含四类对象，它们的生命周期和事实主权不同：</p>
@@ -14494,6 +14586,8 @@ sequenceDiagram
 <p><a id="1525-场景四支付失败与超时回滚时序图"></a></p>
 <h3 id="1643-失败超时关闭与资源确认"><a class="header" href="#1643-失败超时关闭与资源确认">16.4.3 失败、超时关闭与资源确认</a></h3>
 <p>关闭订单、确认库存和处理支付失败可能并发发生。以下分支共同接受支付事实和资源状态约束，超时先进入核查，确认无法履约的已支付订单再进入退款或人工处置。</p>
+<p>本章将三个事件分开处理。<code>PaymentAttemptFailed</code> 只终结一次渠道尝试，支付意图仍可在有效期内继续，订单不能据此立即释放资源。<code>PaymentResultUnknown</code> 表示支付域尚未取得可信结果，禁止通过新尝试绕过原尝试核查。<code>PaymentIntentTerminated</code> 表示支付域已停止该意图下新增尝试，并记录既有尝试的处理依据；它可以来自明确未付款的终止，也可以来自业务约定的到期裁决，后者仍须持续查明渠道资金事实。</p>
+<p>关闭订单与消费支付成功事件使用订单同一版本守卫：成功先提交时，关闭命令不得覆盖已支付合同；关闭先提交时，迟到成功转入退款或人工收敛，不重新夺回已释放资源。资源所有者还需以预占状态裁决 Confirm 与 Release，订单事件不能绕过该守卫。支付意图到期也不能证明渠道未扣款；无法确认时，按约定续占或停止成交并保留待查记录，订单负责人对最终处置负责。只有未确认的预占可以释放，已确认资源按售后规则逆向处理。</p>
 <p><a id="1645-场景四支付失败与超时回滚时序图"></a></p>
 <pre class="mermaid">
 sequenceDiagram
@@ -14504,12 +14598,22 @@ sequenceDiagram
     participant MK as 营销中心
     participant AS as 资产中心
 
-    CH--&gt;&gt;PAY: 支付失败回调 / 主动查询返回 FAIL
-    PAY-&gt;&gt;O: PaymentFailed / PaymentExpired
-    O-&gt;&gt;O: 推进订单为 CLOSED / PAYMENT_FAILED
-    O-&gt;&gt;IV: ReleaseInventory(reserve_ids)
-    O-&gt;&gt;MK: ReleasePromotionHold(coupon_tokens)
-    O-&gt;&gt;AS: UnfreezeCoin / UnlockVoucher(freeze_token, lock_token)
+    CH--&gt;&gt;PAY: 尝试失败或响应未知
+    PAY-&gt;&gt;PAY: 校验并归一化尝试结果
+    alt PaymentAttemptFailed 且意图仍有效
+        PAY--&gt;&gt;O: 尝试失败，意图可继续支付
+        O-&gt;&gt;O: 保持待支付，核验资源有效期
+    else PaymentResultUnknown
+        PAY--&gt;&gt;O: 支付处理中
+        PAY-&gt;&gt;CH: 按原尝试查单
+        O-&gt;&gt;O: 等待或启动约定的到期裁决
+    else PaymentIntentTerminated
+        PAY--&gt;&gt;O: 意图终止及终止依据
+        O-&gt;&gt;O: 条件关闭订单并写补偿Outbox
+        O-&gt;&gt;IV: 按预占身份申请释放
+        O-&gt;&gt;MK: 按权益预占身份申请释放
+        O-&gt;&gt;AS: 按冻结身份申请解冻
+    end
 </pre>
 
 <p><a id="1526-支付成功后的确认履约和库存确认"></a></p>
@@ -14533,12 +14637,15 @@ sequenceDiagram
 <p><a id="1647-超时关闭与补偿顺序"></a>
 待支付订单的超时关闭是一个竞争问题：关闭任务可能与支付成功通知同时到达，库存释放任务可能与支付成功后的库存确认同时到达。正确做法不是依赖定时任务先后，而是用订单版本和支付事实做条件判断：</p>
 <pre><code class="language-text">close_worker(order)
-  -&gt; lock or CAS order version
-  -&gt; query payment status
-  -&gt; if payment is SUCCEEDED: do not cancel
-  -&gt; if payment is PROCESSING: enter PAYMENT_PENDING and retry query
-  -&gt; if payment is FAILED or EXPIRED: move to CANCELED
-  -&gt; publish resource-release command
+  -&gt; outside order transaction: ask payment domain for intent decision
+  -&gt; if PaymentSucceeded: consume verified fact; return
+  -&gt; if PaymentAttemptFailed and intent is active: preserve payment eligibility; return
+  -&gt; if PaymentResultUnknown: persist next query or request agreed expiry decision; return
+  -&gt; if not PaymentIntentTerminated: retain unresolved decision; return
+  -&gt; retain termination decision identity and basis
+  -&gt; local transaction: CAS unpaid order version to CLOSED with decision identity
+  -&gt; only if CAS succeeded: append release intents to Outbox in that transaction
+  -&gt; if CAS conflicts: read current order and reconcile; never force close
 </code></pre>
 <p>释放动作也要遵循“先确认事实、再释放资源”。不能仅因支付查询超时就释放库存；应先把订单置为处理中，经过重试窗口和渠道查询仍无结果后，才按照业务策略关闭。AWS Well-Architected 对重试限制的建议强调要设置重试预算和退避，避免多个层级各自重试导致重试风暴。<a href="#ref-14-11">[14]</a> 因此支付服务、订单服务、库存服务不能各自无限重试，必须由一个明确的编排层控制总重试次数。</p>
 <p><a id="1528-混合支付部分支付与-0-元订单"></a></p>
@@ -14551,7 +14658,7 @@ sequenceDiagram
   -&gt; PAYMENT_PARTIALLY_AUTHORIZED
   -&gt; PAYMENT_SUCCEEDED
 </code></pre>
-<p>某个渠道失败时，需要决定是释放所有已占用资产重新让用户支付，还是允许更换支付方式继续支付。对于优惠券、积分等资产，最好先产生可撤销的授权或冻结记录，等支付事实成立后再确认消费；否则外部支付失败会留下难以解释的资产损失。0 元订单可以跳过外部支付渠道，但不能跳过订单、风控、库存、权益和审计：它仍然要产生可追踪的“应付为零、支付条件满足、权益正式发放”的事实。</p>
+<p>某个渠道尝试明确失败而支付意图仍有效时，核验资源有效期后可换支付方式继续；若意图终止并合法关闭订单，才释放未确认资产。未知尝试先由支付域查询，不能直接转向新渠道。对于优惠券、积分等资产，最好先产生可撤销的授权或冻结记录，等支付事实成立后再确认消费；否则外部支付失败会留下难以解释的资产损失。0 元订单可以跳过外部支付渠道，但不能跳过订单、风控、库存、权益和审计：它仍然要产生可追踪的“应付为零、支付条件满足、权益正式发放”的事实。</p>
 <p>多种资产参与时，应把资金和权益的变化拆成三个阶段：</p>
 <div class="table-wrapper">
 <table>
@@ -14561,7 +14668,7 @@ sequenceDiagram
 <tbody>
 <tr><td>冻结</td><td><code>Lock Voucher</code>、<code>Freeze Coin</code></td><td>先锁定可用权益，不直接确认消耗</td></tr>
 <tr><td>确认</td><td><code>Use Voucher</code>、<code>Deduct Coin</code></td><td>收到支付成功事实后再正式消费</td></tr>
-<tr><td>释放</td><td><code>Unlock Voucher</code>、<code>Unfreeze Coin</code></td><td>取消、超时或支付失败时归还资源</td></tr>
+<tr><td>释放</td><td><code>Unlock Voucher</code>、<code>Unfreeze Coin</code></td><td>订单合法关闭后归还未确认资源，未知支付先核查</td></tr>
 </tbody>
 </table>
 </div>
@@ -14569,89 +14676,24 @@ sequenceDiagram
 <p><a id="15212-库存确认与支付结果查单的依赖方向"></a></p>
 <h3 id="1645-库存确认与支付查单的依赖方向"><a class="header" href="#1645-库存确认与支付查单的依赖方向">16.4.5 库存确认与支付查单的依赖方向</a></h3>
 <p><a id="1649-库存确认与支付结果查单的依赖方向"></a>
-<strong>为什么库存 Confirm 不应该反查订单中心，而订单中心必须主动查询支付网关</strong></p>
-<p>这两个场景表面上都像“结果确认”，但它们的依赖方向其实完全不同。</p>
+订单协调者向库存域提交确认命令，向支付域查询资金结果；支付域再与渠道交互。即使初期共用进程，也通过逻辑接口维护这条职责边界：订单保存合同和待执行动作，支付域保存意图、尝试、渠道证据及归一化结果，库存域保存资源与预占状态。订单侧不处理渠道验签，也不依据渠道字符串直接创造资金事实。</p>
 <div class="table-wrapper">
 <table>
 <thead>
-<tr><th>维度</th><th>库存 Confirm</th><th>支付结果查询</th></tr>
+<tr><th>交接</th><th>接收方必须校验</th><th>成功凭据与残余风险</th></tr>
 </thead>
 <tbody>
-<tr><td>对象</td><td>库存中心（内部服务）</td><td>支付网关（外部第三方）</td></tr>
-<tr><td>控制权</td><td>我们完全可控</td><td>我们不可控</td></tr>
-<tr><td>推荐方向</td><td>订单中心主动调用库存 Confirm</td><td>订单中心主动查询支付网关状态</td></tr>
-<tr><td>是否希望被动反查订单中心</td><td>不希望</td><td>不适用</td></tr>
-<tr><td>核心原因</td><td>避免内部服务双向依赖和职责污染</td><td>第三方回调不可靠，必须主动核实</td></tr>
+<tr><td>订单查询支付域</td><td>支付意图、订单关联、金额及币种</td><td>返回支付域已验证的标准事实，或仍未知；未知时支付域继续查渠道</td></tr>
+<tr><td>渠道通知支付域</td><td>验签、商户号、渠道流水、金额和原尝试身份</td><td>原始证据与本地状态变更可追溯；通知可能重复或晚到</td></tr>
+<tr><td>支付域通知订单</td><td>事件身份、支付意图与订单快照匹配</td><td>订单条件推进并产生后续动作；重复事件不能重复履约</td></tr>
+<tr><td>订单请求库存确认</td><td>原预占身份、绑定订单、合法状态和确认资格</td><td>返回已确认、已释放、过期或待查；订单不能覆盖库存事实</td></tr>
 </tbody>
 </table>
 </div>
-<p>库存中心之所以<strong>不应该反查订单中心</strong>，核心原因有三个：</p>
-<ul>
-<li><strong>避免循环依赖</strong>
-<ul>
-<li>订单中心调用库存中心做 <code>Reserve / Confirm / Cancel</code> 是合理的单向依赖；</li>
-<li>如果库存中心再反过来查询订单中心，就会形成双向耦合。</li>
-</ul>
-</li>
-<li><strong>保持库存中心职责纯净</strong>
-<ul>
-<li>库存中心的职责是管理库存资源和 <code>reserve_token</code> 状态；</li>
-<li>它不应该理解“这个订单是不是已经支付成功”这样的订单域语义。</li>
-</ul>
-</li>
-<li><strong>防止订单中心膨胀成上帝服务</strong>
-<ul>
-<li>如果库存、营销、物流都回头查订单中心，订单中心会变成整个交易系统的公共查询枢纽；</li>
-<li>这会放大瓶颈，也会放大故障传播面。</li>
-</ul>
-</li>
-</ul>
-<p>因此，更合理的做法是：</p>
-<ul>
-<li>订单中心作为协调者，在支付成功后主动调用库存中心做 <code>Confirm</code>；</li>
-<li>库存中心只根据 <code>reserve_token</code> 做幂等状态流转：
-<ul>
-<li><code>RESERVED -&gt; CONFIRMED</code></li>
-<li>或 <code>RESERVED -&gt; CANCELED</code></li>
-</ul>
-</li>
-</ul>
-<p>这也意味着，<strong>订单中心必须能正确处理库存 Confirm 的响应结果</strong>：</p>
-<ul>
-<li><code>SUCCESS</code></li>
-<li><code>ALREADY_CONFIRMED</code></li>
-<li><code>RESERVE_TOKEN_NOT_FOUND</code></li>
-<li>网络超时 / 调用失败</li>
-</ul>
-<p>并且这条 <code>Confirm</code> 调用本身必须支持幂等重试。通常的推荐做法是：</p>
-<ul>
-<li>支付成功后，订单中心在本地事务里写一条待确认库存的 Outbox / 本地消息；</li>
-<li>异步 Worker 调用库存中心 <code>ConfirmInventory(reserve_token)</code>；</li>
-<li>只有收到明确成功响应，才把本地消息标记为完成；</li>
-<li>若响应丢失或调用失败，则按退避策略重试；</li>
-<li>多次失败后，把订单打到“支付成功_库存确认异常”状态，进入自动退款或人工补偿。</li>
-</ul>
-<p>和库存中心不同，<strong>支付网关必须允许订单中心主动查询</strong>。原因也非常明确：</p>
-<ul>
-<li>它是外部第三方，我们无法完全掌控回调行为；</li>
-<li>回调可能丢失、延迟、重复甚至异常；</li>
-<li>所以只依赖回调不足以支撑订单状态推进。</li>
-</ul>
-<p>因此支付结果的推荐模型通常是：</p>
-<ul>
-<li><strong>以回调为主</strong></li>
-<li><strong>以主动查询为兜底</strong></li>
-</ul>
-<p>也就是说：</p>
-<ul>
-<li>支付网关回调来了，订单中心先按回调推进支付事实；</li>
-<li>如果回调迟迟不来，订单中心可以通过定时任务、用户主动查询或收银台轮询去调用支付网关 <code>query</code> 接口确认状态；</li>
-<li>一旦确认支付成功，再继续触发库存 Confirm、权益 Confirm 和履约编排。</li>
-</ul>
-<p>一句话总结就是：</p>
-<blockquote>
-<p><strong>库存是我们的内部资源中心，要保持干净、独立、单向依赖；支付网关是外部不可信第三方，订单中心必须主动多长一个心眼去确认它的最终状态。</strong></p>
-</blockquote>
+<p>支付域同时处理回调和主动查单，两条路径汇入同一状态迁移函数。回调先到时查单可以补充证据，查单先到时回调应复用已提交结论；金额不匹配时保留异常，不发布正常成功事件。若支付服务不可用，订单查询返回处理中或受控失败，不临时绕过支付域直连渠道。渠道查询需要商户授权和明确的状态语义，不能把所有渠道都假设为可随时给出最终未付款结论。</p>
+<p>订单收到支付成功后，在本地事务中保存处理证据和库存确认 Outbox。Worker 使用同一预占身份调用库存，响应丢失先查原预占，明确可安全重试才重放；已确认返回同一结果，已释放或已过期则进入无法履约的处置。重试次数耗尽只说明自动处理预算用完，不证明库存确认失败，因此必须先核查资源事实，再决定退款或人工接管，防止已确认资源与退款同时失去追踪。</p>
+<p>一笔支付可能关联多份预占。订单持久保存每份资源的确认结果，在全部必要资源满足履约条件前不对用户宣称交付已保证；部分确认成功后，其余预占永久拒绝时，协调者依据合同选择替代资源或退款。已经确认的部分通过售后逆向操作处理，尚未确认的部分才申请释放，所有操作分别保留幂等身份与对账证据。库存域根据自己的状态守卫执行动作，资金域根据渠道证据推进退款，订单将两者关联到同一处置记录。</p>
+<p>部署上若确实需要订单进程内调用渠道适配器，该适配器仍属于支付模块，必须复用支付意图账本、验签与金额校验及查询接口；独立部署后接口语义保持一致。这样可将进程合并与领域所有权分别说明，避免读者把简化部署理解成绕过资金事实校验。</p>
 <h2 id="165-履约拆分物流与交付确认"><a class="header" href="#165-履约拆分物流与交付确认">16.5 履约拆分、物流与交付确认</a></h2>
 <p>图 16-5：履约拆分、物流与交付确认的关键关系。</p>
 <pre class="mermaid">
@@ -14823,7 +14865,7 @@ sequenceDiagram
 <p>这一链路的核心风险在于：</p>
 <ul>
 <li>列表页展示价与下单价不一致。</li>
-<li>支付失败后库存未释放。</li>
+<li>订单合法关闭后未确认库存仍未释放。</li>
 <li>发货后退款和库存回补规则错乱。</li>
 </ul>
 <p><a id="1542-券码--到店商品主链路"></a></p>
@@ -14949,7 +14991,7 @@ flowchart LR
 </tbody>
 </table>
 </div>
-<p>这里有一个重要边界：补偿不是把时间倒流，而是产生新的业务事实。例如支付成功后不能简单把订单删除来“回滚”，而应保留支付记录，依据库存、履约和退款策略生成取消、退款或人工介入事实。Saga 的核心价值就在于把长事务拆成可补偿步骤，但补偿动作本身也必须幂等并可观测。<a href="#ref-15-10">[15]</a><a href="#ref-16-9">[16]</a></p>
+<p>这里有一个重要边界：补偿不是把时间倒流，而是产生新的业务事实。例如支付成功后不能简单把订单删除来“回滚”，而应保留支付记录，依据库存、履约和退款策略生成取消、退款或人工介入事实。Saga 的核心价值就在于把长事务拆成可补偿步骤，但补偿动作本身也必须幂等并可观测。<a href="#ref-15-11">[15]</a><a href="#ref-16-10">[16]</a></p>
 <p><a id="1552-幂等防重与乱序处理"></a></p>
 <p><a id="1672-幂等防重与乱序处理"></a>
 幂等要按层设计，而不是只加一个 Redis 锁：</p>
@@ -15157,7 +15199,7 @@ orders        = checkouts × c_p
 </div>
 <p>对应到库存 Confirm 场景，订单中心最典型的本地事务写法就是：</p>
 <ol>
-<li>支付回调确认成功；</li>
+<li>消费支付域已验证的支付成功事实；</li>
 <li>在同一个数据库事务里：
 <ul>
 <li>更新订单状态为 <code>PAID</code></li>
@@ -15167,7 +15209,7 @@ orders        = checkouts × c_p
 <li>事务提交后，异步 Worker 扫描 <code>PENDING/FAILED</code> 且 <code>next_retry_time &lt;= now()</code> 的消息；</li>
 <li>Worker 调用库存中心 <code>ConfirmInventory(reserve_token)</code>；</li>
 <li>若收到明确成功响应，则把 Outbox 记录标记为 <code>SUCCESS</code>；</li>
-<li>若调用失败或响应丢失，则把状态改成 <code>FAILED</code>，并按指数退避推进 <code>next_retry_time</code>。</li>
+<li>若调用失败或响应丢失，调度记录可置 <code>FAILED</code> 并按退避安排查原预占；该状态仅表示交接待恢复，不能认定资源确认失败。查询确认可重试后才重放原 Confirm。</li>
 </ol>
 <p>这里尤其要注意两层幂等：</p>
 <ul>
@@ -15189,8 +15231,8 @@ orders        = checkouts × c_p
 <ul>
 <li>同步调用可以有，但<strong>不能只依赖同步 response</strong>；</li>
 <li>最终必须以 Outbox + Worker 重试为准；</li>
-<li>只有收到明确成功响应，才把本地消息标记完成；</li>
-<li>多次重试仍失败，就把订单打到“支付成功_库存确认异常”状态，进入自动退款或人工补偿。</li>
+<li>收到明确成功响应或查询确认已生效，才把本地消息标记完成；</li>
+<li>多次恢复未收敛时保留“支付成功_库存确认待查”；查明资源永久拒绝后才按规则退款或人工处置，已确认部分另走售后逆向。</li>
 </ul>
 <p>如果用 Go 落地，这个 Worker 的职责通常就是：</p>
 <ul>
@@ -15342,10 +15384,10 @@ flowchart TB
 <p><a id="ref-14-11"></a> Amazon Web Services, “Limit Retries”, Well-Architected Framework, <a href="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel_mitigate_interaction_failure_limit_retries.html">原始资料</a></p>
 </li>
 <li>
-<p><a id="ref-15-10"></a> Hector Garcia-Molina, Kenneth Salem, “Sagas”, ACM SIGMOD Record, 1987, <a href="https://doi.org/10.1145/38713.38742">原始资料</a></p>
+<p><a id="ref-15-11"></a> Hector Garcia-Molina, Kenneth Salem, “Sagas”, ACM SIGMOD Record, 1987, <a href="https://doi.org/10.1145/38713.38742">原始资料</a></p>
 </li>
 <li>
-<p><a id="ref-16-9"></a> Pat Helland, “Life Beyond Distributed Transactions: An Apostate’s Opinion”, CIDR, 2007, <a href="https://www.cidrdb.org/cidr2007/papers/cidr07p15.pdf">原始资料</a></p>
+<p><a id="ref-16-10"></a> Pat Helland, “Life Beyond Distributed Transactions: An Apostate’s Opinion”, CIDR, 2007, <a href="https://www.cidrdb.org/cidr2007/papers/cidr07p15.pdf">原始资料</a></p>
 </li>
 <li>
 <p><a id="ref-17-9"></a> Google SRE, “Handling Overload”, Google SRE Book, <a href="https://sre.google/sre-book/handling-overload/">原始资料</a></p>
