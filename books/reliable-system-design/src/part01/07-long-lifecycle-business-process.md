@@ -4,7 +4,6 @@
 
 ## 7.1 问题定义与生命周期边界
 
-
 <a id="511-先确定流程对象而不是先确定框架"></a>
 ### 7.1.1 先确定流程对象，而不是先确定框架
 
@@ -666,7 +665,6 @@ process_definition_version
 
 ## 7.8 ADR 与方法论总结
 
-
 <a id="591-流程设计评审清单"></a>
 ### 7.8.1 流程设计评审清单
 
@@ -716,7 +714,6 @@ process_definition_version
 
 <a id="参考资料"></a>
 ## 7.9 参考资料
-
 
 1. <a id="ref-1"></a> Object Management Group, *Business Process Model and Notation (BPMN), Version 2.0.2*, December 2013. [OMG specification](https://www.omg.org/spec/BPMN/2.0.2/PDF/).
 

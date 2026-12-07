@@ -546,7 +546,6 @@ flowchart TB
 <a id="79-参考资料"></a>
 ## 5.9 参考资料
 
-
 1. <a id="ref-1"></a> Maurice Herlihy, Jeannette M. Wing, [“Linearizability: A Correctness Condition for Concurrent Objects”](https://www.cs.cmu.edu/~wing/publications/HerlihyWing90.pdf), *ACM Transactions on Programming Languages and Systems*, 1990。
 
 2. <a id="ref-2"></a> Hal Berenson, Phil Bernstein, Jim Gray, Jim Melton, Elizabeth O’Neil, Patrick O’Neil, [“A Critique of ANSI SQL Isolation Levels”](https://arxiv.org/abs/cs/0701157), *SIGMOD Record*, 1995。

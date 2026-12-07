@@ -640,7 +640,6 @@ Google SRE 建议使用真实负载测试验证系统的过载点，因为服务
 
 ## 10.8 ADR 与方法论总结
 
-
 <a id="981-八个判断句"></a>
 ### 10.8.1 八个判断句
 
@@ -678,7 +677,6 @@ Google SRE 建议使用真实负载测试验证系统的过载点，因为服务
 
 <a id="99-参考资料"></a>
 ## 10.9 参考资料
-
 
 1. <a id="ref-1"></a> Martin Kleppmann、Chris Riccomini，《[Designing Data-Intensive Applications, 2nd Edition](https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/)》，O’Reilly，2026。
 
