@@ -1275,8 +1275,16 @@ if not epoch or epoch ~= expected_epoch then
   return {-4, 'EPOCH_MISMATCH'}
 end
 
-local available = tonumber(redis.call('HGET', stock_key, 'available') or '0')
-local booking = tonumber(redis.call('HGET', stock_key, 'booking') or '0')
+local function parse_counter(raw)
+  if not raw or not string.match(raw, '^%d+$') then return nil end
+  if #raw > 1 and string.sub(raw, 1, 1) == '0' then return nil end
+  local value = tonumber(raw)
+  if not value or value > max_exact_integer then return nil end
+  return value
+end
+
+local available = parse_counter(redis.call('HGET', stock_key, 'available'))
+local booking = parse_counter(redis.call('HGET', stock_key, 'booking'))
 if not available or available < 0 or available % 1 ~= 0
   or available > max_exact_integer
   or not booking or booking < 0 or booking % 1 ~= 0
@@ -1299,7 +1307,9 @@ redis.call('ZADD', due_key, reserve_expires_at, reservation_key)
 return {0, 'RESERVED'}
 ```
 
-三个 Redis Key 都使用 `{unit_id}` 作为 hash tag，因此在 Redis Cluster 中落到同一个 slot。Redis 官方文档说明，Lua 脚本执行时会阻塞其他 Redis 活动，因而能把多步条件更新作为一个原子脚本执行[[13]](#ref-13)；但这个原子性只覆盖 Redis 内部，不能代替 MySQL 事务。`reservation_due` 只用于发现到期项；Confirm 或 Release 进入终态时，应在对应脚本中同时从该有序集合移除 Reservation。脚本越长，阻塞时间越大；腾讯云中文命令准则也明确区分原生命令、pipeline 和 Lua，并提醒集群脚本的 key 槽位要求[[14]](#ref-14)。因此，Lua 适合封装短小的库存状态迁移，不适合在脚本中调用外部服务、扫描大集合或实现复杂 Saga。
+三个 Redis Key 使用 `{unit_id}` 落到同一 Cluster slot。Lua 执行期间阻塞其他命令[[13]](#ref-13)，但运行时报错不会撤销已完成的写入。例如 `booking="0.0"` 经 `tonumber` 检查为整数，`HINCRBY` 却拒绝该字段；若 available 已先扣减，就留下部分修改。因此脚本在首次写入前检查 key 类型和计数器的规范十进制表示，缺失字段也按损坏拒绝。
+
+`reservation_due` 只发现到期项；Confirm、Release 进入终态时须同时移除索引。执行异常不能当作明确未扣减，应转入未知结果恢复。上述校验不能消除全部运行故障，也不提供与 MySQL 的原子提交。命令、pipeline 与脚本的取舍及同槽限制见腾讯云准则[[14]](#ref-14)；评估热路径应测量执行时间，不能以代码行数代替成本。
 
 热点库存的扩展手段有四类：
 
