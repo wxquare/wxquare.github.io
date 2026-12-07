@@ -35,7 +35,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-b86f6c31.js";
+            window.path_to_searchindex_js = "../searchindex-7501f610.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-cb078a04.js"></script>
@@ -180,20 +180,6 @@
                         <h1 id="第-16-章-订单与履约全生命周期创单支付交付与售后"><a class="header" href="#第-16-章-订单与履约全生命周期创单支付交付与售后">第 16 章 订单与履约全生命周期：创单、支付、交付与售后</a></h1>
 <p>订单、支付、库存和履约分别拥有事实。完整交易设计需要保存用户确认的合同，并在重复、超时和迟到事件下保持可恢复与可解释。</p>
 <h2 id="161-问题定义与事实职责边界"><a class="header" href="#161-问题定义与事实职责边界">16.1 问题定义与事实、职责边界</a></h2>
-<p>图 16-1：问题定义与事实、职责边界的关键关系。</p>
-<pre class="mermaid">
-flowchart LR
-    N0["订单事实"]
-    N1["库存预占"]
-    N2["支付事实"]
-    N3["履约事实"]
-    N4["售后与对账"]
-    N0 --&gt; N1
-    N1 --&gt; N2
-    N2 --&gt; N3
-    N3 --&gt; N4
-</pre>
-
 <h3 id="1611-场景画像"><a class="header" href="#1611-场景画像">16.1.1 场景画像</a></h3>
 <p>用户点击“提交订单”后，订单中心依据结算凭证落地商品、价格和履约快照，再由支付结果推进状态；原意图明确终止或订单合法关闭后才释放未确认资源；支付未知先查单，已确认资源走售后逆向。</p>
 <h3 id="1612-关键技术点"><a class="header" href="#1612-关键技术点">16.1.2 关键技术点</a></h3>
@@ -253,7 +239,7 @@ flowchart LR
 </ul>
 <p>这样既能避免过度设计，也不会在后期被早期模型彻底卡死。</p>
 <h2 id="162-订单模型快照与生命周期"><a class="header" href="#162-订单模型快照与生命周期">16.2 订单模型、快照与生命周期</a></h2>
-<p>图 16-2：订单模型、快照与生命周期的关键关系。</p>
+<p>图 16-2：订单项保存快照，支付意图可关联多次尝试。</p>
 <pre class="mermaid">
 erDiagram
  ORDER ||--o{ ORDER_LINE : contains
@@ -319,7 +305,7 @@ erDiagram
 </div>
 <p>主单不能因为某个子单发货就直接显示“已完成”，也不能因为一个子单退款就把全部子单金额退回。可以定义聚合规则：全部子单支付完成才是主单支付完成；全部子单进入终态且没有待处理售后才是主单完成；部分退款以金额和订单项范围计算。聚合规则需要覆盖空集合、部分失败、部分取消和退款中的中间态。</p>
 <h2 id="163-创单编排与资源承诺"><a class="header" href="#163-创单编排与资源承诺">16.3 创单编排与资源承诺</a></h2>
-<p>图 16-3：创单编排与资源承诺的关键关系。</p>
+<p>图 16-3：创单先查业务意图，再验证预占并提交订单快照。</p>
 <pre class="mermaid">
 flowchart LR
     N0["提交结算凭证"]
@@ -1004,7 +990,7 @@ sequenceDiagram
 <p>如果可预留资源不能兑现上述条件，先调整承诺时机或拒绝风险交易，不能因使用 Saga 名称就放行。若共同确认决定、补偿成本或等待跨度改变，再评估 TCC、局部 XA 或持久化工作流，依据资源协议和测量结果重做 ADR，不用“金融级”“最优”代替约束分析。</p>
 <hr>
 <h2 id="164-支付确认查单与超时取消"><a class="header" href="#164-支付确认查单与超时取消">16.4 支付确认、查单与超时取消</a></h2>
-<p>图 16-4：支付确认、查单与超时取消的关键关系。</p>
+<p>图 16-4：支付关闭后晚到的成功仍需查单并进入逆向处理。</p>
 <pre class="mermaid">
 sequenceDiagram
  participant O as 订单
@@ -1262,7 +1248,7 @@ sequenceDiagram
 <p>一笔支付可能关联多份预占。订单持久保存每份资源的确认结果，在全部必要资源满足履约条件前不对用户宣称交付已保证；部分确认成功后，其余预占永久拒绝时，协调者依据合同选择替代资源或退款。已经确认的部分通过售后逆向操作处理，尚未确认的部分才申请释放，所有操作分别保留幂等身份与对账证据。库存域根据自己的状态守卫执行动作，资金域根据渠道证据推进退款，订单将两者关联到同一处置记录。</p>
 <p>部署上若确实需要订单进程内调用渠道适配器，该适配器仍属于支付模块，必须复用支付意图账本、验签与金额校验及查询接口；独立部署后接口语义保持一致。这样可将进程合并与领域所有权分别说明，避免读者把简化部署理解成绕过资金事实校验。</p>
 <h2 id="165-履约拆分物流与交付确认"><a class="header" href="#165-履约拆分物流与交付确认">16.5 履约拆分、物流与交付确认</a></h2>
-<p>图 16-5：履约拆分、物流与交付确认的关键关系。</p>
+<p>图 16-5：订单支付后拆分履约，由各执行方回执确认交付。</p>
 <pre class="mermaid">
 flowchart LR
     N0["订单已支付"]
@@ -1455,7 +1441,7 @@ sequenceDiagram
 </ul>
 <hr>
 <h2 id="166-售后退款与权益资源恢复"><a class="header" href="#166-售后退款与权益资源恢复">16.6 售后、退款与权益资源恢复</a></h2>
-<p>图 16-6：售后、退款与权益资源恢复的关键关系。</p>
+<p>图 16-6：售后核验金额后退款，并分别裁决权益和库存恢复。</p>
 <pre class="mermaid">
 flowchart LR
     N0["售后申请"]
@@ -1522,7 +1508,7 @@ sequenceDiagram
 
 <h2 id="167-完整案例与故障对账治理"><a class="header" href="#167-完整案例与故障对账治理">16.7 完整案例与故障、对账治理</a></h2>
 <p>贯穿案例中，订单 <code>order-hotel-1</code> 消费凭证 <code>checkout-hotel-1</code>，保存商品版本 3、两晚预占和报价 <code>quote-hotel-1</code>，支付单 <code>pay-hotel-1</code> 确认人民币 450 元。假设第二晚允许免费单独取消，优惠保持原分摊且不重算门槛，退款单 <code>refund-hotel-1</code> 引用该晚已分摊的 180 元，两晚支付后均已 Confirm，第二晚按独立售后逆向操作进入 REFUNDED 并恢复可售量；第一晚保持 CONFIRMED，净支付和剩余履约金额均为 270 元。支付所有者查询渠道确认退款，订单所有者核对退款状态，库存所有者核对售后回补流水；重复回调按渠道流水与退款单去重，不增加退款额或重复回补。若渠道结果未知，展示退款处理中并查询原退款单，不能另建退款。</p>
-<p>图 16-7：完整案例与故障、对账治理的关键关系。</p>
+<p>图 16-7：按关联标识查询事实，再选择重试、补偿或人工。</p>
 <pre class="mermaid">
 flowchart LR
     N0["关联业务标识"]
@@ -1638,7 +1624,7 @@ flowchart LR
 <p><a id="1555-灰度回滚与数据修复"></a></p>
 <p><a id="1679-观测支付链路的完整性"></a>
 支付链路需要同时具备业务指标和技术指标。业务指标包括支付发起成功率、支付成功率、支付处理中比例、回调延迟、退款成功率和对账差异率；技术指标包括接口延迟、渠道错误码分布、通知积压、重试次数、幂等命中率和死信数量。Google SRE 建议监控分布式系统时围绕延迟、流量、错误和饱和度组织指标，并使用面向用户可感知结果的告警。<a href="#ref-18">[18]</a><a href="#ref-19">[19]</a></p>
-<p>每次支付请求、渠道通知、订单状态迁移和库存确认都要通过 <code>trace_id</code> 关联。W3C Trace Context 规定了跨服务传播追踪上下文的标准字段，OpenTelemetry 语义约定则提供了统一的服务、HTTP、消息和数据库观测维度。<a href="#ref-21">[21]</a><a href="#ref-22">[22]</a> 因此，客服查询一笔“已扣款未出单”时，应能沿着订单号、支付单号、渠道流水号和 trace ID 找到完整证据，而不需要在多个系统中凭时间猜测。</p>
+<p>每次支付请求、渠道通知、订单状态迁移和库存确认都要通过 <code>trace_id</code> 关联。W3C Trace Context 规定了跨服务传播追踪上下文的标准字段，OpenTelemetry 语义约定则提供了统一的服务、HTTP、消息和数据库观测维度。<a href="#ref-20">[20]</a><a href="#ref-21">[21]</a> 因此，客服查询一笔“已扣款未出单”时，应能沿着订单号、支付单号、渠道流水号和 trace ID 找到完整证据，而不需要在多个系统中凭时间猜测。</p>
 <p><a id="15213-outbox-如何可靠驱动库存-confirm"></a>
 <a id="inventory-confirm-outbox"></a></p>
 <h3 id="1674-灰度数据修复与领域演进"><a class="header" href="#1674-灰度数据修复与领域演进">16.7.4 灰度、数据修复与领域演进</a></h3>
@@ -1655,7 +1641,7 @@ flowchart LR
 <li>第三阶段：按销售主体和履约边界拆分订单子域，引入 Outbox、事件版本和对账平台。</li>
 <li>第四阶段：对高峰流量、跨境履约和复杂预约引入工作流编排，但保留订单事实和支付事实的主权边界。</li>
 </ol>
-<p>拆分标准不是“服务越多越先进”，而是某个边界是否拥有独立的数据主权、容量曲线、发布节奏和故障隔离收益。Enterprise Integration Patterns 对消息通道、路由、转换、幂等接收者和事务消息等模式的总结，可作为跨域协作设计的共同语言。<a href="#ref-20">[20]</a> 本章结合电商场景的推导是：只有当一个边界能够定义自己的事实、事件、补偿和运维责任时，才值得成为独立服务。</p>
+<p>拆分标准不是“服务越多越先进”，而是某个边界是否拥有独立的数据主权、容量曲线、发布节奏和故障隔离收益。Enterprise Integration Patterns 对消息通道、路由、转换、幂等接收者和事务消息等模式的总结，可作为跨域协作设计的共同语言。<a href="#ref-22">[22]</a> 本章结合电商场景的推导是：只有当一个边界能够定义自己的事实、事件、补偿和运维责任时，才值得成为独立服务。</p>
 <p><a id="15210-对账审计与敏感数据边界"></a></p>
 <h3 id="1675-容量与资源隔离"><a class="header" href="#1675-容量与资源隔离">16.7.5 容量与资源隔离</a></h3>
 <p><a id="1676-容量估算与隔离"></a>
@@ -1817,20 +1803,6 @@ orders        = checkouts × c_p
 <p>退款请求超时只进入待查询，后续复用原退款号查渠道；确认到账后更新退款事实并发布事件。若库存已经释放，不能简单重新确认这条已释放预占，应由业务评估重新预占或继续退款。客服看到的是原订单、取消命令、渠道支付流水、退款单、库存动作和对账差异之间的关联，而不是被人工覆盖的一条订单状态。</p>
 <p>验收同时检查两条互斥保障：同一退款意图重试不会产生两笔退款；订单状态变化不会否定已确认的渠道资金事实。对账按金额、币种、渠道、业务日期和退款号比较，并允许明确的正常到账窗口。超过窗口仍不确定时限制进一步资金动作，交给有权限的人员核验；人工结论触发受控命令并留证，不能直接改账本余额。</p>
 <h2 id="168-adr迁移路线与方法论总结"><a class="header" href="#168-adr迁移路线与方法论总结">16.8 ADR、迁移路线与方法论总结</a></h2>
-<p>图 16-8：ADR、迁移路线与方法论总结的关键关系。</p>
-<pre class="mermaid">
-flowchart LR
-    N0["确定事实所有权"]
-    N1["冻结交易合同"]
-    N2["设计未知状态"]
-    N3["演练回调与取消"]
-    N4["验证履约售后"]
-    N0 --&gt; N1
-    N1 --&gt; N2
-    N2 --&gt; N3
-    N3 --&gt; N4
-</pre>
-
 <p><a id="1561-adr-00支付采用支付意图支付尝试渠道交易三级模型"></a></p>
 <h3 id="1681-adr-00支付采用支付意图支付尝试渠道交易三级模型"><a class="header" href="#1681-adr-00支付采用支付意图支付尝试渠道交易三级模型">16.8.1 ADR-00：支付采用“支付意图—支付尝试—渠道交易”三级模型</a></h3>
 <ul>
@@ -1896,17 +1868,22 @@ flowchart LR
 <li>是否能从 <code>trace_id</code>、订单号、支付单号和事件 ID 还原一条完整证据链？</li>
 <li>每个降级、回滚和人工接管动作是否有明确的触发条件、权限和审计记录？</li>
 </ol>
+<p><strong>练习与故障演练：支付晚到。</strong> 订单关闭时收到渠道成功回调，库存预占已经释放。订单能否直接改回待履约？结合第 16.4.3、16.7.6 节说明支付事实、订单合同和库存资格分别由谁裁决，以及何时选择退款或人工接管。</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>注入故障</th><th>预期状态</th><th>核对证据</th></tr>
+</thead>
+<tbody>
+<tr><td>关闭请求与成功回调并发</td><td>按支付单查单，不丢弃真实成功</td><td>原支付意图、渠道交易号、金额和验签结果</td></tr>
+<tr><td>回调到达前预占已释放</td><td>保留支付成功事实，订单进入逆向或人工策略</td><td>预占终态、关闭决定与退款任务</td></tr>
+<tr><td>同一成功回调重复到达</td><td>不重复推进履约或发起新退款</td><td>稳定支付事实、订单版本、唯一逆向动作</td></tr>
+</tbody>
+</table>
+</div>
+<p>答案要点是区分收到成功、允许继续交易和已经完成逆向；单靠某个系统的一个状态不能证明另外两项。</p>
 <p><a id="1566-参考资料"></a></p>
 <h2 id="169-参考资料"><a class="header" href="#169-参考资料">16.9 参考资料</a></h2>
-<p>图 16-9：来源支撑的论点范围。来源直接支持概念和机制，本章的业务组合、容量假设与失败处理选择属于场景推导。</p>
-<pre class="mermaid">
-flowchart TB
-    S0["来源 2,6,7,8,9,10,13,15,16,20"] --&gt; C0["协作与恢复语义"]
-    C0 --&gt; V["本章模型、取舍与案例验证"]
-    S1["来源 1,3,13,17,18,19,22"] --&gt; C1["运行与验证"]
-    C1 --&gt; V["本章模型、取舍与案例验证"]
-</pre>
-
 <ol>
 <li>
 <p><a id="ref-1"></a> Apache Kafka, “Design: Message Delivery Semantics / Using Transactions”, 4.1 版本文档, <a href="https://kafka.apache.org/41/design/design/">原始资料</a>，核验日期：2026-10-09。</p>
@@ -1966,13 +1943,13 @@ flowchart TB
 <p><a id="ref-19"></a> Google SRE, “Practical Alerting from Time-Series Data”, Google SRE Book, <a href="https://sre.google/sre-book/practical-alerting/">原始资料</a></p>
 </li>
 <li>
-<p><a id="ref-20"></a> Gregor Hohpe, Bobby Woolf, “Enterprise Integration Patterns”, official pattern catalog, <a href="https://www.enterpriseintegrationpatterns.com/">原始资料</a></p>
+<p><a id="ref-20"></a> World Wide Web Consortium, “Trace Context”, W3C Recommendation, <a href="https://www.w3.org/TR/trace-context/">原始资料</a></p>
 </li>
 <li>
-<p><a id="ref-21"></a> World Wide Web Consortium, “Trace Context”, W3C Recommendation, <a href="https://www.w3.org/TR/trace-context/">原始资料</a></p>
+<p><a id="ref-21"></a> OpenTelemetry, “General Semantic Conventions”, official specification, <a href="https://opentelemetry.io/docs/specs/semconv/general/">原始资料</a></p>
 </li>
 <li>
-<p><a id="ref-22"></a> OpenTelemetry, “General Semantic Conventions”, official specification, <a href="https://opentelemetry.io/docs/specs/semconv/general/">原始资料</a></p>
+<p><a id="ref-22"></a> Gregor Hohpe, Bobby Woolf, “Enterprise Integration Patterns”, official pattern catalog, <a href="https://www.enterpriseintegrationpatterns.com/">原始资料</a></p>
 </li>
 <li>
 <p><a id="ref-23"></a> Elastic, “Optimistic Concurrency Control”, Elasticsearch Reference, <a href="https://www.elastic.co/docs/reference/elasticsearch/rest-apis/optimistic-concurrency-control">原始资料</a></p>
