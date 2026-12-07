@@ -55,6 +55,10 @@ flowchart LR
 
 顺序阅读可从第一部分进入第二部分。处理库存或资金问题时，先读可靠写入与跨域协调，再对照库存、营销和订单案例；处理异步工作时，先区分业务流程与任务执行；处理搜索与热点时，先明确展示与承诺边界。
 
+后端工程师可按[本地写入](part01/05-reliable-write-invariants.md) → [跨域协调](part01/06-cross-domain-transaction-orchestration.md) → [库存落地](part02/13-inventory-system.md) → [订单恢复](part02/16-ecommerce-order-fulfillment.md)阅读，逐层扩大事实边界。
+
+技术负责人可按[设计判断](part01/01-system-design-guide-methodology.md) → [生产治理](part01/03-production-resilience-safeguards.md) → [电商全景](part02/11-ecommerce-overview.md)阅读，再根据当前风险进入[建模演进](part01/04-data-modeling-evolution.md)、[流程与任务](part01/07-long-lifecycle-business-process.md)或[容量治理](part01/10-high-concurrency-hotspot-governance.md)。
+
 ## 使用方法与参考入口
 
 ```mermaid
