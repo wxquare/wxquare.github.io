@@ -268,7 +268,7 @@ def validate_diagram_coverage(path: Path) -> List[str]:
         if kind == "line" and re.match(r"^图 \d+-\d+：[^\n]*的关键关系。\s*$", content):
             errors.append(f"{path}:{line}: 图注需说明机制或结论，不能只复述标题")
         if kind == "fence" and language == "mermaid":
-            labels = re.findall(r'\["([^"\n]+)"\]', content)
+            labels = re.findall(r'\["([^"\n]+)"\]', "\n".join(_mermaid_lines(content)))
             stems = [re.sub(r"的(?:约束|机制|验证)$", "", label) for label in labels]
             if (len(labels) == 3 and len(set(stems)) == 1
                     and [label[len(stems[0]):] for label in labels] == ["的约束", "的机制", "的验证"]):

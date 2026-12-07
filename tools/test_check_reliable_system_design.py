@@ -140,6 +140,12 @@ class DiagramAcceptanceTest(unittest.TestCase):
                 (path.parent / asset).write_text("<svg/>", encoding="utf-8")
             return MODULE.validate_diagram_coverage(path)
 
+    def inventory(self, text):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "chapter.md"
+            path.write_text(text, encoding="utf-8")
+            return MODULE.diagram_sections(path)
+
     def test_text_only_and_reference_sections_need_no_figure(self):
         text = "# 第9章\n## 9.1 准备\n```mermaid\nflowchart LR\nA[事实] --> B[投影]\n```\n## 9.2 查询\n|表|表|\n## 9.3 参考资料\n[1] 来源\n"
         errors = self.check(text)
@@ -147,8 +153,8 @@ class DiagramAcceptanceTest(unittest.TestCase):
 
     def test_h3_figure_covers_only_its_parent(self):
         text = "## 8.1 执行\n### 细节\n```mermaid\nsequenceDiagram\n A->>B: 领取\n```\n## 8.2 恢复\n"
-        errors = self.check(text)
-        self.assertEqual(errors, [])
+        self.assertEqual([len(section["figures"]) for section in self.inventory(text)], [1, 0])
+        self.assertEqual(self.check(text), [])
 
     def test_nested_code_and_comments_are_not_figures_or_headings(self):
         text = "## 8.1 执行\n````markdown\n## 假标题\n```mermaid\nflowchart LR\nA --> B\n```\n````\n<!--\n## 注释\n![假图](fake.svg)\n-->\n"
@@ -165,6 +171,10 @@ class DiagramAcceptanceTest(unittest.TestCase):
         self.assertTrue(any("占位" in e for e in self.check(placeholder)))
         meaningful = '## 1.1 模型\n```mermaid\nflowchart LR\nA["库存的约束"] --> B["可用量非负"]\nB --> C["条件更新"]\n```\n'
         self.assertEqual(self.check(meaningful), [])
+
+    def test_placeholder_labels_in_comments_do_not_reject_a_real_graph(self):
+        text = '## 1.1 模型\n```mermaid\nflowchart LR\nA --> B\n%% X["库存的约束"] Y["库存的机制"] Z["库存的验证"]\n```\n'
+        self.assertEqual(self.check(text), [])
 
     def test_generic_caption_is_rejected_outside_code_only(self):
         self.assertTrue(any("图注" in e for e in self.check('## 1.1 模型\n图 1-1：库存的关键关系。\n')))
