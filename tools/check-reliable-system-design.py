@@ -380,6 +380,9 @@ def validate_citation_numbers(path: Path) -> List[str]:
     cited = {int(n) for n in re.findall(r"\[(\d+)\]", body)}
     errors = [f"{path}: 正文引用 [{n}] 没有对应的参考资料条目" for n in sorted(cited - references)]
     explicit_links = re.findall(r"\[\[(\d+)\]\]\(#(ref-\d+)\)", body)
+    first_uses = list(dict.fromkeys(int(number) for number, _ in explicit_links))
+    if first_uses != sorted(first_uses):
+        errors.append(f"{path}: 正文引用首次出现顺序必须递增，实际为 {first_uses}")
     for number, anchor in explicit_links:
         if anchor not in anchors or int(number) not in linked_entries or anchor != f"ref-{number}":
             errors.append(f"{path}: 正文引用锚点不存在或编号不匹配：{anchor}")
@@ -404,9 +407,6 @@ def _has_markdown_table(text: str) -> bool:
 
 def _chapter_warnings(path: Path, text: str) -> List[str]:
     warnings: List[str] = []
-    reference_count = _reference_count(path)
-    if reference_count < 20:
-        warnings.append(f"{path}: 参考资料编号仅 {reference_count} 条，建议接近 20 条并核验来源质量")
     if not _has_markdown_table(text):
         warnings.append(f"{path}: 未发现明显的约束表或方案选型表，请人工确认")
     if not re.search(r"\bADR\b|决策记录|架构决策", text, re.IGNORECASE):
@@ -485,10 +485,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     root = args.root.expanduser().resolve()
     errors, warnings, counts = validate_book(root)
 
+    reference_counts = {name: _reference_count(root / name) for name in counts}
+
     if args.as_json:
         print(
             json.dumps(
-                {"errors": errors, "warnings": warnings, "counts": counts},
+                {"errors": errors, "warnings": warnings, "counts": counts, "reference_counts": reference_counts},
                 ensure_ascii=False,
                 indent=2,
             )
@@ -496,6 +498,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     else:
         for relative_path, count in sorted(counts.items()):
             print(f"📏 {relative_path}: {count} 个核心中文汉字")
+        for relative_path, count in sorted(reference_counts.items()):
+            print(f"📚 {relative_path}: {count} 条参考资料（信息项，来源质量另行审查）")
         for warning in warnings:
             print(f"⚠️  {warning}")
         for error in errors:

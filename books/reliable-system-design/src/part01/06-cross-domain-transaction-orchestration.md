@@ -345,7 +345,7 @@ dispatcher reads committed outbox_event
 
 消费者处理前要判断事件是否重复、是否早于当前版本、是否与当前状态允许的迁移匹配。对于不能按任意顺序处理的事件，应使用版本条件更新、重排队列或进入异常事件表，而不是让最后到达的消息覆盖当前事实。
 
-本地事务提交以后，应把投递状态与业务处理状态分开核查。Relay 收到代理确认只能证明交接完成，不能据此将订单、退款或库存步骤标为成功；消费者仍需依据业务状态返回结果。[[9]](#ref-9)[[10]](#ref-10) 若重复消息已经出现，恢复者应检查消费者的去重记录与实际副作用，而不是删除 Outbox 行后重新创建一个事件身份。保留原事件可以连接发送尝试、消费记录和最终事实，也使人工修复能确认正在恢复同一个意图。选择事务消息时同样需要这组证据，平台回查不能替代下游业务结果的核对。
+本地事务提交以后，应把投递状态与业务处理状态分开核查。Relay 收到代理确认只能证明交接完成，不能据此将订单、退款或库存步骤标为成功；消费者仍需依据业务状态返回结果。[[8]](#ref-8)[[9]](#ref-9) 若重复消息已经出现，恢复者应检查消费者的去重记录与实际副作用，而不是删除 Outbox 行后重新创建一个事件身份。保留原事件可以连接发送尝试、消费记录和最终事实，也使人工修复能确认正在恢复同一个意图。选择事务消息时同样需要这组证据，平台回查不能替代下游业务结果的核对。
 
 Outbox 表不应只是一个没有治理的消息垃圾桶，至少要设计：
 
@@ -357,7 +357,7 @@ Outbox 表不应只是一个没有治理的消息垃圾桶，至少要设计：
 
 如果同一个聚合的状态变化会产生多个事件，relay 还要确保版本顺序。消息代理可以提供分区内顺序，但业务必须决定按订单、支付单还是库存项分区；不能把“某个队列当前有序”误认为“跨所有消费者和所有业务对象全局有序”。
 
-事务消息可以把本地事务结果与消息投递状态联系起来，但它通常保证的是“本地主分支与消息发送”的一致性，而不是消息消费者处理结果与上游事务的全局一致。RocketMQ 官方文档明确区分了半事务消息、二次确认、事务回查和消费端自行重试，并指出事务消息仍会存在下游处理完成前的中间不一致状态。[[11]](#ref-11)
+事务消息可以把本地事务结果与消息投递状态联系起来，但它通常保证的是“本地主分支与消息发送”的一致性，而不是消息消费者处理结果与上游事务的全局一致。RocketMQ 官方文档明确区分了半事务消息、二次确认、事务回查和消费端自行重试，并指出事务消息仍会存在下游处理完成前的中间不一致状态。[[10]](#ref-10)
 
 因此，事务消息和 Outbox 的选择要看系统现状：已有关系库且希望减少新组件，可以优先使用本地 Outbox；已有成熟消息平台且需要生产者事务回查，可以评估事务消息；无论哪一种，消费者都必须具备幂等、乱序处理和失败重试能力。消息机制不能替代业务状态机。
 
@@ -370,7 +370,7 @@ Outbox 表不应只是一个没有治理的消息垃圾桶，至少要设计：
 - 当前重试次数、下一次重试时间和失败原因。
 - 对应的上游事件、下游流水和人工处理单。
 
-Saga 把跨服务事务拆成多个本地事务，并为失败设计补偿；原始 Sagas 论文就是为长生命周期事务提出可交错执行的本地事务和补偿事务模型。[[3]](#ref-3) 微服务环境下，Saga 可以采用编排式或协同式；编排式更容易集中保存流程状态，协同式耦合更松但更难追踪。无论选择哪种方式，Saga 都不是全局原子提交，也不能自动保证补偿一定成功。[[12]](#ref-12)
+Saga 把跨服务事务拆成多个本地事务，并为失败设计补偿；原始 Sagas 论文就是为长生命周期事务提出可交错执行的本地事务和补偿事务模型。[[3]](#ref-3) 微服务环境下，Saga 可以采用编排式或协同式；编排式更容易集中保存流程状态，协同式耦合更松但更难追踪。无论选择哪种方式，Saga 都不是全局原子提交，也不能自动保证补偿一定成功。[[11]](#ref-11)
 
 补偿还必须尊重业务事实。已扣款后不能用“把支付状态改成失败”伪造退款，已发货后不能用“释放库存”掩盖履约事实，已入账后不能直接删除分录。正确的补偿通常是建立一笔新的退款、冲正、释放或调账动作，并引用原始流水。
 
@@ -494,7 +494,7 @@ stateDiagram-v2
 
 库存不足是业务拒绝，重试不会让库存凭空增加；数据库连接短暂失败是技术失败，可能重试成功。错误码、异常类型和下游契约必须能让协调器区分这两类结果。
 
-重试还要受到截止时间和预算约束。创单有自己的 `deadline`，各步骤只能消耗部分预算；不能让库存已经过期后，协调器仍然无限重试营销。指数退避和抖动能缓解拥塞，但不能替代幂等。AWS 对幂等 API 的说明强调，安全重试的关键是让服务识别重复请求并返回与第一次处理一致的结果。[[8]](#ref-8)
+重试还要受到截止时间和预算约束。创单有自己的 `deadline`，各步骤只能消耗部分预算；不能让库存已经过期后，协调器仍然无限重试营销。指数退避和抖动能缓解拥塞，但不能替代幂等。AWS 对幂等 API 的说明强调，安全重试的关键是让服务识别重复请求并返回与第一次处理一致的结果。[[12]](#ref-12)
 
 <a id="472-结果未知必须先查询"></a>
 ### 6.5.2 结果未知必须先查询
@@ -703,7 +703,7 @@ sequenceDiagram
 
 Outbox 行本身需要区分消息身份、业务动作身份和执行尝试。消息身份识别这条交接记录，业务动作身份关联具体预占的确认或释放，尝试身份定位一次网络调用。同一订单有多个资源时，业务键应包含资源或步骤范围，不能只用订单号吞掉后续合法动作。若发生正式业务轮次变化，新轮次与旧预占的关系也要保存，旧消息不能被自动改写成操作新轮次资源。
 
-投递成功还要说明成功边界。消息代理确认接收，只证明达到代理契约规定的持久化或复制条件，不证明库存消费者已提交；库存接口返回已受理，也不一定表示确认已经完成。协调者应在步骤中保留交接与业务完成两种进度，使用参与方事实判断是否收敛。若消费者通过异步事件报告最终状态，事件同样携带资源身份、动作身份和可比较版本，避免旧结果覆盖新状态。[[9]](#ref-9)
+投递成功还要说明成功边界。消息代理确认接收，只证明达到代理契约规定的持久化或复制条件，不证明库存消费者已提交；库存接口返回已受理，也不一定表示确认已经完成。协调者应在步骤中保留交接与业务完成两种进度，使用参与方事实判断是否收敛。若消费者通过异步事件报告最终状态，事件同样携带资源身份、动作身份和可比较版本，避免旧结果覆盖新状态。[[8]](#ref-8)
 
 当库存确认响应丢失，步骤进入未知并计划查询；若参与方明确提供幂等确认，也可以使用同一键安全重放。重试不能随意更换预占身份或请求指纹。对返回明确已释放的预占，不应继续无限确认，而应由订单业务判断退款、替代资源或人工处理。多次技术失败本身并不能证明业务应自动退款：退款需要确认资金事实、订单当前状态和是否已经开始履约，且退款也是新的可查询业务动作。
 
@@ -842,12 +842,12 @@ Outbox 行本身需要区分消息身份、业务动作身份和执行尝试。�
 
 7. <a id="ref-7"></a> AWS Prescriptive Guidance, [“Transactional outbox pattern”](https://docs.aws.amazon.com/en_en/prescriptive-guidance/latest/cloud-design-patterns/transactional-outbox.html)。
 
-8. <a id="ref-8"></a> Malcolm Featonby, [“Making retries safe with idempotent APIs”](https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/), Amazon Builders’ Library, 2021。
+8. <a id="ref-8"></a> Chris Richardson, [“Transactional Outbox”](https://microservices.io/patterns/data/transactional-outbox), Microservices Patterns。
 
-9. <a id="ref-9"></a> Chris Richardson, [“Transactional Outbox”](https://microservices.io/patterns/data/transactional-outbox), Microservices Patterns。
+9. <a id="ref-9"></a> Chris Richardson, [“Idempotent Consumer”](https://microservices.io/patterns/communication-style/idempotent-consumer.html), Microservices Patterns。
 
-10. <a id="ref-10"></a> Chris Richardson, [“Idempotent Consumer”](https://microservices.io/patterns/communication-style/idempotent-consumer.html), Microservices Patterns。
+10. <a id="ref-10"></a> Apache RocketMQ, [“事务消息”](https://rocketmq.apache.org/zh/docs/featureBehavior/04transactionmessage/), Apache RocketMQ 官方文档。
 
-11. <a id="ref-11"></a> Apache RocketMQ, [“事务消息”](https://rocketmq.apache.org/zh/docs/featureBehavior/04transactionmessage/), Apache RocketMQ 官方文档。
+11. <a id="ref-11"></a> Chris Richardson, [“Saga Pattern”](https://microservices.io/patterns/data/saga.html), Microservices Patterns。
 
-12. <a id="ref-12"></a> Chris Richardson, [“Saga Pattern”](https://microservices.io/patterns/data/saga.html), Microservices Patterns。
+12. <a id="ref-12"></a> Malcolm Featonby, [“Making retries safe with idempotent APIs”](https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/), Amazon Builders’ Library, 2021。

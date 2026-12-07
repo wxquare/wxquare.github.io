@@ -603,10 +603,10 @@ flowchart TD
 
 1. <a id="ref-1"></a> JSON Schema Organization, *JSON Schema Specification*, Draft 2020-12, [原始资料](https://json-schema.org/specification).
 
-2. <a id="ref-2"></a> OpenAPI Initiative, *OpenAPI Specification 3.1.0*, [原始资料](https://spec.openapis.org/oas/latest.html).
+2. <a id="ref-2"></a> OpenAPI Initiative, *OpenAPI Specification 3.1.0*, [原始资料](https://spec.openapis.org/oas/v3.1.0.html).
 
-3. <a id="ref-3"></a> Oracle, *MySQL 8.4 Reference Manual*, “How to Minimize and Handle Deadlocks”, <[原始资料](https://dev.mysql.com/doc/refman/8.4/en/innodb-deadlocks-handling.html)>。
+3. <a id="ref-3"></a> Oracle, *MySQL 8.4 Reference Manual*, “How to Minimize and Handle Deadlocks”, [原始资料](https://dev.mysql.com/doc/refman/8.4/en/innodb-deadlocks-handling.html)。
 
-4. <a id="ref-4"></a> Oracle，《MySQL 8.4 参考手册》，<[原始资料](https://dev.mysql.com/doc/refman/8.4/zh-CN/)>。
+4. <a id="ref-4"></a> Oracle，《MySQL 8.4 参考手册》，[原始资料](https://dev.mysql.com/doc/refman/8.4/zh-CN/)。
 
-5. <a id="ref-5"></a> Apache Software Foundation, *Apache Kafka Documentation 4.0*, “Design” and “Producer Configs”, <[原始资料](https://kafka.apache.org/40/design/design/)>；<[原始资料](https://kafka.apache.org/documentation/#producerconfigs)>。
+5. <a id="ref-5"></a> Apache Software Foundation, *Apache Kafka Documentation 4.0*, “Design” and “Producer Configs”, [原始资料](https://kafka.apache.org/40/design/design/)；[原始资料](https://kafka.apache.org/documentation/#producerconfigs)。

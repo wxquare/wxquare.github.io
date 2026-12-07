@@ -1473,7 +1473,7 @@ flowchart LR
 <a id="1679-观测支付链路的完整性"></a>
 支付链路需要同时具备业务指标和技术指标。业务指标包括支付发起成功率、支付成功率、支付处理中比例、回调延迟、退款成功率和对账差异率；技术指标包括接口延迟、渠道错误码分布、通知积压、重试次数、幂等命中率和死信数量。Google SRE 建议监控分布式系统时围绕延迟、流量、错误和饱和度组织指标，并使用面向用户可感知结果的告警。[[18]](#ref-18)[[19]](#ref-19)
 
-每次支付请求、渠道通知、订单状态迁移和库存确认都要通过 `trace_id` 关联。W3C Trace Context 规定了跨服务传播追踪上下文的标准字段，OpenTelemetry 语义约定则提供了统一的服务、HTTP、消息和数据库观测维度。[[21]](#ref-21)[[22]](#ref-22) 因此，客服查询一笔“已扣款未出单”时，应能沿着订单号、支付单号、渠道流水号和 trace ID 找到完整证据，而不需要在多个系统中凭时间猜测。
+每次支付请求、渠道通知、订单状态迁移和库存确认都要通过 `trace_id` 关联。W3C Trace Context 规定了跨服务传播追踪上下文的标准字段，OpenTelemetry 语义约定则提供了统一的服务、HTTP、消息和数据库观测维度。[[20]](#ref-20)[[21]](#ref-21) 因此，客服查询一笔“已扣款未出单”时，应能沿着订单号、支付单号、渠道流水号和 trace ID 找到完整证据，而不需要在多个系统中凭时间猜测。
 
 <a id="15213-outbox-如何可靠驱动库存-confirm"></a>
 <a id="inventory-confirm-outbox"></a>
@@ -1497,7 +1497,7 @@ flowchart LR
 3. 第三阶段：按销售主体和履约边界拆分订单子域，引入 Outbox、事件版本和对账平台。
 4. 第四阶段：对高峰流量、跨境履约和复杂预约引入工作流编排，但保留订单事实和支付事实的主权边界。
 
-拆分标准不是“服务越多越先进”，而是某个边界是否拥有独立的数据主权、容量曲线、发布节奏和故障隔离收益。Enterprise Integration Patterns 对消息通道、路由、转换、幂等接收者和事务消息等模式的总结，可作为跨域协作设计的共同语言。[[20]](#ref-20) 本章结合电商场景的推导是：只有当一个边界能够定义自己的事实、事件、补偿和运维责任时，才值得成为独立服务。
+拆分标准不是“服务越多越先进”，而是某个边界是否拥有独立的数据主权、容量曲线、发布节奏和故障隔离收益。Enterprise Integration Patterns 对消息通道、路由、转换、幂等接收者和事务消息等模式的总结，可作为跨域协作设计的共同语言。[[22]](#ref-22) 本章结合电商场景的推导是：只有当一个边界能够定义自己的事实、事件、补偿和运维责任时，才值得成为独立服务。
 
 <a id="15210-对账审计与敏感数据边界"></a>
 
@@ -1774,11 +1774,11 @@ CREATE TABLE `outbox` (
 
 19. <a id="ref-19"></a> Google SRE, “Practical Alerting from Time-Series Data”, Google SRE Book, [原始资料](https://sre.google/sre-book/practical-alerting/)
 
-20. <a id="ref-20"></a> Gregor Hohpe, Bobby Woolf, “Enterprise Integration Patterns”, official pattern catalog, [原始资料](https://www.enterpriseintegrationpatterns.com/)
+20. <a id="ref-20"></a> World Wide Web Consortium, “Trace Context”, W3C Recommendation, [原始资料](https://www.w3.org/TR/trace-context/)
 
-21. <a id="ref-21"></a> World Wide Web Consortium, “Trace Context”, W3C Recommendation, [原始资料](https://www.w3.org/TR/trace-context/)
+21. <a id="ref-21"></a> OpenTelemetry, “General Semantic Conventions”, official specification, [原始资料](https://opentelemetry.io/docs/specs/semconv/general/)
 
-22. <a id="ref-22"></a> OpenTelemetry, “General Semantic Conventions”, official specification, [原始资料](https://opentelemetry.io/docs/specs/semconv/general/)
+22. <a id="ref-22"></a> Gregor Hohpe, Bobby Woolf, “Enterprise Integration Patterns”, official pattern catalog, [原始资料](https://www.enterpriseintegrationpatterns.com/)
 
 23. <a id="ref-23"></a> Elastic, “Optimistic Concurrency Control”, Elasticsearch Reference, [原始资料](https://www.elastic.co/docs/reference/elasticsearch/rest-apis/optimistic-concurrency-control)
 

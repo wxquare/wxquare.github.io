@@ -684,9 +684,9 @@ flowchart LR
 <a id="1147-事件总线不是万能数据库"></a>
 <a id="1257-事件总线不是万能数据库"></a>
 
-事件总线适合传输事实和驱动投影，但不应成为所有查询的唯一数据库。事件需要保留期限、分区、顺序、重放和 schema 演进策略；消费者也需要自己的状态、去重表和失败队列。Kafka 的幂等生产能力主要解决生产者重试造成的重复写入，不能自动保证跨服务业务动作端到端只执行一次。[[15]](#ref-15) 中文消息系统资料也反复强调生产、消费、重试和死信之间的边界，说明“消息发出”与“业务完成”必须分开度量。[[16]](#ref-16)
+事件总线适合传输事实和驱动投影，但不应成为所有查询的唯一数据库。事件需要保留期限、分区、顺序、重放和 schema 演进策略；消费者也需要自己的状态、去重表和失败队列。Kafka 的幂等生产能力主要解决生产者重试造成的重复写入，不能自动保证跨服务业务动作端到端只执行一次。[[13]](#ref-13) 中文消息系统资料也反复强调生产、消费、重试和死信之间的边界，说明“消息发出”与“业务完成”必须分开度量。[[14]](#ref-14)
 
-对于必须审计的发布和库存动作，业务数据库中的正式记录、操作日志和快照仍然是权威事实。消息只承担传播和解耦作用。对于需要全量重建的搜索或看板，可以保留事件流和批量快照；对于订单合同，则应以订单本地不可变记录为主。企业集成模式中的幂等消费者和消息重试模式也说明，消费者必须把重复消息视为正常输入，而不是异常例外。[[17]](#ref-17)
+对于必须审计的发布和库存动作，业务数据库中的正式记录、操作日志和快照仍然是权威事实。消息只承担传播和解耦作用。对于需要全量重建的搜索或看板，可以保留事件流和批量快照；对于订单合同，则应以订单本地不可变记录为主。企业集成模式中的幂等消费者和消息重试模式也说明，消费者必须把重复消息视为正常输入，而不是异常例外。[[15]](#ref-15)
 
 <a id="1161-正式商品模型的写入边界"></a>
 <a id="1258-正式商品模型的写入边界"></a>
@@ -763,7 +763,7 @@ GET  /v1/items/{item_id}/publish-status
 
 发布 API 的响应应该明确是“已提交”“已发布”还是“已受理”。如果商品中心本地事务已提交，返回正式版本和事件 ID；如果请求只是创建异步任务，则返回任务 ID 和查询地址；如果下游仍在刷新，返回 `projection_status = PENDING`，而不是阻塞直到搜索、缓存和库存全部完成。
 
-命令接口的幂等键需要绑定语义。相同 `idempotency_key` 和相同参数应返回同一业务结果；相同键但参数不同应拒绝。Stripe 的公开 API 文档采用保存首次结果、校验重复参数和在一定时间后清理键的做法，说明幂等层不仅要记录键，还要记录请求语义和结果生命周期。[[20]](#ref-20)
+命令接口的幂等键需要绑定语义。相同 `idempotency_key` 和相同参数应返回同一业务结果；相同键但参数不同应拒绝。Stripe 的公开 API 文档采用保存首次结果、校验重复参数和在一定时间后清理键的做法，说明幂等层不仅要记录键，还要记录请求语义和结果生命周期。[[16]](#ref-16)
 
 ### 12.5.3 发布事务与并发裁决
 
@@ -772,7 +772,7 @@ GET  /v1/items/{item_id}/publish-status
 <a id="1143-发布链路的本地原子边界"></a>
 <a id="1253-发布链路的本地原子边界"></a>
 
-正式事实、发布版本、快照和待发送事件必须在商品中心的一个本地事务中提交。下文给出事务步骤与 SQL；投递失败由 Outbox 接管，消费者仍须去重。[[13]](#ref-13)
+正式事实、发布版本、快照和待发送事件必须在商品中心的一个本地事务中提交。下文给出事务步骤与 SQL；投递失败由 Outbox 接管，消费者仍须去重。[[17]](#ref-17)
 
 <a id="1164-发布事务和快照"></a>
 <a id="12511-发布事务和快照"></a>
@@ -857,7 +857,7 @@ if event.version > projection.version:
 <a id="1165-版本快照和下游事件"></a>
 <a id="12512-版本快照和下游事件"></a>
 
-在消息系统中，至少一次投递是常见现实。消费者要有去重策略：可以用事件 ID 建立消费记录，可以用聚合版本做条件更新，也可以使用二者组合。Kafka 的幂等生产和事务消息可以改善生产链路，但消费者仍需处理业务数据库写入、外部 API 调用和重复事件；不能把消息系统的“恰好一次”宣传成所有业务副作用都只执行一次。[[15]](#ref-15)
+在消息系统中，至少一次投递是常见现实。消费者要有去重策略：可以用事件 ID 建立消费记录，可以用聚合版本做条件更新，也可以使用二者组合。Kafka 的幂等生产和事务消息可以改善生产链路，但消费者仍需处理业务数据库写入、外部 API 调用和重复事件；不能把消息系统的“恰好一次”宣传成所有业务副作用都只执行一次。[[13]](#ref-13)
 
 ### 12.5.5 类目模板与数据完整性
 
@@ -984,7 +984,7 @@ if event.version > projection.version:
 | 库存初始化 | 资源不匹配、供应商限流 | 商品保持不可售 | 修复库存任务后推进可售 |
 | 搜索投影 | 索引拒绝、映射冲突 | 保留旧索引版本 | 修复映射、批量重建 |
 
-失败处理的关键不是“每一层都重试”，而是判断重试是否安全。AWS 对幂等 API 的总结是：客户端可以把重试当作安全动作，但服务端必须通过唯一请求标识和语义等价结果消除重复副作用。[[14]](#ref-14) 对无法安全重试的动作，应使用查询确认、补偿命令或人工处理，而不是盲目重复写入。
+失败处理的关键不是“每一层都重试”，而是判断重试是否安全。AWS 对幂等 API 的总结是：客户端可以把重试当作安全动作，但服务端必须通过唯一请求标识和语义等价结果消除重复副作用。[[20]](#ref-20) 对无法安全重试的动作，应使用查询确认、补偿命令或人工处理，而不是盲目重复写入。
 
 ## 12.6 完整案例：供应商输入到正式可售
 
@@ -1172,7 +1172,7 @@ sequenceDiagram
 
 随后，事件 `ItemPublished(version=3)` 因消息系统延迟先于 `ItemPublished(version=2)` 到达搜索系统。搜索投影先应用版本 3 并记录 `projected_version = 3`；版本 2 到达时，消费者判断它更旧，记录乱序指标后确认消息，不回滚索引。对账任务仍会比较商品中心版本和索引版本，确保不是消费者误判。
 
-如果库存初始化请求超时，库存系统不能直接返回“没有库存”。它需要查询请求 ID 或幂等键对应的执行记录，判断远端是否已经创建资源。如果查询仍然不确定，任务进入 `UNKNOWN` 或 `WAITING_CONFIRMATION`，而不是立即重试一个可能产生重复资源的创建动作。AWS 的幂等 API 讨论也强调，网络超时造成的“结果未知”需要通过语义等价重试或查询确认处理。[[14]](#ref-14)
+如果库存初始化请求超时，库存系统不能直接返回“没有库存”。它需要查询请求 ID 或幂等键对应的执行记录，判断远端是否已经创建资源。如果查询仍然不确定，任务进入 `UNKNOWN` 或 `WAITING_CONFIRMATION`，而不是立即重试一个可能产生重复资源的创建动作。AWS 的幂等 API 讨论也强调，网络超时造成的“结果未知”需要通过语义等价重试或查询确认处理。[[20]](#ref-20)
 
 <a id="1189-阶段八批量编辑和部分成功"></a>
 <a id="1269-阶段八批量编辑和部分成功"></a>
@@ -1429,18 +1429,18 @@ flowchart LR
 
 12. <a id="ref-12"></a> 周志明，《凤凰架构：构建可靠的大型分布式系统》，2021，[原始资料](https://icyfenix.cn/)。
 
-13. <a id="ref-13"></a> Debezium Community, *Debezium Documentation*, “Outbox Event Router”, [原始资料](https://debezium.io/documentation/reference/transformations/outbox-event-router.html)。
+13. <a id="ref-13"></a> Apache Software Foundation, *Apache Kafka Documentation 4.0*, “Design” and “Producer Configs”, [原始资料](https://kafka.apache.org/40/design/design/)；[原始资料](https://kafka.apache.org/documentation/#producerconfigs)。
 
-14. <a id="ref-14"></a> Amazon Web Services, AWS Builders’ Library, “Making retries safe with idempotent APIs”, [原始资料](https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/)。
+14. <a id="ref-14"></a> Apache RocketMQ 社区，《基本概念》，RocketMQ 中文文档，[原始资料](https://rocketmq.apache.org/zh/docs/introduction/02concepts/)。
 
-15. <a id="ref-15"></a> Apache Software Foundation, *Apache Kafka Documentation 4.0*, “Design” and “Producer Configs”, [原始资料](https://kafka.apache.org/40/design/design/)；[原始资料](https://kafka.apache.org/documentation/#producerconfigs)。
+15. <a id="ref-15"></a> Gregor Hohpe, Bobby Woolf, *Enterprise Integration Patterns: Designing, Building, and Deploying Messaging Solutions*, Addison-Wesley, 2003, [原始资料](https://www.enterpriseintegrationpatterns.com/).
 
-16. <a id="ref-16"></a> Apache RocketMQ 社区，《基本概念》，RocketMQ 中文文档，[原始资料](https://rocketmq.apache.org/zh/docs/introduction/02concepts/)。
+16. <a id="ref-16"></a> Stripe, “Idempotent requests”, Stripe API Reference, [原始资料](https://docs.stripe.com/api/idempotent_requests)。
 
-17. <a id="ref-17"></a> Gregor Hohpe, Bobby Woolf, *Enterprise Integration Patterns: Designing, Building, and Deploying Messaging Solutions*, Addison-Wesley, 2003, [原始资料](https://www.enterpriseintegrationpatterns.com/).
+17. <a id="ref-17"></a> Debezium Community, *Debezium Documentation*, “Outbox Event Router”, [原始资料](https://debezium.io/documentation/reference/transformations/outbox-event-router.html)。
 
 18. <a id="ref-18"></a> Oracle, *MySQL 8.4 Reference Manual*, “How to Minimize and Handle Deadlocks”, [原始资料](https://dev.mysql.com/doc/refman/8.4/en/innodb-deadlocks-handling.html)。
 
 19. <a id="ref-19"></a> Oracle，《MySQL 8.4 参考手册》，[原始资料](https://dev.mysql.com/doc/refman/8.4/zh-CN/)。
 
-20. <a id="ref-20"></a> Stripe, “Idempotent requests”, Stripe API Reference, [原始资料](https://docs.stripe.com/api/idempotent_requests)。
+20. <a id="ref-20"></a> Amazon Web Services, AWS Builders’ Library, “Making retries safe with idempotent APIs”, [原始资料](https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/)。

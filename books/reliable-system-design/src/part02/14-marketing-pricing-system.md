@@ -235,7 +235,7 @@ DDD 并不要求所有业务对象都使用复杂聚合。简单的展示资格�
 }
 ```
 
-美团外卖营销实践把领域对象、策略模式和领域事件结合起来处理复杂营销逻辑，说明营销代码的可维护性来自业务语义的组织，而不只是把 if-else 换成工厂类。[[11]](#ref-11) 本章的推导是：资格、组合和资金分摊分别建模，才可以在不改变券生命周期的情况下替换组合算法，也可以在不改变计价层的情况下增加新的券类型。
+美团外卖营销实践把领域对象、策略模式和领域事件结合起来处理复杂营销逻辑，说明营销代码的可维护性来自业务语义的组织，而不只是把 if-else 换成工厂类。[[10]](#ref-10) 本章的推导是：资格、组合和资金分摊分别建模，才可以在不改变券生命周期的情况下替换组合算法，也可以在不改变计价层的情况下增加新的券类型。
 
 <a id="1343-优惠叠加互斥与最优组合"></a>
 <a id="14210-优惠叠加互斥与最优组合"></a>
@@ -328,7 +328,7 @@ DDD 并不要求所有业务对象都使用复杂聚合。简单的展示资格�
 | 预算桶 | 平台、商家、渠道或活动预算 | 平台补贴 500 万元 |
 | 并发占用 | 短期冻结 | 未支付订单占用 15 分钟 |
 
-抢券和预占的热路径可以使用 Redis 脚本做条件检查和计数更新，但 Redis 不是营销账本。脚本只负责在一个热点分片内原子判断，成功后必须写入持久化的 `reservation` 和事件记录；异步消费者、定时任务和对账程序负责把缓存计数与账本收敛。Redis Lua 脚本在服务端串行执行，能把多键条件更新放在一次原子操作中，但长脚本会阻塞其他请求，且脚本缓存本身不是持久数据库。[[12]](#ref-12)
+抢券和预占的热路径可以使用 Redis 脚本做条件检查和计数更新，但 Redis 不是营销账本。脚本只负责在一个热点分片内原子判断，成功后必须写入持久化的 `reservation` 和事件记录；异步消费者、定时任务和对账程序负责把缓存计数与账本收敛。Redis Lua 脚本在服务端串行执行，能把多键条件更新放在一次原子操作中，但长脚本会阻塞其他请求，且脚本缓存本身不是持久数据库。[[11]](#ref-11)
 
 ```lua
 -- KEYS[1] = campaign quota
@@ -410,7 +410,7 @@ SnapshotInvalidated 报价或依赖版本失效
 OrderPriceChanged   订单被允许通过显式流程改价
 ```
 
-事件名称应以业务事实的完成为准。`ReserveBenefitRequested` 是命令或意图，`BenefitReserved` 才是消费者可以依赖的事实。事件携带 `aggregate_id`、`aggregate_version`、`event_id`、`occurred_at` 和 `trace_id`，这样重放、排序和对账时才能判断是旧事件、重复事件还是合法的新状态。数据密集型系统设计强调，日志和事件的价值不只是异步通知，也在于提供可重放、可审计的事实流；但重放仍必须尊重外部副作用的幂等边界。[[10]](#ref-10)
+事件名称应以业务事实的完成为准。`ReserveBenefitRequested` 是命令或意图，`BenefitReserved` 才是消费者可以依赖的事实。事件携带 `aggregate_id`、`aggregate_version`、`event_id`、`occurred_at` 和 `trace_id`，这样重放、排序和对账时才能判断是旧事件、重复事件还是合法的新状态。数据密集型系统设计强调，日志和事件的价值不只是异步通知，也在于提供可重放、可审计的事实流；但重放仍必须尊重外部副作用的幂等边界。[[12]](#ref-12)
 
 ## 14.3 价格模型、叠加与金额计算
 
@@ -802,7 +802,7 @@ ReleaseBenefits(order_intent_id, bound_order_id?, reservation_ids, idempotency_k
 
 一种常见的读模型是 `BenefitView`：它把用户当前可见的券、活动命中摘要和预计优惠聚合在一起，但不包含“已经保证可用”的承诺。视图带 `generated_at`、`source_version` 和 `partial` 标志，页面可以据此决定是展示、提示刷新还是隐藏。结算预览重新调用权威评估，创单则重新调用冻结接口。这样既能承受高读 QPS，又不会让缓存陈旧状态直接成为交易事实。
 
-计价读模型可以预热匿名价、会员价和公开活动价；个性化价要把用户分群键、渠道和地区纳入 Key。缓存投影更新采用版本比较：只有事件版本大于当前版本时才覆盖，乱序事件放入延迟队列或重新读取权威数据。数据密集型系统中，复制和异步投影本来就会引入滞后，因此应用必须明确哪些读可以接受滞后、哪些读必须回到权威源。[[10]](#ref-10)
+计价读模型可以预热匿名价、会员价和公开活动价；个性化价要把用户分群键、渠道和地区纳入 Key。缓存投影更新采用版本比较：只有事件版本大于当前版本时才覆盖，乱序事件放入延迟队列或重新读取权威数据。数据密集型系统中，复制和异步投影本来就会引入滞后，因此应用必须明确哪些读可以接受滞后、哪些读必须回到权威源。[[12]](#ref-12)
 
 <a id="1337-api-错误模型与可演进契约"></a>
 <a id="1447-api-错误模型与可演进契约"></a>
@@ -1227,7 +1227,7 @@ GROUP BY merchant_id, currency;
 
 缓存 Key 应包含租户/店铺、商品或活动、用户分群、渠道、币种和规则版本，避免把个性化价格错误地缓存为公共价。缓存失效不能只依赖 TTL：规则发布写入版本事件，消费者按版本删除或刷新；消费者失败后由定时任务扫描版本差异。空值缓存、布隆过滤器和入口限流用于防止缓存穿透，但不能把不存在的商品当成永久不存在。
 
-Redis 脚本适合短小的条件更新；长脚本会阻塞单线程执行，跨槽位操作也不适合直接放进集群脚本。Redis 官方文档说明脚本执行期间服务器活动被阻塞，并建议脚本快速完成；因此“把复杂规则引擎搬进 Lua”不是性能优化，而是把 CPU 和可维护性风险转移到缓存节点。[[12]](#ref-12)
+Redis 脚本适合短小的条件更新；长脚本会阻塞单线程执行，跨槽位操作也不适合直接放进集群脚本。Redis 官方文档说明脚本执行期间服务器活动被阻塞，并建议脚本快速完成；因此“把复杂规则引擎搬进 Lua”不是性能优化，而是把 CPU 和可维护性风险转移到缓存节点。[[11]](#ref-11)
 
 <a id="1383-并发控制热点拆分和背压"></a>
 <a id="1479-并发控制热点拆分和背压"></a>
@@ -1387,11 +1387,11 @@ Redis 脚本适合短小的条件更新；长脚本会阻塞单线程执行，�
 
 9. <a id="ref-9"></a> lvsong，《DDD在大众点评交易系统演进中的应用》，美团技术团队，2024，[原始资料](https://tech.meituan.com/2024/05/09/DDD-Practice-Trading-System.html)
 
-10. <a id="ref-10"></a> Martin Kleppmann, *Designing Data-Intensive Applications*, O’Reilly Media, 2017, [原始资料](https://martin.kleppmann.com/2017/03/27/designing-data-intensive-applications.html)
+10. <a id="ref-10"></a> 美团外卖营销技术团队，《设计模式在外卖营销业务中的实践》，美团技术团队，2020，[原始资料](https://tech.meituan.com/2020/03/19/Software-design-pattern-practice-in-marketing.html)
 
-11. <a id="ref-11"></a> 美团外卖营销技术团队，《设计模式在外卖营销业务中的实践》，美团技术团队，2020，[原始资料](https://tech.meituan.com/2020/03/19/Software-design-pattern-practice-in-marketing.html)
+11. <a id="ref-11"></a> Redis Ltd., “Scripting with Lua”, Redis Documentation, 2025, [原始资料](https://redis.io/docs/latest/develop/programmability/eval-intro/)
 
-12. <a id="ref-12"></a> Redis Ltd., “Scripting with Lua”, Redis Documentation, 2025, [原始资料](https://redis.io/docs/latest/develop/programmability/eval-intro/)
+12. <a id="ref-12"></a> Martin Kleppmann, *Designing Data-Intensive Applications*, O’Reilly Media, 2017, [原始资料](https://martin.kleppmann.com/2017/03/27/designing-data-intensive-applications.html)
 
 13. <a id="ref-13"></a> Oracle, “Transaction Isolation Levels”, *MySQL 8.0 Reference Manual*, 2024, [原始资料](https://dev.mysql.com/doc/refman/8.0/en/innodb-transaction-isolation-levels.html)
 

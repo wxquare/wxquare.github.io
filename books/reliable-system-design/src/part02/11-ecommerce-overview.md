@@ -718,9 +718,9 @@ flowchart LR
 
 2. <a id="ref-2"></a> Martin Fowler, “BoundedContext”, martinfowler.com, [原始资料](https://martinfowler.com/bliki/BoundedContext.html)。
 
-3. <a id="ref-3"></a> Robert C. Martin, *Clean Architecture*, Pearson, 2017, [原始资料](https://www.pearson.com/en-us/subject-catalog/p/clean-architecture/P200000009830)。
+3. <a id="ref-3"></a> Robert C. Martin, *Clean Architecture*, Pearson, 2017, [原始资料](https://www.informit.com/store/clean-architecture-a-craftsmans-guide-to-software-structure-9780134494166)。
 
-4. <a id="ref-4"></a> AWS, “Build services focused on specific business domains and functionality”, AWS Well-Architected Framework, [原始资料](https://docs.aws.amazon.com/wellarchitected/latest/framework/rel_service_architecture_business_domains.html)。
+4. <a id="ref-4"></a> AWS, “Build services focused on specific business domains and functionality”, AWS Well-Architected Framework, [原始资料](https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_service_architecture_business_domains.html)。
 
 5. <a id="ref-5"></a> Simon Brown, *The C4 Model for Visualising Software Architecture*, [原始资料](https://c4model.com/)。
 

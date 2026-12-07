@@ -304,7 +304,7 @@ Redis 脚本可以把“检查可售、检查幂等、检查 epoch、移动桶�
 
 将这些检查封装为 Redis 热视图的短原子迁移时，仍要维护持久事实与恢复协议。调用方必须先在事实库持久化 PENDING 意图，且只有 MySQL 随后确认 Reservation、流水和 Outbox 后才可把结果作为支付资格。Redis 中的库存 Hash 由事实库投影初始化，`status` 必须是 `ACTIVE`。操作标记不设置自动过期；超时重试复用同一组参数，Redis 状态重建前冻结该单元并处理完所有待定意图。
 
-若脚本同时访问库存数量、预占记录和到期索引，可为这些键使用相同的 `{unit_id}` hash tag，使它们在 Redis Cluster 中落到同一个 slot。Redis 官方文档说明，Lua 脚本执行时会阻塞其他 Redis 活动，因而能把多步条件更新作为一个原子脚本执行[[6]](#ref-6)；但这个原子性只覆盖 Redis 内部，不能代替 MySQL 事务。`reservation_due` 只用于发现到期项；Confirm 或 Release 进入终态时，应在对应脚本中同时从该有序集合移除 Reservation。脚本越长，阻塞时间越大；腾讯云中文命令准则也明确区分原生命令、pipeline 和 Lua，并提醒集群脚本的 key 槽位要求[[21]](#ref-21)。因此，Lua 适合封装短小的库存状态迁移，不适合在脚本中调用外部服务、扫描大集合或实现复杂 Saga。
+若脚本同时访问库存数量、预占记录和到期索引，可为这些键使用相同的 `{unit_id}` hash tag，使它们在 Redis Cluster 中落到同一个 slot。Redis 官方文档说明，Lua 脚本执行时会阻塞其他 Redis 活动，因而能把多步条件更新作为一个原子脚本执行[[6]](#ref-6)；但这个原子性只覆盖 Redis 内部，不能代替 MySQL 事务。`reservation_due` 只用于发现到期项；Confirm 或 Release 进入终态时，应在对应脚本中同时从该有序集合移除 Reservation。脚本越长，阻塞时间越大；腾讯云中文命令准则也明确区分原生命令、pipeline 和 Lua，并提醒集群脚本的 key 槽位要求[[12]](#ref-12)。因此，Lua 适合封装短小的库存状态迁移，不适合在脚本中调用外部服务、扫描大集合或实现复杂 Saga。
 
 - 网关限流和用户维度防刷，减少不会成功的请求进入热路径；
 - 分段库存，把一个大数量拆成多个 segment，由分配器选择可用段；
@@ -393,7 +393,7 @@ flowchart LR
 
 在供给远小于需求的场景中，让所有请求进入系统并不代表服务质量高。系统应该尽早拒绝没有资格、重复或超过处理能力的请求，把有限资源留给能够产生有效业务结果的请求。RFC 6585 对 `429` 的定义也允许服务端在响应中说明限制原因或等待时间，这为“拒绝但可解释”提供了协议层基础。[[2]](#ref-2)
 
-Google SRE 对过载和级联故障的总结强调，系统需要在过载时快速拒绝、提供降级结果并进行负载削减；如果每一层都在失败后立即重试，单个用户请求可能在下游被放大成多次调用，最终让健康实例继续减少。[[12]](#ref-12) 因此重试预算应该由一个明确的层负责，客户端、网关、服务和数据库驱动不能各自默认重试。
+Google SRE 对过载和级联故障的总结强调，系统需要在过载时快速拒绝、提供降级结果并进行负载削减；如果每一层都在失败后立即重试，单个用户请求可能在下游被放大成多次调用，最终让健康实例继续减少。[[13]](#ref-13) 因此重试预算应该由一个明确的层负责，客户端、网关、服务和数据库驱动不能各自默认重试。
 
 ## 10.6 方案选型与完整案例
 
@@ -426,16 +426,16 @@ sequenceDiagram
 8. 创建订单失败、支付超时或用户取消时，触发库存释放和预扣回补。
 9. 查询服务从受理记录和订单事实生成用户可见状态，通知服务只负责投影，不改变库存事实。
 
-正常链路中最容易被忽略的是第 6 步的边界：消费者确认消息前，订单事实、处理记录和需要发送的后续事件应当形成可恢复的提交点；如果业务更新提交了但消息确认失败，消息会再次投递，此时唯一约束和状态条件必须让第二次处理变成查询已有结果，而不是再次扣库存。把本地事务、事件外发和消费者幂等组合起来，是《凤凰架构》中反复讨论的分布式一致性实践之一。[[13]](#ref-13)
+正常链路中最容易被忽略的是第 6 步的边界：消费者确认消息前，订单事实、处理记录和需要发送的后续事件应当形成可恢复的提交点；如果业务更新提交了但消息确认失败，消息会再次投递，此时唯一约束和状态条件必须让第二次处理变成查询已有结果，而不是再次扣库存。把本地事务、事件外发和消费者幂等组合起来，是《凤凰架构》中反复讨论的分布式一致性实践之一。[[14]](#ref-14)
 
 <a id="962-重复超时和乱序"></a>
 ### 10.6.2 重复、超时和乱序
 
-用户重复点击时，入口幂等键保证只获得一个受理结果；消息重复消费时，订单服务使用业务请求 ID 或唯一订单约束；预扣成功但订单响应超时时，不能重新申请一份库存，而应查询原请求状态。AWS 的幂等 API 设计也把“客户端不知道服务端是否已经产生副作用”视为重试的基本问题，建议使用客户端提供的唯一 token 让服务端返回同一结果。[[14]](#ref-14) 从客户端请求角度看，这也是 Idempotent Receiver 模式要解决的问题：请求可能已经完成但响应丢失，服务端应根据唯一请求标识返回已保存结果，而不是再次执行。[[15]](#ref-15)
+用户重复点击时，入口幂等键保证只获得一个受理结果；消息重复消费时，订单服务使用业务请求 ID 或唯一订单约束；预扣成功但订单响应超时时，不能重新申请一份库存，而应查询原请求状态。AWS 的幂等 API 设计也把“客户端不知道服务端是否已经产生副作用”视为重试的基本问题，建议使用客户端提供的唯一 token 让服务端返回同一结果。[[15]](#ref-15) 从客户端请求角度看，这也是 Idempotent Receiver 模式要解决的问题：请求可能已经完成但响应丢失，服务端应根据唯一请求标识返回已保存结果，而不是再次执行。[[16]](#ref-16)
 
 支付超时与订单创建失败是不同故障：前者可能需要等待支付状态并最终关闭订单，后者需要立即释放预扣。事件乱序时，状态机必须根据版本或允许迁移表拒绝旧事件，不能简单使用“最后收到的消息覆盖当前状态”。例如已支付订单收到旧的“待支付”事件时，旧事件只能记录为过期消息，不能把订单倒退。
 
-重试也必须分层控制。AWS 的可靠性指南建议使用指数退避、随机抖动和最大重试次数，以避免多个客户端在同一时刻重复冲击已经限流的服务。[[16]](#ref-16) 对库存和订单这样的非幂等业务，还要先判断“是否已产生事实”，再决定是否重试；对网络超时不能直接假设业务失败。
+重试也必须分层控制。AWS 的可靠性指南建议使用指数退避、随机抖动和最大重试次数，以避免多个客户端在同一时刻重复冲击已经限流的服务。[[17]](#ref-17) 对库存和订单这样的非幂等业务，还要先判断“是否已产生事实”，再决定是否重试；对网络超时不能直接假设业务失败。
 
 <a id="963-对账回补与未知结果"></a>
 ### 10.6.3 对账、回补与未知结果
@@ -509,7 +509,7 @@ flowchart LR
 <a id="1071-队列满和消费者变慢"></a>
 队列达到上限时，系统必须按业务价值做决策：拒绝新请求、只保留高优先级、合并重复事件、丢弃可重建事件，或暂停非核心功能。不能无限增加重试，因为重试会把已过载的消费者再次打满。对于队列满的结果，要区分“用户不符合业务资格”和“系统暂时没有容量”，两者的提示、监控和后续动作不同。
 
-消息消费者应记录处理耗时、重试次数、最后错误、业务状态和事件版本。RocketMQ 的消费重试文档把消息从就绪、处理中、待重试到死信等状态区分开，并明确不同消息类型的重试策略；这类状态机思路适合迁移到自建消费者治理中。[[17]](#ref-17) RocketMQ 的发送重试和流控文档还提醒，客户端超时后无法确定服务端是否已经处理，发送重试可能产生重复消息，因此业务方必须自行处理重复问题。[[18]](#ref-18) 处理失败后，必须判断是可重试的临时错误、不可重试的业务错误、数据损坏，还是未知结果。所有错误都重试会把死循环隐藏在队列里。
+消息消费者应记录处理耗时、重试次数、最后错误、业务状态和事件版本。RocketMQ 的消费重试文档把消息从就绪、处理中、待重试到死信等状态区分开，并明确不同消息类型的重试策略；这类状态机思路适合迁移到自建消费者治理中。[[18]](#ref-18) RocketMQ 的发送重试和流控文档还提醒，客户端超时后无法确定服务端是否已经处理，发送重试可能产生重复消息，因此业务方必须自行处理重复问题。[[19]](#ref-19) 处理失败后，必须判断是可重试的临时错误、不可重试的业务错误、数据损坏，还是未知结果。所有错误都重试会把死循环隐藏在队列里。
 
 <a id="10711-从积压推导准入与恢复阈值"></a>
 以一次限时活动为例，假设在同一统计窗口内，可靠受理后的平均到达速率为每秒八百个请求，订单协调链路在当前依赖健康时稳定完成每秒一千个请求，队列最多允许两万个待处理请求。这些数字只是演示假设，不能替代压测。队列为空且速率长期稳定时，名义余量为每秒二百个；但只要支付、库存或数据库的尾延迟上升，完成速率就可能下降，余量也会随之消失。
@@ -530,7 +530,7 @@ flowchart LR
 
 <a id="972-redis-或快速预处理层失败"></a>
 <a id="1072-redis-或快速预处理层失败"></a>
-快速层失败时，不能直接绕过保护层把所有请求打到数据库。可选策略包括：受控拒绝、进入低容量保护队列、切换到预分配令牌、只允许查询已有状态，或短暂关闭活动入口。Sentinel 文档中关于系统自适应保护和热点参数限流的思路说明，入口保护应结合整体负载与局部热点，而不是只看某一个接口是否返回成功。[[19]](#ref-19)
+快速层失败时，不能直接绕过保护层把所有请求打到数据库。可选策略包括：受控拒绝、进入低容量保护队列、切换到预分配令牌、只允许查询已有状态，或短暂关闭活动入口。Sentinel 文档中关于系统自适应保护和热点参数限流的思路说明，入口保护应结合整体负载与局部热点，而不是只看某一个接口是否返回成功。[[20]](#ref-20)
 
 恢复后必须核对预扣记录、订单事实和权威库存，不能因为 Redis 恢复就假设之前的预扣全部有效。预处理层的可用性目标不能高于事实层的可恢复性；如果无法证明一份令牌的来源和状态，就宁可把它标记为待核对，也不要静默再次发放。
 
@@ -538,7 +538,7 @@ flowchart LR
 <a id="1073-重试风暴存储故障和级联失败"></a>
 重试风暴通常来自三个叠加因素：客户端没有预算、服务端超时阈值过长、多个调用层各自重试。一次用户请求可能经过网关、订单服务、库存服务和数据库驱动，每层重试三次，最坏情况下会把一次请求放大成几十次下游尝试。治理办法包括只让一个层拥有主要重试责任、为每次请求携带剩余 deadline、对不可确认结果使用查询而不是创建重试，以及把限流错误与业务失败区分开。
 
-Google SRE 对级联故障的分析指出，服务在资源耗尽后即使把流量稍微降下来，也可能因为健康实例减少而无法恢复；负载削减、快速失败、降级和真实压测要作为同一个恢复设计来验证。[[12]](#ref-12) 因此数据库连接池耗尽时，应用不应继续等待更长时间；消息代理异常时，也不应让每个请求同步等待发送结果。失败要尽早暴露在最靠近入口、最容易恢复的边界。
+Google SRE 对级联故障的分析指出，服务在资源耗尽后即使把流量稍微降下来，也可能因为健康实例减少而无法恢复；负载削减、快速失败、降级和真实压测要作为同一个恢复设计来验证。[[13]](#ref-13) 因此数据库连接池耗尽时，应用不应继续等待更长时间；消息代理异常时，也不应让每个请求同步等待发送结果。失败要尽早暴露在最靠近入口、最容易恢复的边界。
 
 ### 10.7.3 库存与计数对账
 
@@ -554,7 +554,7 @@ Google SRE 对级联故障的分析指出，服务在资源耗尽后即使把流
 <a id="1075-热点和过载演练"></a>
 发布前要验证：热点集中在一个 Key、一个分区或一个消费者时，系统是否会隔离；队列满时用户看到什么；重试是否有上限；Redis、数据库、消息系统分别失败时是否进入安全模式。压测不能只测平均流量，还要测峰值斜坡、瞬时尖峰、热点倾斜、重复请求、慢消费者、网络超时和恢复过程。
 
-Google SRE 建议使用真实负载测试验证系统的过载点，因为服务在接近资源上限时经常出现非线性延迟、重试放大和级联故障，而不是简单地线性变慢。[[20]](#ref-20) 演练结果要记录“在哪个资源、哪个指标、哪条保护规则先触发”，而不是只给出一个最大 QPS。
+Google SRE 建议使用真实负载测试验证系统的过载点，因为服务在接近资源上限时经常出现非线性延迟、重试放大和级联故障，而不是简单地线性变慢。[[21]](#ref-21) 演练结果要记录“在哪个资源、哪个指标、哪条保护规则先触发”，而不是只给出一个最大 QPS。
 
 <a id="976-发布灰度和容量复盘"></a>
 <a id="1076-发布灰度和容量复盘"></a>
@@ -700,22 +700,22 @@ Google SRE 建议使用真实负载测试验证系统的过载点，因为服务
 
 11. <a id="ref-11"></a> Apache RocketMQ，[“顺序消息”](https://rocketmq.apache.org/zh/docs/featureBehavior/03fifomessage/)，Apache RocketMQ 中文文档，访问：2026-09-21。
 
-12. <a id="ref-12"></a> Google SRE，[“Addressing Cascading Failures”](https://sre.google/sre-book/addressing-cascading-failures/)，*Site Reliability Engineering*，Google，2017。
+12. <a id="ref-12"></a> 腾讯云, “Redis 命令规范”, 腾讯云文档, https://intl.cloud.tencent.com/zh/document/product/239/56004.
 
-13. <a id="ref-13"></a> 周志明，《[凤凰架构：构建可靠的大型分布式系统](https://icyfenix.cn/)》，访问：2026-09-21。
+13. <a id="ref-13"></a> Google SRE，[“Addressing Cascading Failures”](https://sre.google/sre-book/addressing-cascading-failures/)，*Site Reliability Engineering*，Google，2017。
 
-14. <a id="ref-14"></a> Malcolm Featonby，[“Making Retries Safe with Idempotent APIs”](https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/)，Amazon Builders’ Library，访问：2026-09-21。
+14. <a id="ref-14"></a> 周志明，《[凤凰架构：构建可靠的大型分布式系统](https://icyfenix.cn/)》，访问：2026-09-21。
 
-15. <a id="ref-15"></a> Unmesh Joshi，[“Idempotent Receiver”](https://martinfowler.com/articles/patterns-of-distributed-systems/idempotent-receiver.html)，*Patterns of Distributed Systems*，Martin Fowler，2023。
+15. <a id="ref-15"></a> Malcolm Featonby，[“Making Retries Safe with Idempotent APIs”](https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/)，Amazon Builders’ Library，访问：2026-09-21。
 
-16. <a id="ref-16"></a> Amazon Web Services，[“Control and limit retry calls”](https://docs.aws.amazon.com/wellarchitected/2022-03-31/framework/rel_mitigate_interaction_failure_limit_retries.html)，*AWS Well-Architected Framework*，2022。
+16. <a id="ref-16"></a> Unmesh Joshi，[“Idempotent Receiver”](https://martinfowler.com/articles/patterns-of-distributed-systems/idempotent-receiver.html)，*Patterns of Distributed Systems*，Martin Fowler，2023。
 
-17. <a id="ref-17"></a> Apache RocketMQ，[“消费重试”](https://rocketmq.apache.org/zh/docs/featureBehavior/10consumerretrypolicy/)，Apache RocketMQ 中文文档，访问：2026-09-21。
+17. <a id="ref-17"></a> Amazon Web Services，[“Control and limit retry calls”](https://docs.aws.amazon.com/wellarchitected/2022-03-31/framework/rel_mitigate_interaction_failure_limit_retries.html)，*AWS Well-Architected Framework*，2022。
 
-18. <a id="ref-18"></a> Apache RocketMQ，[“消息发送重试和流控机制”](https://rocketmq.apache.org/zh/docs/featureBehavior/05sendretrypolicy/)，Apache RocketMQ 中文文档，访问：2026-09-21。
+18. <a id="ref-18"></a> Apache RocketMQ，[“消费重试”](https://rocketmq.apache.org/zh/docs/featureBehavior/10consumerretrypolicy/)，Apache RocketMQ 中文文档，访问：2026-09-21。
 
-19. <a id="ref-19"></a> Alibaba，[“热点参数限流”](https://sentinelguard.io/zh-cn/docs/parameter-flow-control.html)，Sentinel 中文文档，访问：2026-09-21。
+19. <a id="ref-19"></a> Apache RocketMQ，[“消息发送重试和流控机制”](https://rocketmq.apache.org/zh/docs/featureBehavior/05sendretrypolicy/)，Apache RocketMQ 中文文档，访问：2026-09-21。
 
-20. <a id="ref-20"></a> Google SRE，[“Reliable Product Launches at Scale”](https://sre.google/sre-book/reliable-product-launches/)，*Site Reliability Engineering*，Google，2017。
+20. <a id="ref-20"></a> Alibaba，[“热点参数限流”](https://sentinelguard.io/zh-cn/docs/parameter-flow-control.html)，Sentinel 中文文档，访问：2026-09-21。
 
-21. <a id="ref-21"></a> 腾讯云, “Redis 命令规范”, 腾讯云文档, https://intl.cloud.tencent.com/zh/document/product/239/56004.
+21. <a id="ref-21"></a> Google SRE，[“Reliable Product Launches at Scale”](https://sre.google/sre-book/reliable-product-launches/)，*Site Reliability Engineering*，Google，2017。

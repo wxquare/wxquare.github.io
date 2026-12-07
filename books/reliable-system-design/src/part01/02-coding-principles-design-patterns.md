@@ -1047,4 +1047,4 @@ PR 模板也不应只要求 Author 勾选“已测试”。对涉及核心链路
 
 7. <a id="ref-7"></a> Google, “The Standard of Code Review”, [原始资料](https://google.github.io/eng-practices/review/reviewer/standard.html)。
 
-8. <a id="ref-8"></a> Michael Feathers, *Working Effectively with Legacy Code*, Prentice Hall, 2004, [原始资料](https://www.pearson.com/en-us/subject-catalog/p/working-effectively-with-legacy-code/P200000000297)。
+8. <a id="ref-8"></a> Michael Feathers, *Working Effectively with Legacy Code*, Prentice Hall, 2004, [原始资料](https://www.informit.com/store/working-effectively-with-legacy-code-9780131177055)。

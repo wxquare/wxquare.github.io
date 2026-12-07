@@ -75,7 +75,7 @@ Hector Garcia-Molina 和 Kenneth Salem 在 Sagas 论文中讨论长生命周期�
 | 运行成本 | 每个实例事件数、调度扫描量、存储增长量 | 长流程平台是否可持续运行 |
 | 业务结果 | 订单关闭准确率、退款差异量、发布投影滞后 | 用户看到的结果是否符合权威事实 |
 
-中国信通院《分布式系统稳定性建设指南》把稳定性建设拆成目标、架构、容量、运维和安全等维度，强调稳定性不能只靠某一个组件提供。[[20]](#ref-20) 对长生命周期流程而言，这个结论可以转化为：流程引擎的可用性不是流程正确性的全部，流程还要有状态不变量、恢复入口、指标、告警、对账和人工责任人。换言之，平台在线不等于业务流程已经收敛。
+中国信通院《分布式系统稳定性建设指南》把稳定性建设拆成目标、架构、容量、运维和安全等维度，强调稳定性不能只靠某一个组件提供。[[5]](#ref-5) 对长生命周期流程而言，这个结论可以转化为：流程引擎的可用性不是流程正确性的全部，流程还要有状态不变量、恢复入口、指标、告警、对账和人工责任人。换言之，平台在线不等于业务流程已经收敛。
 
 1. 业务对象是否会跨多个阶段长期存在，而不是在一次请求内结束？
 2. 是否存在用户、人工或外部系统造成的真实等待？
@@ -94,7 +94,7 @@ Hector Garcia-Molina 和 Kenneth Salem 在 Sagas 论文中讨论长生命周期�
 3. **处理中**：事实尚未确定，系统必须等待回调、查询或人工判断。
 4. **待治理**：自动路径无法安全决定，实例进入人工或对账队列，并有明确 owner 和下一动作。
 
-在结果未知时，不能把技术超时当成业务失败，也不能把接口返回成功当成所有下游都完成。AWS 的幂等 API 指南把“响应丢失但请求可能已生效”作为需要优先解决的场景，并建议使用客户端请求标识和语义等价的重试响应。[[5]](#ref-5) 对长流程而言，这意味着流程实例需要保留外部请求号，并把“查明结果”建模成正式步骤，而不是让调用方盲目重新发起写操作。
+在结果未知时，不能把技术超时当成业务失败，也不能把接口返回成功当成所有下游都完成。AWS 的幂等 API 指南把“响应丢失但请求可能已生效”作为需要优先解决的场景，并建议使用客户端请求标识和语义等价的重试响应。[[6]](#ref-6) 对长流程而言，这意味着流程实例需要保留外部请求号，并把“查明结果”建模成正式步骤，而不是让调用方盲目重新发起写操作。
 
 ## 7.2 主状态、子状态、命令与事件
 
@@ -161,7 +161,7 @@ stateDiagram-v2
 - **事件版本**：描述同一业务对象的事件顺序或事件格式，帮助消费者拒绝迟到事件或做兼容转换。
 - **流程定义版本**：表示这一条流程按照哪套规则运行，保证在途实例不会因为代码发布而突然失去解释能力。
 
-同一个幂等键还要明确作用域。`cancel-123` 是全局唯一，还是只在订单 `order-123` 下唯一？同一个键携带不同参数时，系统应该返回原结果还是拒绝参数冲突？AWS 的实践强调，幂等请求标识需要和请求参数绑定；同一标识代表不同意图时应报校验错误，而不是默默复用旧结果。[[5]](#ref-5)
+同一个幂等键还要明确作用域。`cancel-123` 是全局唯一，还是只在订单 `order-123` 下唯一？同一个键携带不同参数时，系统应该返回原结果还是拒绝参数冲突？AWS 的实践强调，幂等请求标识需要和请求参数绑定；同一标识代表不同意图时应报校验错误，而不是默默复用旧结果。[[6]](#ref-6)
 
 状态更新应使用条件写入。一个简化的实现如下：
 
@@ -181,7 +181,7 @@ WHERE order_id = :order_id
 <a id="535-事件日志不自动等于事件溯源"></a>
 ### 7.2.5 事件日志不自动等于事件溯源
 
-流程通常需要保存事件、审计和执行记录，但这不等于必须把所有业务状态都实现成 Event Sourcing。事件溯源强调把应用状态的全部变化作为事件序列保存，并可以从事件重建过去状态。[[6]](#ref-6) 普通状态机也可以保存迁移日志，只把当前状态作为权威读模型。两者的选择取决于审计、重建、查询、存储和团队能力。
+流程通常需要保存事件、审计和执行记录，但这不等于必须把所有业务状态都实现成 Event Sourcing。事件溯源强调把应用状态的全部变化作为事件序列保存，并可以从事件重建过去状态。[[7]](#ref-7) 普通状态机也可以保存迁移日志，只把当前状态作为权威读模型。两者的选择取决于审计、重建、查询、存储和团队能力。
 
 在大多数订单和审批场景中，推荐先采用“当前状态 + 不可变迁移记录 + 必要事件”的组合：当前状态用于快速判断，迁移记录用于审计与排障，事件用于跨边界传播。只有当历史重建、时间点查询、复杂回放已经成为核心需求时，再认真评估完整事件溯源。否则，事件流会增加版本兼容、隐私清理、重放副作用和查询模型的长期成本。
 
@@ -285,7 +285,7 @@ sequenceDiagram
 4. 金额、数量、币种、状态和时间窗口是否符合业务约束。
 5. 当前状态是否允许接受该事实，还是应查询权威系统或进入人工队列。
 
-消息系统常见的是至少一次投递，消费者必须让重复处理的结果与处理一次相同。Idempotent Consumer 模式建议在数据库事务中记录已处理消息 ID，利用唯一约束吸收重复消息。[[7]](#ref-7) RocketMQ 中文文档也明确提醒，消息系统不能代替业务层去重；业务对重复消费敏感时必须建立业务幂等处理。[[8]](#ref-8)
+消息系统常见的是至少一次投递，消费者必须让重复处理的结果与处理一次相同。Idempotent Consumer 模式建议在数据库事务中记录已处理消息 ID，利用唯一约束吸收重复消息。[[8]](#ref-8) RocketMQ 中文文档也明确提醒，消息系统不能代替业务层去重；业务对重复消费敏感时必须建立业务幂等处理。[[9]](#ref-9)
 
 对于可能乱序的事件，不能按“最后收到的消息覆盖当前状态”。可以使用聚合版本、外部单据版本、单调序列、事件发生时间和领域规则组合判断。无法判断时，宁可保持处理中并查询权威来源，也不要用猜测把流程推进到不可逆状态。事件消费成功只表示当前消费者完成了自己的处理，不表示整个长流程完成。
 
@@ -305,9 +305,9 @@ sequenceDiagram
 
 长流程的一个节点内部，往往还会嵌套大事务。例如订单的“支付确认后创建履约单”，商品的“发布主数据并发送索引事件”，退款的“写入退款单并通知账务”。节点内部要保证业务事实和待发送事件的本地原子性，跨服务部分由编排、消息、补偿和对账负责。
 
-Transactional Outbox 的基本做法是把业务更新和待发送事件写在同一个本地事务中，再由 relay 投递消息；它避免数据库提交和消息发送之间的双写窗口，但 relay 可能在发送成功后、记录已发送前崩溃，因而消费者仍必须幂等。[[9]](#ref-9)[[10]](#ref-10) 这也是为什么 Outbox 不是全局事务，也不是流程引擎；它只解决一个本地事实与事件传播边界。
+Transactional Outbox 的基本做法是把业务更新和待发送事件写在同一个本地事务中，再由 relay 投递消息；它避免数据库提交和消息发送之间的双写窗口，但 relay 可能在发送成功后、记录已发送前崩溃，因而消费者仍必须幂等。[[10]](#ref-10)[[11]](#ref-11) 这也是为什么 Outbox 不是全局事务，也不是流程引擎；它只解决一个本地事实与事件传播边界。
 
-如果业务使用 RocketMQ 事务消息，也要区分本地事务提交与下游消费完成。官方中文文档把事务消息定义为最终一致性，并说明下游消费结果不由生产端事务自动保证。[[11]](#ref-11) 因此，上游流程仍需要消费幂等、失败重试、死信、查询和对账。不同实现路线都不能把“消息发送成功”误写成“所有参与方已经完成”。
+如果业务使用 RocketMQ 事务消息，也要区分本地事务提交与下游消费完成。官方中文文档把事务消息定义为最终一致性，并说明下游消费结果不由生产端事务自动保证。[[12]](#ref-12) 因此，上游流程仍需要消费幂等、失败重试、死信、查询和对账。不同实现路线都不能把“消息发送成功”误写成“所有参与方已经完成”。
 
 ## 7.5 参考架构与运行时选型
 
@@ -341,9 +341,9 @@ flowchart LR
 
 **路线一：数据库状态机。** 把生命周期状态、版本、原因和下一次动作放在业务表或流程表中，由应用服务按照允许迁移表推进。它简单、贴近业务、查询直接，适合阶段有限、等待少、主控方明确的流程。缺点是超时、人工任务、重放、版本迁移和全局观察需要自己建设，状态逻辑容易散落到多个服务。
 
-**路线二：应用层编排器。** 引入一个专门的 Orchestrator 保存主流程和步骤账本，业务服务只负责完成节点动作并返回结果。它适合订单履约、退款执行、发布编排等主控方明确的场景，可以集中处理超时、通知、重试、补偿和查询。代价是编排器本身成为关键系统，必须解决持久化、高可用、幂等、并发、版本和人工接管，否则只是把散落的条件分支搬到一个更大的服务里。Seata 的中文文档把 Saga 描述为长事务解决方案，把 TCC 描述为需要业务方显式实现 Try、Confirm、Cancel 的侵入式方案，这正好说明“分布式事务模式”和“长生命周期流程运行时”仍是两个层次的问题。[[12]](#ref-12)[[13]](#ref-13)[[14]](#ref-14)
+**路线二：应用层编排器。** 引入一个专门的 Orchestrator 保存主流程和步骤账本，业务服务只负责完成节点动作并返回结果。它适合订单履约、退款执行、发布编排等主控方明确的场景，可以集中处理超时、通知、重试、补偿和查询。代价是编排器本身成为关键系统，必须解决持久化、高可用、幂等、并发、版本和人工接管，否则只是把散落的条件分支搬到一个更大的服务里。Seata 的中文文档把 Saga 描述为长事务解决方案，把 TCC 描述为需要业务方显式实现 Try、Confirm、Cancel 的侵入式方案，这正好说明“分布式事务模式”和“长生命周期流程运行时”仍是两个层次的问题。[[13]](#ref-13)[[14]](#ref-14)[[15]](#ref-15)
 
-**路线三：Workflow 引擎。** 把流程状态持久化、长时间等待、定时器、任务队列、重试、历史和人工任务交给专门平台。Temporal 把长时间运行的 Workflow 作为 Durable Execution，强调进程、网络或基础设施故障后可以从持久化历史继续执行。[[15]](#ref-15) BPMN 类平台则更偏向流程定义、任务和组织协作。Workflow 能减少自研运行时的重复工作，但不能自动解决领域事实、权限、不变量、补偿语义和流程版本迁移。引入它意味着团队要学习新的编程模型、部署模型、可观测模型和升级纪律。
+**路线三：Workflow 引擎。** 把流程状态持久化、长时间等待、定时器、任务队列、重试、历史和人工任务交给专门平台。Temporal 把长时间运行的 Workflow 作为 Durable Execution，强调进程、网络或基础设施故障后可以从持久化历史继续执行。[[16]](#ref-16) BPMN 类平台则更偏向流程定义、任务和组织协作。Workflow 能减少自研运行时的重复工作，但不能自动解决领域事实、权限、不变量、补偿语义和流程版本迁移。引入它意味着团队要学习新的编程模型、部署模型、可观测模型和升级纪律。
 
 **路线四：事件驱动协作。** 各领域服务发布事件，由订阅者继续推进自己的局部流程。它适合多团队自治、边界清晰、中心主控方弱的系统。优点是解耦和扩展自然，缺点是全局进度、跨领域审计、人工介入和异常排查更难。事件驱动不等于没有编排，只是把编排责任分散了；当流程需要回答“整体现在是什么状态”时，仍然要建立流程视图或显式协调边界。
 
@@ -409,7 +409,7 @@ PENDING_PAYMENT ──用户取消/支付超时──► CLOSING ──资源释
 PAYMENT_CONFIRMED ──申请售后──► AFTER_SALE_PROCESSING ──退款/换货──► COMPLETED 或 CLOSED
 ```
 
-正常链路中，订单服务先在本地事务里创建订单和支付单，写入 `PENDING_PAYMENT`，并记录支付截止时间。订单服务不应该在 HTTP 请求里等待支付成功。支付服务受理请求后，以支付单号和客户端幂等键保证重复提交不会产生第二笔扣款；成功后写入支付权威事实，并通过 Outbox 或可靠消息传播 `PaymentSucceeded`。Outbox 解决本地订单事实与事件通知之间的双写窗口，但消息 relay 仍可能重复发送，消费者仍需要幂等。[[9]](#ref-9)[[10]](#ref-10)[[7]](#ref-7)
+正常链路中，订单服务先在本地事务里创建订单和支付单，写入 `PENDING_PAYMENT`，并记录支付截止时间。订单服务不应该在 HTTP 请求里等待支付成功。支付服务受理请求后，以支付单号和客户端幂等键保证重复提交不会产生第二笔扣款；成功后写入支付权威事实，并通过 Outbox 或可靠消息传播 `PaymentSucceeded`。Outbox 解决本地订单事实与事件通知之间的双写窗口，但消息 relay 仍可能重复发送，消费者仍需要幂等。[[10]](#ref-10)[[11]](#ref-11)[[8]](#ref-8)
 
 订单消费者收到 `PaymentSucceeded` 时，先检查支付单号、金额、币种、支付状态和订单当前版本，再执行订单状态迁移。迁移成功后，订单服务可以发起履约单创建；履约单创建本身又可能是一个由第 6 章讨论的局部大事务。订单完成支付，并不意味着履约、开票、通知和推荐投影都同步完成，它只表示订单域的支付事实已经确认。
 
@@ -423,7 +423,7 @@ PAYMENT_CONFIRMED ──申请售后──► AFTER_SALE_PROCESSING ──退款
 
 这里没有一个脱离业务的“绝对正确顺序”。电商订单可能规定“支付成功优先，取消需要退款”；票务系统可能规定“座位过期优先，迟到支付自动退款”；金融业务则可能要求进入人工复核。技术实现只能确保竞态被显式记录、只允许合法迁移，并把每种选择绑定到业务规则版本。
 
-如果库存预占已经成功，而支付失败或订单取消，取消流程不应直接删除订单。订单进入 `CLOSING`，编排器向库存服务发送带 `reservation_id` 的释放命令；库存服务以预占记录和释放动作幂等，释放完成后产生 `InventoryReleased`，订单再推进到 `CLOSED`。如果释放结果未知，流程先查库存预占状态，查询不到可靠事实时进入对账或人工队列。Saga 的补偿不是数据库回滚，而是一个有业务语义的释放、退款、冲正或状态更正动作。[[16]](#ref-16)[[17]](#ref-17)[[18]](#ref-18)[[14]](#ref-14)
+如果库存预占已经成功，而支付失败或订单取消，取消流程不应直接删除订单。订单进入 `CLOSING`，编排器向库存服务发送带 `reservation_id` 的释放命令；库存服务以预占记录和释放动作幂等，释放完成后产生 `InventoryReleased`，订单再推进到 `CLOSED`。如果释放结果未知，流程先查库存预占状态，查询不到可靠事实时进入对账或人工队列。Saga 的补偿不是数据库回滚，而是一个有业务语义的释放、退款、冲正或状态更正动作。[[17]](#ref-17)[[18]](#ref-18)[[19]](#ref-19)[[15]](#ref-15)
 
 <a id="542-商品审核驳回重提和发布投影"></a>
 ### 7.6.2 商品：审核、驳回、重提和发布投影
@@ -459,7 +459,7 @@ PUBLISHED ──违规/商家下架──► UNPUBLISHED ──重新审核─�
 
 退款单应拥有独立的生命周期，例如 `REQUESTED`、`UNDER_REVIEW`、`SUBMITTED_TO_CHANNEL`、`CHANNEL_UNKNOWN`、`REFUNDED`、`FAILED_NEEDS_REVIEW`。`SUBMITTED_TO_CHANNEL` 不是 `REFUNDED`，因为渠道受理成功并不代表资金已入账。超时后应先查渠道，以退款单号、外部请求号和金额确认结果；只有在确认失败时才允许重新提交，重新提交仍必须使用同一业务幂等键或渠道幂等标识。
 
-当退款成功而优惠回补失败，流程不能回滚资金，也不能把退款单标成失败。更合理的做法是保持资金事实为已退款，单独创建权益回补任务，并在对账表中记录“资金已完成、权益待收敛”。这正是长流程和大事务组合的典型边界：不可逆节点完成后，后续动作必须围绕已发生事实向前恢复或人工治理，而不是假装可以恢复世界原状。[[17]](#ref-17)[[19]](#ref-19)
+当退款成功而优惠回补失败，流程不能回滚资金，也不能把退款单标成失败。更合理的做法是保持资金事实为已退款，单独创建权益回补任务，并在对账表中记录“资金已完成、权益待收敛”。这正是长流程和大事务组合的典型边界：不可逆节点完成后，后续动作必须围绕已发生事实向前恢复或人工治理，而不是假装可以恢复世界原状。[[18]](#ref-18)[[20]](#ref-20)
 
 三个案例的共同模型是：对象有稳定 ID，状态迁移有守卫，等待有截止时间，外部副作用有请求号，人工动作有权限和审计，失败后有查询、补偿、对账或人工出口。不同之处只是权威事实、不可逆节点和允许的终态不同。方法论应抽取共同结构，不应把“订单状态”“商品状态”“退款状态”硬塞进一套没有领域含义的通用枚举。
 
@@ -541,7 +541,7 @@ flowchart TD
 | 补偿失败 | 资源释放、退款回补失败 | 持久化补偿任务并告警 | 直接把主流程标成功 |
 | 定义不兼容 | 新版本无法解释旧实例 | 按版本运行或受控迁移 | 用新代码强行重放旧数据 |
 
-AWS 的 Saga 指南把失败路径分成向前恢复和向后补偿：基础设施暂时失败时可以重试并继续，业务拒绝时才根据业务语义执行补偿。[[16]](#ref-16) Microsoft 的补偿事务模式也强调，补偿动作不一定按原步骤的严格逆序执行，且不一定能把系统恢复到原始状态；补偿顺序和动作要由业务规则决定。[[17]](#ref-17)[[19]](#ref-19) 因此，“失败就回滚”不是长流程的通用答案。
+AWS 的 Saga 指南把失败路径分成向前恢复和向后补偿：基础设施暂时失败时可以重试并继续，业务拒绝时才根据业务语义执行补偿。[[17]](#ref-17) Microsoft 的补偿事务模式也强调，补偿动作不一定按原步骤的严格逆序执行，且不一定能把系统恢复到原始状态；补偿顺序和动作要由业务规则决定。[[18]](#ref-18)[[20]](#ref-20) 因此，“失败就回滚”不是长流程的通用答案。
 
 <a id="572-结果未知必须先查不要盲目重做"></a>
 <a id="772-结果未知必须先查不要盲目重做"></a>
@@ -555,7 +555,7 @@ AWS 的 Saga 指南把失败路径分成向前恢复和向后补偿：基础设�
 4. 只有确认原动作未生效或业务规则允许安全重试时，才发起同一幂等意图的重试。
 5. 查询结果确认后，再推进状态机，并把证据写入流程历史。
 
-这样，流程的重试目标不是“重新执行一遍代码”，而是“让原有业务意图获得一个可解释结果”。AWS Builders’ Library 对此给出的工程经验是：客户端提供唯一请求标识，服务端把标识与请求参数和资源创建结果绑定，重试时返回语义等价结果。[[5]](#ref-5) 这比只在客户端加一个重试循环可靠得多。
+这样，流程的重试目标不是“重新执行一遍代码”，而是“让原有业务意图获得一个可解释结果”。AWS Builders’ Library 对此给出的工程经验是：客户端提供唯一请求标识，服务端把标识与请求参数和资源创建结果绑定，重试时返回语义等价结果。[[6]](#ref-6) 这比只在客户端加一个重试循环可靠得多。
 
 ### 7.7.3 对账、补偿与受控重放
 
@@ -578,7 +578,7 @@ external_request_id
 process_definition_version
 ```
 
-重点关注在途实例数量、各状态年龄、最老等待时间、重试次数、未知结果时长、补偿队列年龄、人工任务逾期量、版本冲突和对账差异，而不是只看某个 RPC 的成功率。中国信通院的稳定性建设指南强调要把稳定性目标落到评价指标和治理路径上；在长流程里，最有价值的告警应能直接回答“哪一类业务对象、卡在哪个步骤、影响什么、谁负责下一步”。[[20]](#ref-20)
+重点关注在途实例数量、各状态年龄、最老等待时间、重试次数、未知结果时长、补偿队列年龄、人工任务逾期量、版本冲突和对账差异，而不是只看某个 RPC 的成功率。中国信通院的稳定性建设指南强调要把稳定性目标落到评价指标和治理路径上；在长流程里，最有价值的告警应能直接回答“哪一类业务对象、卡在哪个步骤、影响什么、谁负责下一步”。[[5]](#ref-5)
 
 <a id="574-事件重放不等于命令重做"></a>
 <a id="774-事件重放不等于命令重做"></a>
@@ -723,34 +723,34 @@ process_definition_version
 
 4. <a id="ref-4"></a> 周志明，〈分布式事务〉，《凤凰架构：构建可靠的大型分布式系统》，2021。[凤凰架构在线章节](https://icyfenix.cn/architect-perspective/general-architecture/transaction/distributed.html)。
 
-5. <a id="ref-5"></a> Malcolm Featonby, “Making retries safe with idempotent APIs”, *Amazon Builders’ Library*, 2021. [Amazon Builders’ Library](https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/)。
+5. <a id="ref-5"></a> 中国信息通信研究院云计算与大数据研究所，《分布式系统稳定性建设指南（2022年）》，2022。[中国信通院官方 PDF](https://www.caict.ac.cn/kxyj/qwfb/ztbg/202206/P020220621683623705917.pdf)。
 
-6. <a id="ref-6"></a> Martin Fowler, “Event Sourcing”, 2005. [martinfowler.com](https://martinfowler.com/eaaDev/EventSourcing.html).
+6. <a id="ref-6"></a> Malcolm Featonby, “Making retries safe with idempotent APIs”, *Amazon Builders’ Library*, 2021. [Amazon Builders’ Library](https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/)。
 
-7. <a id="ref-7"></a> Chris Richardson, “Pattern: Idempotent Consumer”, *Microservices Patterns*, [microservices.io](https://microservices.io/patterns/communication-style/idempotent-consumer.html)，访问日期：2026-09-21。
+7. <a id="ref-7"></a> Martin Fowler, “Event Sourcing”, 2005. [martinfowler.com](https://martinfowler.com/eaaDev/EventSourcing.html).
 
-8. <a id="ref-8"></a> Apache RocketMQ，〈基本最佳实践〉，[Apache RocketMQ 中文文档](https://rocketmq.apache.org/zh/docs/4.x/bestPractice/01bestpractice/)，访问日期：2026-09-21。
+8. <a id="ref-8"></a> Chris Richardson, “Pattern: Idempotent Consumer”, *Microservices Patterns*, [microservices.io](https://microservices.io/patterns/communication-style/idempotent-consumer.html)，访问日期：2026-09-21。
 
-9. <a id="ref-9"></a> AWS Prescriptive Guidance, “Transactional outbox pattern”, [AWS Prescriptive Guidance](https://docs.aws.amazon.com/prescriptive-guidance/latest/cloud-design-patterns/transactional-outbox.html)，访问日期：2026-09-21。
+9. <a id="ref-9"></a> Apache RocketMQ，〈基本最佳实践〉，[Apache RocketMQ 中文文档](https://rocketmq.apache.org/zh/docs/4.x/bestPractice/01bestpractice/)，访问日期：2026-09-21。
 
-10. <a id="ref-10"></a> Chris Richardson, “Pattern: Transactional outbox”, *Microservices Patterns*, [microservices.io](https://microservices.io/patterns/data/transactional-outbox)，访问日期：2026-09-21。
+10. <a id="ref-10"></a> AWS Prescriptive Guidance, “Transactional outbox pattern”, [AWS Prescriptive Guidance](https://docs.aws.amazon.com/prescriptive-guidance/latest/cloud-design-patterns/transactional-outbox.html)，访问日期：2026-09-21。
 
-11. <a id="ref-11"></a> Apache RocketMQ，〈事务消息〉，[Apache RocketMQ 中文文档](https://rocketmq.apache.org/zh/docs/featureBehavior/04transactionmessage/)，访问日期：2026-09-21。
+11. <a id="ref-11"></a> Chris Richardson, “Pattern: Transactional outbox”, *Microservices Patterns*, [microservices.io](https://microservices.io/patterns/data/transactional-outbox)，访问日期：2026-09-21。
 
-12. <a id="ref-12"></a> Apache Seata，〈Seata 是什么？〉，Apache Seata v2.6，[Apache Seata 中文文档](https://seata.apache.org/zh-cn/docs/overview/what-is-seata/)，访问日期：2026-09-21。
+12. <a id="ref-12"></a> Apache RocketMQ，〈事务消息〉，[Apache RocketMQ 中文文档](https://rocketmq.apache.org/zh/docs/featureBehavior/04transactionmessage/)，访问日期：2026-09-21。
 
-13. <a id="ref-13"></a> Apache Seata，〈Seata TCC 模式〉，[Apache Seata 中文文档](https://seata.apache.org/zh-cn/docs/next/user/mode/tcc/)，访问日期：2026-09-21。
+13. <a id="ref-13"></a> Apache Seata，〈Seata 是什么？〉，Apache Seata v2.6，[Apache Seata 中文文档](https://seata.apache.org/zh-cn/docs/overview/what-is-seata/)，访问日期：2026-09-21。
 
-14. <a id="ref-14"></a> Apache Seata，〈Seata Saga 模式〉，[Apache Seata 中文文档](https://seata.apache.org/zh-cn/docs/user/mode/saga/)，访问日期：2026-09-21。
+14. <a id="ref-14"></a> Apache Seata，〈Seata TCC 模式〉，[Apache Seata 中文文档](https://seata.apache.org/zh-cn/docs/next/user/mode/tcc/)，访问日期：2026-09-21。
 
-15. <a id="ref-15"></a> Temporal, “Temporal Platform Documentation”, [Temporal Documentation](https://docs.temporal.io/)，访问日期：2026-09-21。
+15. <a id="ref-15"></a> Apache Seata，〈Seata Saga 模式〉，[Apache Seata 中文文档](https://seata.apache.org/zh-cn/docs/user/mode/saga/)，访问日期：2026-09-21。
 
-16. <a id="ref-16"></a> AWS Prescriptive Guidance, “Saga patterns”, [AWS Prescriptive Guidance](https://docs.aws.amazon.com/prescriptive-guidance/latest/cloud-design-patterns/saga-patterns.html)，访问日期：2026-09-21。
+16. <a id="ref-16"></a> Temporal, “Temporal Platform Documentation”, [Temporal Documentation](https://docs.temporal.io/)，访问日期：2026-09-21。
 
-17. <a id="ref-17"></a> Microsoft, “Compensating Transaction Pattern”, *Azure Architecture Center*, [Microsoft Learn](https://learn.microsoft.com/en-us/azure/architecture/patterns/compensating-transaction)，访问日期：2026-09-21。
+17. <a id="ref-17"></a> AWS Prescriptive Guidance, “Saga patterns”, [AWS Prescriptive Guidance](https://docs.aws.amazon.com/prescriptive-guidance/latest/cloud-design-patterns/saga-patterns.html)，访问日期：2026-09-21。
 
-18. <a id="ref-18"></a> Microsoft，〈Saga 模式〉，《Azure Architecture Center》，[Microsoft Learn 中文](https://learn.microsoft.com/zh-cn/azure/architecture/patterns/saga)，访问日期：2026-09-21。
+18. <a id="ref-18"></a> Microsoft, “Compensating Transaction Pattern”, *Azure Architecture Center*, [Microsoft Learn](https://learn.microsoft.com/en-us/azure/architecture/patterns/compensating-transaction)，访问日期：2026-09-21。
 
-19. <a id="ref-19"></a> Microsoft，〈补偿事务模式〉，《Azure Architecture Center》，[Microsoft Learn 中文](https://learn.microsoft.com/zh-cn/azure/architecture/patterns/compensating-transaction)，访问日期：2026-09-21。
+19. <a id="ref-19"></a> Microsoft，〈Saga 模式〉，《Azure Architecture Center》，[Microsoft Learn 中文](https://learn.microsoft.com/zh-cn/azure/architecture/patterns/saga)，访问日期：2026-09-21。
 
-20. <a id="ref-20"></a> 中国信息通信研究院云计算与大数据研究所，《分布式系统稳定性建设指南（2022年）》，2022。[中国信通院官方 PDF](https://www.caict.ac.cn/kxyj/qwfb/ztbg/202206/P020220621683623705917.pdf)。
+20. <a id="ref-20"></a> Microsoft，〈补偿事务模式〉，《Azure Architecture Center》，[Microsoft Learn 中文](https://learn.microsoft.com/zh-cn/azure/architecture/patterns/compensating-transaction)，访问日期：2026-09-21。

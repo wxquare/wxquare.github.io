@@ -204,6 +204,21 @@ class DiagramAcceptanceTest(unittest.TestCase):
             path.write_text(text + '2. <a id="ref-2"></a> [未用](https://example.com/2)\n')
             self.assertTrue(any("未被正文" in e for e in MODULE.validate_citation_numbers(path)))
 
+    def test_first_use_citation_order_ignores_repeats_and_code(self):
+        bibliography = '\n## 1.9 参考资料\n' + ''.join(f'{n}. <a id="ref-{n}"></a> [来源](https://example.com/{n})\n' for n in (1, 2, 3))
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'chapter.md'
+            path.write_text('正文[[1]](#ref-1)[[3]](#ref-3)[[2]](#ref-2)' + bibliography)
+            self.assertTrue(any('首次' in e for e in MODULE.validate_citation_numbers(path)))
+            path.write_text('正文[[1]](#ref-1)[[2]](#ref-2)[[1]](#ref-1)[[3]](#ref-3)\n```text\n[[9]](#ref-9)\n```\n' + bibliography)
+            self.assertEqual(MODULE.validate_citation_numbers(path), [])
+
+    def test_reference_count_alone_does_not_warn(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'chapter.md'
+            path.write_text('# 第1章\nADR\n|约束|方案|\n|---|---|\n|非负|守卫|\n')
+            self.assertFalse(any('参考资料' in w for w in MODULE._chapter_warnings(path, path.read_text())))
+
     def test_duplicate_and_dangling_reference_anchors_fail(self):
         text = '# 第1章\n论点[[1]](#ref-7)。\n## 1.9 参考资料\n1. <a id="ref-1"></a> [来源](https://example.com/1)\n2. <a id="ref-1"></a> [重复](https://example.com/2)\n'
         with tempfile.TemporaryDirectory() as tmp:
