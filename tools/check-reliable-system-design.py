@@ -259,12 +259,20 @@ def diagram_sections(path: Path) -> List[Dict[str, object]]:
 
 
 def validate_diagram_coverage(path: Path) -> List[str]:
+    """Validate existing figures without requiring decorative figures per H2."""
     errors = []
     for section in diagram_sections(path):
         label = f"{path}:{section['line']}: {section['heading']}"
-        if not section["figures"]:
-            errors.append(f"{label}：二级小节缺少有效图")
         errors.extend(f"{label}：{issue}" for issue in section["issues"])
+    for kind, language, content, line, _ in markdown_blocks(path.read_text(encoding="utf-8")):
+        if kind == "line" and re.match(r"^图 \d+-\d+：[^\n]*的关键关系。\s*$", content):
+            errors.append(f"{path}:{line}: 图注需说明机制或结论，不能只复述标题")
+        if kind == "fence" and language == "mermaid":
+            labels = re.findall(r'\["([^"\n]+)"\]', content)
+            stems = [re.sub(r"的(?:约束|机制|验证)$", "", label) for label in labels]
+            if (len(labels) == 3 and len(set(stems)) == 1
+                    and [label[len(stems[0]):] for label in labels] == ["的约束", "的机制", "的验证"]):
+                errors.append(f"{path}:{line}: Mermaid 占位链缺少具体信息")
     return errors
 
 

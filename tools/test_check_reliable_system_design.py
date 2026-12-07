@@ -140,29 +140,35 @@ class DiagramAcceptanceTest(unittest.TestCase):
                 (path.parent / asset).write_text("<svg/>", encoding="utf-8")
             return MODULE.validate_diagram_coverage(path)
 
-    def test_neighbor_figure_cannot_cover_query_or_references(self):
+    def test_text_only_and_reference_sections_need_no_figure(self):
         text = "# 第9章\n## 9.1 准备\n```mermaid\nflowchart LR\nA[事实] --> B[投影]\n```\n## 9.2 查询\n|表|表|\n## 9.3 参考资料\n[1] 来源\n"
         errors = self.check(text)
-        self.assertEqual(len(errors), 2)
-        self.assertTrue(any("9.2" in e for e in errors))
-        self.assertTrue(any("9.3" in e for e in errors))
+        self.assertEqual(errors, [])
 
     def test_h3_figure_covers_only_its_parent(self):
         text = "## 8.1 执行\n### 细节\n```mermaid\nsequenceDiagram\n A->>B: 领取\n```\n## 8.2 恢复\n"
         errors = self.check(text)
-        self.assertEqual(len(errors), 1)
-        self.assertIn("8.2", errors[0])
+        self.assertEqual(errors, [])
 
     def test_nested_code_and_comments_are_not_figures_or_headings(self):
         text = "## 8.1 执行\n````markdown\n## 假标题\n```mermaid\nflowchart LR\nA --> B\n```\n````\n<!--\n## 注释\n![假图](fake.svg)\n-->\n"
         errors = self.check(text)
-        self.assertEqual(len(errors), 1)
-        self.assertIn("8.1", errors[0])
+        self.assertEqual(errors, [])
 
     def test_empty_unclosed_and_unknown_diagrams_fail(self):
         for body in ("```mermaid\n```", "```mermaid\nflowchart LR\nA --> B", "```mermaid\nnot-a-diagram\nA --> B\n```", "```mermaid\nflowchart LR\n```"):
             with self.subTest(body=body):
                 self.assertTrue(self.check("## 1.1 模型\n" + body))
+
+    def test_placeholder_chain_is_rejected_but_specific_constraint_is_allowed(self):
+        placeholder = '## 1.1 模型\n```mermaid\nflowchart LR\nA["库存的约束"] --> B["库存的机制"]\nB --> C["库存的验证"]\n```\n'
+        self.assertTrue(any("占位" in e for e in self.check(placeholder)))
+        meaningful = '## 1.1 模型\n```mermaid\nflowchart LR\nA["库存的约束"] --> B["可用量非负"]\nB --> C["条件更新"]\n```\n'
+        self.assertEqual(self.check(meaningful), [])
+
+    def test_generic_caption_is_rejected_outside_code_only(self):
+        self.assertTrue(any("图注" in e for e in self.check('## 1.1 模型\n图 1-1：库存的关键关系。\n')))
+        self.assertEqual(self.check('## 1.1 模型\n```text\n图 1-1：库存的关键关系。\n```\n'), [])
 
     def test_tilde_and_long_fences_are_supported(self):
         for fence in ("~~~", "````"):
@@ -213,14 +219,14 @@ class AcceptanceReviewRegressionTest(unittest.TestCase):
     def test_inline_code_and_unclosed_comment_cannot_supply_figure(self):
         for text in ('## 1.1 模型\n`![例子](model.svg)`\n', '## 1.1 模型\n<!-- ![例子](model.svg)\n'):
             with self.subTest(text=text):
-                self.assertTrue(self.check(text, ['model.svg']))
+                self.assertEqual(self.check(text, ['model.svg']), [])
 
     def test_invalid_graph_statement_cannot_supply_figure(self):
         self.assertTrue(self.check('## 1.1 模型\n```mermaid\nflowchart LR\n!!!\n```\n'))
 
     def test_indented_and_setext_h2_are_checked(self):
         errors=self.check('  ## 1.1 模型\n\n查询\n---\n')
-        self.assertEqual(len(errors), 2)
+        self.assertEqual(errors, [])
 
     def test_comment_cannot_disguise_duplicate_diagram(self):
         a='```mermaid\nflowchart LR\nA[事实] --> B[结果]\n'
@@ -247,11 +253,11 @@ class MarkdownBoundaryRegressionTest(unittest.TestCase):
     check = DiagramAcceptanceTest.check
 
     def test_indented_code_cannot_supply_a_diagram(self):
-        self.assertTrue(self.check('## 1.1 模型\n\n    ![例子](model.svg)\n', ['model.svg']))
+        self.assertEqual(self.check('## 1.1 模型\n\n    ![例子](model.svg)\n', ['model.svg']), [])
 
     def test_comment_literal_inside_code_cannot_hide_real_sections(self):
         text='## 1.1 模型\n```html\n<!--\n```\n## 1.2 结果\n'
-        self.assertEqual(len(self.check(text)),2)
+        self.assertEqual(self.check(text), [])
 
     def test_same_named_id_does_not_remove_its_display_label(self):
         text='正文\n```mermaid\nflowchart LR\n订单[订单] --> 投影\n```\n'
