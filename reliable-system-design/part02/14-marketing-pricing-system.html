@@ -35,7 +35,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-7501f610.js";
+            window.path_to_searchindex_js = "../searchindex-aa9894d8.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-cb078a04.js"></script>
@@ -178,7 +178,9 @@
                 <div id="mdbook-content" class="content">
                     <main>
                         <h1 id="第-14-章-营销与计价系统权益约束价格承诺与资损控制"><a class="header" href="#第-14-章-营销与计价系统权益约束价格承诺与资损控制">第 14 章 营销与计价系统：权益约束、价格承诺与资损控制</a></h1>
-<p>营销与计价共同决定用户可以获得什么权益、需要支付多少，但权益预占和金额计算拥有不同的状态与事实边界。</p>
+<blockquote>
+<p><strong>本章结论</strong>：营销确认权益资格与预算，计价解释每项费用，订单保存顾客接受的报价。冻结、核销与退款沿原意图和分摊查询，才能在重复提交或部分退款时守住资金上限。</p>
+</blockquote>
 <h2 id="141-问题定义与金额权益约束"><a class="header" href="#141-问题定义与金额权益约束">14.1 问题定义与金额、权益约束</a></h2>
 <p><a id="1311-先定义交易事实再定义服务"></a></p>
 <h3 id="1411-先定义交易事实再定义服务"><a class="header" href="#1411-先定义交易事实再定义服务">14.1.1 先定义交易事实，再定义服务</a></h3>
@@ -194,7 +196,7 @@
 <blockquote>
 <p>营销系统发布可版本化的权益规则并管理有限权益的生命周期；计价系统读取基础价格事实，选择合法权益，计算价格组件并生成快照；订单系统保存快照引用和交易状态；支付系统只接受与快照一致的应付金额。</p>
 </blockquote>
-<p>这个定义借鉴领域驱动设计中的统一语言、限界上下文和模型边界思想。<a href="#ref-1">[1]</a><a href="#ref-2">[2]</a> 它也符合企业应用架构中“领域逻辑不能被数据库字段和远程调用隐式取代”的原则：分层不是把代码机械地分成 Controller、Service、DAO，而是让业务规则在能够表达业务概念的位置上保持内聚。<a href="#ref-3">[3]</a></p>
+<p>这个定义借鉴领域驱动设计中的统一语言、限界上下文和模型边界思想。<a href="#ref-1">[1]</a><a href="#ref-2">[2]</a> Fowler 用 Domain Model 表达领域的行为与数据，用 Service Layer 定义应用操作边界。<a href="#ref-3">[3]</a> 本章将营销规则放在对应的领域对象中，让接口负责协调请求与结果。</p>
 <p><a id="1312-业务范围与不做什么"></a></p>
 <h3 id="1412-业务范围与不做什么"><a class="header" href="#1412-业务范围与不做什么">14.1.2 业务范围与不做什么</a></h3>
 <p>本章覆盖以下场景：</p>
@@ -270,7 +272,7 @@
 </tbody>
 </table>
 </div>
-<p>促销研究从消费者对公平交易的感知讨论门槛和封顶优惠；本章将其转译为工程约束：规则应显式保存触发条件、展示文案和最终价影响，系统应能重放同一条件下的决策，而不是只保存一个折扣数字。<a href="#ref-7">[7]</a> 个性化价格研究则提醒工程团队，收入、转化、公平和福利不是同一个目标函数；如果产品选择个性化定价，至少要保存资格版本、价格范围和审计解释。<a href="#ref-4">[4]</a></p>
+<p>Yi 等研究消费者如何评价门槛与封顶促销的公平性。<a href="#ref-7">[7]</a> 本章由此把触发条件、展示文案和最终价影响写入规则，便于重放一次决策。Kallus 与 Zhou 分析了个性化定价中的收益、公平、福利与资源可及性。<a href="#ref-4">[4]</a> 本例在启用个性化价格时，另存资格版本、价格范围和审计说明。</p>
 <p><a id="1316-典型反模式"></a></p>
 <h3 id="1416-典型反模式"><a class="header" href="#1416-典型反模式">14.1.6 典型反模式</a></h3>
 <p><strong>反模式一：一个 <code>discount_amount</code> 字段走遍所有服务。</strong> 它无法表达多张券的来源、顺序、适用行和部分退款，最终所有服务都在猜这个数字的含义。改法是组件化，并在订单中保存组件和分摊。</p>
@@ -292,7 +294,7 @@ erDiagram
 <p>建模先确定谁能够承诺权益，再判断是否需要独立服务。共享存储可以降低调用成本，但写入仍须经过所有者的规则；若跨域直接更新表，故障恢复便无法确定哪一方有权撤销。</p>
 <p><a id="1321-统一语言与核心对象"></a>
 <a id="1421-统一语言与核心对象"></a>
-新功能进入系统前，产品、运营、客服、财务和研发应先对以下对象达成一致。美团关于互联网业务 DDD 的实践指出，复杂系统的腐化常常不是因为少了一个技术组件，而是模型与代码逐渐脱离业务语言，导致边界低内聚、高耦合。<a href="#ref-8">[8]</a> 在交易场景中，最危险的词是“优惠”“价格”“库存”这类看似人人理解、实际上每个团队含义不同的词。</p>
+新功能进入系统前，产品、运营、客服、财务和研发应先对以下对象达成一致。美团以抽奖服务说明如何将领域模型落实到代码，并讨论简单业务采用其他实现的条件。<a href="#ref-8">[8]</a> 本例先统一“优惠”“价格”“库存”在各域的定义，减少结算和财务对同一字段的歧义。</p>
 <div class="table-wrapper">
 <table>
 <thead>
@@ -319,7 +321,7 @@ erDiagram
 <p><a id="1327-什么时候不需要统一计价中心"></a>
 <a id="1427-什么时候不需要统一计价中心"></a>
 统一计价不是默认答案。以下情况可以暂时保留简单实现：商品只有一个币种和固定价；没有用户差异化；只有一种不叠加的折扣；没有平台/商家分摊；订单生命周期短且不支持部分退款；价格变化不会跨服务产生资金影响。在这种场景中，单体内的领域服务和数据库事务可能比远程计价服务更容易保证正确。</p>
-<p>当出现下列任意两个信号时，再考虑拆分或建设统一引擎：同一价格逻辑在商品、购物车、订单和支付中复制；新增优惠要修改多个服务；客服无法解释价格；退款只能按总额估算；促销预算需要按出资方结算；供应商报价和固定价共存；大促时营销和计价分别扩容却互相放大流量。架构演进的目标是消除真实的变化耦合，而不是把每张表都变成微服务。</p>
+<p>可以用下列信号判断是否值得提取统一引擎，并比较损失、变更频率和跨域维护成本：同一价格逻辑在商品、购物车、订单和支付中复制；新增优惠要修改多个服务；客服无法解释价格；退款只能按总额估算；促销预算需要按出资方结算；供应商报价和固定价共存；大促时营销和计价分别扩容却互相放大流量。架构演进的目标是消除真实的变化耦合，而不是把每张表都变成微服务。</p>
 <h3 id="1422-活动配置发放与用户权益"><a class="header" href="#1422-活动配置发放与用户权益">14.2.2 活动配置、发放与用户权益</a></h3>
 <p>活动配置产生用户权益，两者应分别保存版本和状态。发放任务失败只重试缺失的权益记录，不能以重新发布活动代替补发；已产生的权益必须继续引用原发放依据。</p>
 <p><a id="1341-优惠券积分活动和补贴不是四套孤立-crud"></a>
@@ -399,7 +401,7 @@ erDiagram
   "explain": "商品小计达到 10000 分，且用户为会员"
 }
 </code></pre>
-<p>美团外卖营销实践把领域对象、策略模式和领域事件结合起来处理复杂营销逻辑，说明营销代码的可维护性来自业务语义的组织，而不只是把 if-else 换成工厂类。<a href="#ref-10">[10]</a> 本章的推导是：资格、组合和资金分摊分别建模，才可以在不改变券生命周期的情况下替换组合算法，也可以在不改变计价层的情况下增加新的券类型。</p>
+<p>美团外卖营销的返奖示例用工厂方法创建策略、用责任链组织过滤规则，并用状态模式表达返奖进度。<a href="#ref-10">[10]</a> 本章据此将资格、组合和资金分摊分别建模：替换组合算法时不必改变券生命周期，新增券类型时保留既有的计价接口。</p>
 <p><a id="1343-优惠叠加互斥与最优组合"></a>
 <a id="14210-优惠叠加互斥与最优组合"></a>
 优惠组合不能简单按“折扣金额最大”求解，因为业务还要约束顺序、互斥、同组最多一个、平台券和商家券的共同使用，以及是否允许覆盖运费。可将候选优惠看作带约束的集合选择问题：</p>
@@ -413,7 +415,7 @@ erDiagram
 目标：
   在业务优先级、用户应付金额、商家承担额和体验规则之间选择合法解
 </code></pre>
-<p>求解策略依购物车大小选择：单行和候选很少时可枚举；多行、多店铺时先按互斥组做局部最优，再用分支限界或动态规划搜索；候选过多时保留用户可见的前 K 组，并明确展示“已按当前规则选择最优组合”。不能为了追求理论最优而让结算页在所有活动上做指数级搜索。</p>
+<p>求解策略依购物车大小选择：单行和候选很少时可枚举；多行、多店铺时先按互斥组做局部最优，再用分支限界或动态规划搜索；候选过多时保留用户可见的前 K 组，并明确展示“已在已评估的候选组合中选择最优方案”。不能为了追求理论最优而让结算页在所有活动上做指数级搜索。</p>
 <p>规则顺序要固定并输出：</p>
 <ol>
 <li>确认行和店铺边界，排除不适用商品；</li>
@@ -463,7 +465,7 @@ erDiagram
 <p>本章采用以下不变量：</p>
 <ol>
 <li>任意行的最终价不得小于零，订单应付金额不得小于零；</li>
-<li>行级应付金额之和等于订单应付金额，分摊尾差必须有唯一归属行；</li>
+<li>商品行应付金额之和，加上尚未分摊的订单级净费用或调整，等于订单应付金额；每个尾差单位都有确定的归属行；</li>
 <li>任何优惠组件都不能超过其适用基数和剩余预算；</li>
 <li><code>FROZEN</code> 权益只能由创建它的业务单号确认或释放；</li>
 <li>同一个幂等键和相同请求指纹必须返回相同业务结果；同一个幂等键不能接受不同请求体；</li>
@@ -488,35 +490,27 @@ erDiagram
 </tbody>
 </table>
 </div>
-<p>抢券和预占的热路径可以使用 Redis 脚本做条件检查和计数更新，但 Redis 不是营销账本。脚本只负责在一个热点分片内原子判断，成功后必须写入持久化的 <code>reservation</code> 和事件记录；异步消费者、定时任务和对账程序负责把缓存计数与账本收敛。Redis Lua 脚本在服务端串行执行，能把多键条件更新放在一次原子操作中，但长脚本会阻塞其他请求，且脚本缓存本身不是持久数据库。<a href="#ref-11">[11]</a></p>
-<pre><code class="language-lua">-- KEYS[1] = campaign quota
--- KEYS[2] = user quota
--- ARGV[1] = requested amount
--- ARGV[2] = user limit
--- ARGV[3] = reservation id
-local total = tonumber(redis.call('GET', KEYS[1]) or '0')
-local used = tonumber(redis.call('GET', KEYS[2]) or '0')
-local request = tonumber(ARGV[1])
-local limit = tonumber(ARGV[2])
-
-if total &lt; request then return {0, 'campaign_exhausted'} end
-if used + request &gt; limit then return {0, 'user_limit'} end
-
-redis.call('DECRBY', KEYS[1], request)
-redis.call('INCRBY', KEYS[2], request)
-redis.call('HSET', 'reservation:' .. ARGV[3],
-  'amount', request, 'status', 'FROZEN')
-return {1, 'reserved'}
+<p>营销预占的权威结果落在同一事务内。这里假设活动配额与用户配额能由同一数据库事务保护，数量为有上界的正整数；金额配额另用带币种的最小货币单位。以下为事务伪代码，省略鉴权、数据库方言和死锁退避。热点入口可使用缓存限流，Redis 服务端脚本的执行范围见官方文档<a href="#ref-11">[11]</a>，跨分片预算须另行分配可证明守恒的配额。</p>
+<pre><code class="language-text">校验资源、单位、正整数数量、范围和订单意图；依据不可变输入计算请求指纹
+开启事务；按作用域与 reservation_id 尝试唯一插入操作记录，写入请求指纹
+如果唯一键已被先前提交的记录占用，读取原记录：
+    相同指纹返回已保存结果；不同指纹拒绝复用
+否则按固定顺序锁定活动配额与用户配额：
+    检查活动可用量、个人剩余额度和活动有效期
+    不满足时将本次操作记为 REJECTED，保存原因与结果引用
+    满足时更新两份额度、写冻结流水与待发事件；将本次操作记为 SUCCEEDED，保存冻结标识和结果引用
+提交事务后返回该操作的持久结果
 </code></pre>
-<p>脚本的业务约束是：所有涉及的 Key 必须属于同一 Redis Cluster hash slot；脚本参数不能来自客户端未经验证的价格；返回成功后，应用必须把 <code>reservation_id</code> 和订单幂等键持久化。若持久化失败，不能简单把脚本再执行一次，因为第二次可能重复扣减；应通过状态查询和补偿释放解决“缓存成功、账本未知”的情况。</p>
+<p>并发插入同一操作号时，后到请求等待原事务裁决或回滚后重新读取。响应未知按原预占号查询；读副本暂时查不到时，转权威读取或以相同指纹安全重试。订单接管后逐份绑定，释放只针对仍归该意图或订单的未确认资产。若采用缓存准入后异步入账的设计，应先持久登记原意图，再按原操作号驱动缓存并查询账本未决结果，不能直接对外签发可支付凭证。</p>
 <h3 id="1425-积分账本与逆向恢复"><a class="header" href="#1425-积分账本与逆向恢复">14.2.5 积分账本与逆向恢复</a></h3>
 <p>余额可加速判断，流水解释每次变化。退款是否恢复积分、券和补贴须分别依据原规则，不能仅因金额退回就假定全部权益恢复。恢复动作也可能因过期或资格变化转为人工处理，差异应有明确终态。</p>
 <p><a id="1347-积分账户余额是投影流水是证据"></a>
 <a id="14214-积分账户余额是投影流水是证据"></a>
 积分经常被实现成“余额加减”，但电商交易里至少有赚取、冻结、消费、释放、退还和过期六种动作。账户表可以保存可用、冻结、累计获得和累计消费等投影；真正的证据保存在流水表。每次变更用 <code>entry_id</code> 和 <code>biz_id</code> 唯一约束，方向、数量、过期批次和关联订单写入同一事务。</p>
-<pre><code class="language-text">可用积分 = 历史入账 + 退还 + 释放 - 已消费 - 已过期 - 已冻结
+<pre><code class="language-text">可用积分 = 累计入账 + 累计退还 - 累计确认消费 - 累计失效 - 当前冻结余额
+同一积分从冻结转消费时只减冻结、增累计消费；释放时只减冻结，不另记一次入账
 账户不变量：available &gt;= 0，frozen &gt;= 0
-消费前提：available &gt;= requested
+直接消费或新冻结的前提：available &gt;= requested；确认已冻结积分须核对原冻结归属及剩余冻结量
 释放前提：冻结流水的原始 order_intent_id 与 reservation_id 匹配；已绑定时还需核对 bound_order_id
 </code></pre>
 <p>积分有有效期时，消费还涉及批次选择，例如优先消费最早过期批次。这个选择必须进入冻结流水，否则退款时无法知道应该退回哪个批次。部分退款可以按订单行和组件分摊积分；如果产品不允许按行退还，要在规则中说明“整单退款后统一退还”，不能让售后服务自行决定。</p>
@@ -529,7 +523,7 @@ return {1, 'reserved'}
 <tr><th>逆向场景</th><th>券</th><th>积分</th><th>平台/商家补贴</th><th>处理原则</th></tr>
 </thead>
 <tbody>
-<tr><td>创单失败</td><td>释放冻结</td><td>释放冻结</td><td>释放预算冻结</td><td>必须幂等，优先恢复可用额度</td></tr>
+<tr><td>创单意图明确终止且无订单接管</td><td>释放冻结</td><td>释放冻结</td><td>释放预算冻结</td><td>必须幂等，优先恢复可用额度</td></tr>
 <tr><td>支付超时</td><td>释放或过期</td><td>释放冻结</td><td>释放预算</td><td>以支付最终状态查询为前提</td></tr>
 <tr><td>订单取消未履约</td><td>按策略退回</td><td>退回或生成新流水</td><td>冲正待结算金额</td><td>不能直接删除原流水</td></tr>
 <tr><td>部分退款</td><td>按行/组件规则</td><td>按分摊退回</td><td>按出资方冲正</td><td>引用 <code>component_id</code> 和分摊明细</td></tr>
@@ -556,7 +550,7 @@ SnapshotCreated     形成价格事实
 SnapshotInvalidated 报价或依赖版本失效
 OrderPriceChanged   订单被允许通过显式流程改价
 </code></pre>
-<p>事件名称应以业务事实的完成为准。<code>ReserveBenefitRequested</code> 是命令或意图，<code>BenefitReserved</code> 才是消费者可以依赖的事实。事件携带 <code>aggregate_id</code>、<code>aggregate_version</code>、<code>event_id</code>、<code>occurred_at</code> 和 <code>trace_id</code>，这样重放、排序和对账时才能判断是旧事件、重复事件还是合法的新状态。数据密集型系统设计强调，日志和事件的价值不只是异步通知，也在于提供可重放、可审计的事实流；但重放仍必须尊重外部副作用的幂等边界。<a href="#ref-12">[12]</a></p>
+<p>事件名称应以业务事实的完成为准。<code>ReserveBenefitRequested</code> 是命令或意图，<code>BenefitReserved</code> 才是消费者可以依赖的事实。事件携带 <code>aggregate_id</code>、<code>aggregate_version</code>、<code>event_id</code>、<code>occurred_at</code> 和 <code>trace_id</code>，这样重放、排序和对账时才能判断是旧事件、重复事件还是合法的新状态。Kleppmann 说明物化视图如何从事务日志派生；Fowler 在 Event Sourcing 的 External Updates 一节讨论了回放时外部更新需要特殊处理。<a href="#ref-12">[12]</a> 本章将重建投影和重新向渠道发送权益指令作为不同操作。</p>
 <h2 id="143-价格模型叠加与金额计算"><a class="header" href="#143-价格模型叠加与金额计算">14.3 价格模型、叠加与金额计算</a></h2>
 <p>图 14-3：资格叠加经优惠分摊、税费和舍入形成应付。</p>
 <pre class="mermaid">
@@ -634,7 +628,7 @@ Payable           = LineBase - PromotionDiscount - DeductionDiscount + Charges
 </code></pre>
 <p>这里的 <code>PromotionDiscount</code> 和 <code>DeductionDiscount</code> 均表示非负减免额，是对应组件集合的聚合结果。上游若提供活动后的新单价，适配器应先计算 <code>(基础单价 - 活动后单价) × 数量</code>，不能把活动后的应付价再次从基础小计中减去。对每一个组件，都需要回答四个问题：计算前的基数是什么；组件是否与其他组件互斥；该组件能否覆盖费用；平台、商家和渠道分别承担多少。</p>
 <p>本章采用“组件保存增量、层负责计算顺序”的方式。内部组件若保存带符号增量，减免组件记为负向影响，在上述公式中先取对应减免额，再执行一次减法；附加费用记为正向影响。快照必须明确组件类型与符号约定，不能在同一字段中混用活动价、减免额和带符号增量。</p>
-<p>价格层的顺序是业务契约，不是实现细节。比如“满 300 减 50”应先按适用商品集合求门槛，再判断是否达到 300；平台券可能只能作用于活动后的小计；积分抵扣可能受支付金额上限约束；税费可能不能被折扣覆盖。促销研究也表明，门槛型和封顶型优惠即使最大经济收益相同，消费者对公平性和转化的感知仍可能不同，因此优惠规则既要表达经济约束，也要表达对用户展示的条件。<a href="#ref-7">[7]</a></p>
+<p>价格层的顺序是业务契约，不是实现细节。比如“满 300 减 50”应先按适用商品集合求门槛，再判断是否达到 300；平台券可能只能作用于活动后的小计；积分抵扣可能受支付金额上限约束；税费可能不能被折扣覆盖。Yi 等比较最大优惠相同的方案发现，触发金额较低时，门槛优惠比封顶优惠带来更高购买意愿和转化率；触发金额较高时，公平评价和偏好反转。<a href="#ref-7">[7]</a> 本例因此记录原始展示条件，以便重放用户看到的优惠与实际计算口径。</p>
 <p><strong>完整复算案例：活动、订单券与运费。</strong> 以下全部是教学假设，金额以 CNY 分保存，A、B 各一件；订单券按活动后商品小计判断门槛，运费不参与商品优惠。</p>
 <div class="table-wrapper">
 <table>
@@ -675,12 +669,13 @@ flowchart LR
 <p><a id="1354-分摊尾差与退款"></a>
 <a id="1434-分摊尾差与退款"></a>
 订单级优惠必须下沉到订单行，否则商品部分退款时无法知道应退多少。设订单行的活动后小计为 <code>b_i</code>，订单级优惠为 <code>D</code>，则一种按权重分摊的初始结果为：</p>
-<pre><code class="language-text">raw_i = D × b_i / Σb_i
-allocated_i = floor(raw_i, currency_scale)
+<pre><code class="language-text">使用同一币种的整数最小单位；b_i 为本组件在适用行可抵扣的剩余基数
+要求 0 ≤ D ≤ Σb_i；总基数为零时只接受 D=0，直接返回全零
+allocated_i, remainder_i = divmod(D × b_i, Σb_i)
 tail = D - Σallocated_i
-把 tail 加到满足业务规则的最后一行或最大金额行
+按余数降序、稳定行 ID 打破平局，给前 tail 个仍有容量的适用行各加一单位
 </code></pre>
-<p>选择“最后一行”还是“最大金额行”必须固定并写入快照。多币种、零金额赠品、负向组件和跨店铺券都要覆盖测试。分摊结果应满足：所有行分摊之和等于订单优惠；每行分摊不超过适用金额；平台和商家出资分摊之和等于总优惠；退款按原组件和原分摊恢复，而不是重新按当前行金额计算。</p>
+<p>分配算法和稳定行身份应随快照保存。例如四行各一分、抵扣三分时，三行各承担一分，第四行不抵扣。多币种、零金额赠品、负向组件和跨店铺券都要覆盖测试。分摊结果应满足：所有行分摊之和等于订单优惠；每行分摊不超过适用金额；平台和商家出资分摊之和等于总优惠；退款按原组件和原分摊恢复，而不是重新按当前行金额计算。</p>
 <p>常见错误包括：先四舍五入每一行导致总额多一分；把运费按商品金额分摊却没有记录配送维度；商品数量减少后重新算历史优惠；合并订单行后丢失原 <code>component_id</code>。这些问题看起来是金额细节，实际会扩散到发票、结算、退款、客服和财务对账。</p>
 <h3 id="1433-领域代码与场景计算器"><a class="header" href="#1433-领域代码与场景计算器">14.3.3 领域代码与场景计算器</a></h3>
 <p>场景计算器共享金额组件和不变量，但可以选择不同依赖及失败策略。展示场景可返回标记为部分的结果，交易计算器必须对缺少基础价、币种或资格证据明确失败；共享代码不能抹平这一区别。</p>
@@ -714,7 +709,7 @@ type PricingCalculator interface {
 	Calculate(ctx context.Context, input PricingInput) (PricingResult, error)
 }
 </code></pre>
-<p>这里的代码只是边界示意，不是可以直接上线的完整实现。生产代码还需要显式区分“减免金额为正、方向单独表示”和“减免组件用负数”的方案，不能让不同计算器各自选择。DDD 的价值是把选择固化为统一语言和领域不变量，而不是给普通 CRUD 代码增加一层抽象。<a href="#ref-1">[1]</a><a href="#ref-2">[2]</a></p>
+<p>这里的代码只是边界示意，不是可以直接上线的完整实现。生产代码还需要显式区分“减免金额为正、方向单独表示”和“减免组件用负数”的方案，不能让不同计算器各自选择。Evans 和 Vernon 均讨论了统一语言在限界上下文中的作用。<a href="#ref-1">[1]</a><a href="#ref-2">[2]</a> 本例先约定金额方向的含义，再让计算器、快照与账单共用这一约定。</p>
 <p><a id="1356-场景驱动的计算器"></a>
 <a id="1436-场景驱动的计算器"></a>
 不要让一个 <code>CalculatePrice</code> 接口携带几十个可选字段，然后在实现中根据 <code>scene</code> 走无穷分支。可以保留统一的领域管线，但为场景定义不同的输入和强约束：</p>
@@ -809,7 +804,7 @@ flowchart LR
     N0 --&gt; N1
     N1 --&gt; N2
     N2 --&gt; N3
-    N3 --&gt; N4
+    N2 --&gt; N4
 </pre>
 
 <p><a id="1331-端到端参考架构"></a></p>
@@ -885,7 +880,7 @@ ReleaseBenefits(order_intent_id, bound_order_id?, reservation_ids, idempotency_k
 </div>
 <p>绑定、到期和确认必须在同一资源所有者内通过状态与版本守卫串行裁决。绑定不会重置 <code>expires_at</code>，也不等于核销成功；到期已经胜出的预占不能被晚到绑定复活。订单域以意图唯一约束保证原意图只能创建一个订单，参与方维护意图到订单的唯一绑定，同一意图下的多份预占只能归属同一订单，并拒绝把同一预占绑定给另一个订单。原始意图不可被正式订单 ID 替换，否则创单响应丢失后将失去原查询入口。</p>
 <p>跨营销、库存和订单的绑定不具备一个原子提交点。订单先持久化意图和待交接记录，再逐个驱动参与方绑定；只有必要资源均有确认的绑定结果且仍满足有效性条件，才开放支付入口。某个绑定响应超时时，协调者查询原意图和对应预占，保留其他参与方已经成功的结果。确定失效后按订单关闭流程释放可释放资源，不能更换意图抢占一套新资源来掩盖原订单状态。</p>
-<p>订单已关闭后收到晚到支付成功，先核对资金事实，按原退款意图退款或人工处理，不能重新抢券、积分和库存来强行履约。该交接把 Saga 的参与者查询与补偿能力应用于本章场景，属于本书协议设计，不能仅依赖消息投递保证。<a href="#ref-14">[14]</a> 同一幂等键必须保持同一请求参数，接口超时后的安全重试仍需遵守参与方的状态前提。<a href="#ref-15">[15]</a> 凭证签发见<a href="15-ecommerce-discovery-checkout.html">第 15 章</a>，创单与晚到支付处置见<a href="16-ecommerce-order-fulfillment.html">第 16 章</a>。</p>
+<p>订单已关闭后收到晚到支付成功，先核对资金事实，按原退款意图退款或人工处理，不能重新抢券、积分和库存来强行履约。Saga 用一组局部事务推进业务，并为失败设计补偿。<a href="#ref-14">[14]</a> 本案为处理未知结果另加按原操作查询的接口。Stripe API v1 在幂等键有效期内比较重用请求的参数。<a href="#ref-15">[15]</a> 本例还要求安全重试检查参与方的当前状态。凭证签发见<a href="15-ecommerce-discovery-checkout.html">第 15 章</a>，创单与晚到支付处置见<a href="16-ecommerce-order-fulfillment.html">第 16 章</a>。</p>
 <p>计价接口的请求必须显式包含 <code>scene</code>。PDP、列表页、购物车、创单和支付校验不是同一个 API 换一个枚举值，而是不同的正确性契约：PDP 接受短暂过期和部分结果；创单必须有完整组件和可用的基础价；支付校验必须拒绝过期供应商报价和快照金额不一致。一个“万能价格接口”往往把所有场景都降级到最严格的成本，或者把交易路径错误地降级为展示路径。</p>
 <h3 id="1444-快照与规则版本"><a class="header" href="#1444-快照与规则版本">14.4.4 快照与规则版本</a></h3>
 <p>快照传递的决策及其代价见 <a href="#snapshot-adr">14.5.1 节</a>，规则发布和版本管理见 14.5.2 节。接口应携带快照身份与规则版本，让订单能够验证交易输入并解释历史金额。</p>
@@ -894,13 +889,13 @@ ReleaseBenefits(order_intent_id, bound_order_id?, reservation_ids, idempotency_k
 <h3 id="1445-读模型写模型和缓存投影"><a class="header" href="#1445-读模型写模型和缓存投影">14.4.5 读模型、写模型和缓存投影</a></h3>
 <p>营销与计价的查询量和写入语义差异很大。活动列表、可用券列表和“预计节省”属于读模型，可以按用户分群、店铺和渠道预计算；券冻结、积分消费、预算扣减和价格快照属于写模型，必须在权威存储中完成状态迁移。不要为了让查询快，把写模型中的 <code>coupon_user.status</code> 直接复制成多个可写缓存；读模型只能通过事件或版本刷新，不能反向修改权威事实。</p>
 <p>一种常见的读模型是 <code>BenefitView</code>：它把用户当前可见的券、活动命中摘要和预计优惠聚合在一起，但不包含“已经保证可用”的承诺。视图带 <code>generated_at</code>、<code>source_version</code> 和 <code>partial</code> 标志，页面可以据此决定是展示、提示刷新还是隐藏。结算预览重新调用权威评估，创单则重新调用冻结接口。这样既能承受高读 QPS，又不会让缓存陈旧状态直接成为交易事实。</p>
-<p>计价读模型可以预热匿名价、会员价和公开活动价；个性化价要把用户分群键、渠道和地区纳入 Key。缓存投影更新采用版本比较：只有事件版本大于当前版本时才覆盖，乱序事件放入延迟队列或重新读取权威数据。数据密集型系统中，复制和异步投影本来就会引入滞后，因此应用必须明确哪些读可以接受滞后、哪些读必须回到权威源。<a href="#ref-12">[12]</a></p>
+<p>计价读模型可以预热匿名价、会员价和公开活动价；个性化价要把用户分群键、渠道和地区纳入 Key。缓存投影更新采用版本比较：只有事件版本大于当前版本时才覆盖，乱序事件放入延迟队列或重新读取权威数据。事务日志产生的物化视图面向特定读法优化。<a href="#ref-12">[12]</a> 在本例中，更新异步到达时，页面可展示附时间的投影，确认成交则需核对有效快照或回到权威源。</p>
 <p><a id="1337-api-错误模型与可演进契约"></a>
 <a id="1447-api-错误模型与可演进契约"></a></p>
 <h3 id="1446-api-错误模型与可演进契约"><a class="header" href="#1446-api-错误模型与可演进契约">14.4.6 API 错误模型与可演进契约</a></h3>
 <p>金额系统的错误码要区分用户可修复错误、系统暂态错误和不可自动重试错误。推荐至少包括：<code>INVALID_ARGUMENT</code>、<code>VERSION_CONFLICT</code>、<code>BENEFIT_NOT_ELIGIBLE</code>、<code>QUOTA_EXHAUSTED</code>、<code>QUOTE_EXPIRED</code>、<code>PRICE_CHANGED</code>、<code>IDEMPOTENCY_CONFLICT</code>、<code>DEPENDENCY_TIMEOUT</code>、<code>SAFETY_CHECK_FAILED</code> 和 <code>UNKNOWN_STATE</code>。错误响应包含 <code>retryable</code>、<code>next_action</code>、<code>reason_code</code>、<code>snapshot_id</code> 或 <code>reservation_id</code>，让上游知道应该刷新、重新确认、查询状态还是联系客服。</p>
 <p>接口演进必须向后兼容。新增价格组件类型时，旧客户端可以把它展示为“其他优惠/费用”，但不能忽略影响应付金额；新增字段使用可选语义，删除字段先经历弃用期；枚举未知值不能让反序列化直接崩溃；错误码新增时不改变已有错误的重试含义。创单和支付的核心字段应使用契约测试锁定，不能因为营销服务新增一个展示字段就改变交易金额。</p>
-<p>接口还要区分命令和查询：<code>GetQuote</code>、<code>GetSnapshot</code>、<code>GetBenefitStatus</code> 是查询，重复调用不应产生副作用；<code>Reserve</code>、<code>Confirm</code>、<code>Release</code>、<code>CreateSnapshot</code> 是命令，必须有业务幂等键。Saga 模式通常通过编排器调用多个参与者；参与者应提供正向动作、补偿动作和状态查询三个能力，而不是只提供一个“万能更新状态”接口。<a href="#ref-14">[14]</a></p>
+<p>接口还要区分命令和查询：<code>GetQuote</code>、<code>GetSnapshot</code>、<code>GetBenefitStatus</code> 是查询，重复调用不应产生副作用；<code>Reserve</code>、<code>Confirm</code>、<code>Release</code>、<code>CreateSnapshot</code> 是命令，必须有业务幂等键。Saga 可以经由编排器协调多个局部事务，失败时调用预先设计的补偿。<a href="#ref-14">[14]</a> 本案例额外要求 Reserve、Confirm 和 Release 都能按原业务身份查询，便于判断一次超时调用是否已执行。</p>
 <h2 id="145-价格快照解释与可复算"><a class="header" href="#145-价格快照解释与可复算">14.5 价格快照、解释与可复算</a></h2>
 <p>图 14-5：输入、规则与分摊证据进入订单价格快照。</p>
 <pre class="mermaid">
@@ -934,7 +929,7 @@ flowchart LR
 </table>
 </div>
 <p><strong>决策</strong>：采用第三种方案。快照由服务端生成并带有请求指纹；订单创建时验证签名、版本、有效期和用户/商品关键字段，并按<a href="#resource-handoff">交接契约</a>查询和绑定参与方资源；支付时比较订单应付金额、快照金额和支付单金额。动态价格过期时生成新快照并要求用户重新确认，而不是偷偷替换订单金额。</p>
-<p>该决策获得了一致口径、审计重放和安全校验，牺牲了部分实时性和存储空间；需要接受的风险是供应商报价在快照有效期内仍可能发生外部变化，因此品类策略必须明确“允许用快照成交”还是“支付前必须二次询价”。失败时禁止旧报价用于新创单，先查询原订单意图，已成单则沿原合同处理；未成单才签发新快照并要求重新确认。<a href="#ref-6">[6]</a></p>
+<p>本 ADR 记录这一选择的后果。<a href="#ref-6">[6]</a> 保存快照可以统一审计和重放口径，但会占用存储，且供应商报价在有效期内仍可能变化。品类策略须明确可按快照成交还是支付前二次询价。失败时禁止旧报价用于新创单，先查询原订单意图，已成单则沿原合同处理；未成单才签发新快照并要求重新确认。</p>
 <p>本例选择服务端不可变快照；供应商能保证有效期内成交时，订单按有效快照履约。无法提供该承诺的品类在支付前重新询价，价格变化须由用户确认，不能套用已有快照继续扣款。以下验证窗口和阈值均为案例假设，生产值需由业务损失与流量校准。</p>
 <div class="table-wrapper">
 <table>
@@ -1007,7 +1002,7 @@ flowchart LR
 <p>编排记录既要标明已完成步骤，也要标明结果未知的步骤。只有查询得到确定事实后才能重试或补偿；超时本身不授予释放全部资源的权限。</p>
 <p><a id="1363-结算冻结与创单"></a>
 <a id="1463-结算冻结与创单"></a>
-结算服务收集地址、配送方式、支付渠道、券选择、积分数量和用户确认，然后调用计价中心生成 <code>quote_id</code>。计价中心并行读取商品/供应商报价、用户资格、营销候选和费用配置；营销服务只在用户点击“提交订单”后执行权益冻结。推荐顺序如下：</p>
+结算服务收集地址、配送方式、支付渠道、券选择、积分数量和用户确认，然后调用计价中心生成 <code>quote_id</code>。计价中心并行读取商品/供应商报价、用户资格、营销候选和费用配置；页面预览只读。顾客确认本轮选择并请求准备交易后，结算先持久登记原意图、输入指纹与待执行的预占步骤，营销和库存参与方才按稳定预占号受理。产品可将准备与提交合并为一次点击。推荐顺序如下：</p>
 <ol>
 <li>校验请求指纹、用户身份、购物车版本和商品可售状态；</li>
 <li>获取各行基础报价并检查报价有效期；</li>
@@ -1038,6 +1033,7 @@ sequenceDiagram
   P-&gt;&gt;M: EvaluateBenefits(rule_version)
   M--&gt;&gt;P: 合法权益、组合候选、拒绝原因
   P--&gt;&gt;C: quote + components + request_fingerprint
+  C-&gt;&gt;C: 保存确认意图、输入指纹与待执行步骤
   C-&gt;&gt;M: ReserveBenefits(order_intent_id, idempotency_key)
   M--&gt;&gt;C: reservation_ids
   C-&gt;&gt;I: ReserveStock(order_intent_id)
@@ -1066,7 +1062,7 @@ sequenceDiagram
   end
 </pre>
 
-<p>如果营销冻结成功、库存冻结失败，编排器释放营销冻结；如果库存冻结成功、快照写入失败，释放库存并把营销释放任务写入补偿表；如果支付回调重复，订单和营销确认都以 <code>event_id</code>、订单号和资源 ID 做幂等。支付回调到达时，订单系统不应根据回调金额直接更新订单金额，而应查询订单快照并比较金额和币种。</p>
+<p>若库存或快照步骤明确拒绝且原意图已经终止，编排器按归属释放已知占用并持久登记补偿任务；若任一步骤结果未知，先按原身份查明，不因调用超时释放；如果支付回调重复，订单和营销确认都以 <code>event_id</code>、订单号和资源 ID 做幂等。支付回调到达时，订单系统不应根据回调金额直接更新订单金额，而应查询订单快照并比较金额和币种。</p>
 <h3 id="1463-契约检查与支付确认"><a class="header" href="#1463-契约检查与支付确认">14.6.3 契约检查与支付确认</a></h3>
 <p>订单提交核对凭证绑定内容，支付阶段核对已创建订单的应付。若允许改价，应形成显式的新版本和用户确认记录，避免支付单与旧快照形成两个金额事实。</p>
 <p><a id="1365-关键字段与契约检查"></a>
@@ -1088,11 +1084,11 @@ sequenceDiagram
 </tbody>
 </table>
 </div>
-<p>幂等键应该绑定业务动作，而不是只绑定 HTTP 请求。比如 <code>reserve_coupon:{order_intent_id}</code>、<code>confirm_points:{order_id}</code>、<code>payment_callback:{payment_event_id}</code>。Stripe 的 API 文档把幂等键视为客户端安全重试的契约，并且要求同一个键复用时请求参数保持一致；这比在服务端“遇到重复就返回成功”更严格，也更能避免调用方误复用键。<a href="#ref-15">[15]</a></p>
+<p>幂等键应该绑定业务动作，而不是只绑定 HTTP 请求。比如 <code>reserve_coupon:{order_intent_id}</code>、<code>confirm_points:{order_id}</code>、<code>payment_callback:{payment_event_id}</code>。Stripe API v1 会校验同一有效幂等键关联的请求参数，参数不一致时报错。<a href="#ref-15">[15]</a> 本例也核对动作、金额、币种与权益身份，避免另一次预占被旧请求的成功结果掩盖。</p>
 <p><a id="1366-支付校验与用户确认"></a>
 <a id="1466-支付校验与用户确认"></a>
 支付校验至少比较四项：订单快照应付金额、支付单创建金额、渠道回调金额、币种。对于多支付方式、部分支付和合并支付，要定义快照粒度：是整单快照，还是每个支付子单一份快照。支付成功并不自动代表所有权益都已经消费，订单状态推进和营销确认可以异步，但订单对用户必须有明确的“支付处理中”状态，避免前端重复提交。</p>
-<p>价格变化时，用户体验策略应和品类策略绑定：价格下降可以提示并让用户确认新价；价格上涨通常需要显式二次确认；供应商不可预订可以提供替代日期或退款路径；优惠失效要展示失效原因和可选替代优惠。最终价格研究说明，用户对多商品促销可能更关注展示时的最终可支付金额，而不是单独的折扣标记，因此结算页必须展示行价、优惠、费用和最终价，而不是只展示“省了多少”。<a href="#ref-16">[16]</a></p>
+<p>价格变化时，用户体验策略应和品类策略绑定：价格下降可以提示并让用户确认新价；价格上涨通常需要显式二次确认；供应商不可预订可以提供替代日期或退款路径；优惠失效要展示原因和可选优惠。Jia 等比较了同一优惠适用于多个垂直差异化商品时的两种展示方式：一种直接在价签上显示折后价，另一种将优惠与标价分开展示。与直接显示折后价相比，分开展示时参与者更倾向于按标价比较，忽略需要自行计算的最终价，更常选择高标价商品。<a href="#ref-16">[16]</a> 本章据此选择在结算页同时列出行价、优惠、费用与实付价，方便顾客复核。</p>
 <h3 id="1464-跨店铺分摊与承担方"><a class="header" href="#1464-跨店铺分摊与承担方">14.6.4 跨店铺分摊与承担方</a></h3>
 <p>出资方分摊与用户退款分摊是两个账务视角。前者回答损失由谁承担，后者回答用户已付多少；它们需可关联，但不能仅靠订单总优惠反推。</p>
 <p><a id="1367-跨店铺满减与行级分摊"></a>
@@ -1104,7 +1100,7 @@ sequenceDiagram
 <p><a id="1368-秒杀抢券与普通下单的不同链路"></a>
 <a id="1468-秒杀抢券与普通下单的不同链路"></a>
 秒杀不是把普通下单接口加一个 <code>activity_id</code>。秒杀入口需要排队、验证码或风控挑战、热点缓存、活动资格预热和独立限流；真正能够进入交易的请求数量要受营销库存、商品库存和用户配额共同控制。前置排队只解决流量削峰，不代表库存已经锁定；用户从队列拿到资格后仍需在有效时间内完成预占。</p>
-<p>典型秒杀链路是：活动配置预热到边缘和 Redis；入口按用户/设备/活动限流；资格令牌限制进入预占接口；Redis 脚本原子扣减营销和商品配额；成功请求写入消息队列；订单消费者按幂等键创建待支付订单；支付超时由延迟任务释放资源；数据库与缓存按批次对账。消息队列只承担削峰和异步化，不能掩盖资源预占的最终事实。</p>
+<p>假设秒杀商品还占用独立的营销预算。入口缓存与排队令牌只做准入，结算先保存购买意图和待执行步骤，再以各自稳定的预占号分别请求库存与营销。两个权威域各在自己的事务内登记冻结、操作结果和待发事件；发布器宕机后可从持久待办恢复。结算逐项查询后交给订单，订单提交合同、快照与待绑定动作，只有必要预占全部确认归属该单才开放支付。某一步未知时沿原号查单；明确拒绝且意图已终止才释放仍归它的未绑定资源。若订单已接管则由订单编排核实在途支付，取得合法关单决定后释放未确认资产。过期扫描负责启动核查，不能仅凭未收到回调推断未扣款。</p>
 <p>秒杀商品和营销券的库存要区分：秒杀商品库存决定能否履约，秒杀券配额决定能否获得让利；商品库存成功、营销预算失败时不能只看一个结果。若业务要求二者必须同时成功，就需要同一个编排状态机和补偿；若允许“商品可买但无优惠”，则应把这种降级写入产品契约，并在页面清楚展示。</p>
 <h3 id="1466-部分退款与一致性验收"><a class="header" href="#1466-部分退款与一致性验收">14.6.6 部分退款与一致性验收</a></h3>
 <p>退款先固定原支付分摊及可退范围，再发起渠道动作。验收要重复投递退款回调并核对余额、预算和权益流水；HTTP 成功只能证明受理，不能证明每笔资源已恢复。</p>
@@ -1133,7 +1129,7 @@ sequenceDiagram
 <tr><td>规则发布</td><td>新展示可见</td><td>重新试算</td><td>新快照使用新版本</td><td>旧订单不变</td><td>历史快照稳定</td></tr>
 <tr><td>用户升级会员</td><td>重新评估</td><td>重新试算</td><td>使用创单时身份</td><td>校验快照</td><td>不影响已创建订单</td></tr>
 <tr><td>供应商报价过期</td><td>显示过期提示</td><td>刷新报价</td><td>拒绝旧 quote</td><td>拒绝过期快照</td><td>不用缓存猜价</td></tr>
-<tr><td>券被其他订单冻结</td><td>隐藏或标记</td><td>移除不可用券</td><td>冻结失败</td><td>已有快照可继续</td><td>状态机胜出</td></tr>
+<tr><td>券被其他订单冻结</td><td>隐藏或标记</td><td>移除不可用券</td><td>冻结失败</td><td>仅原订单确已绑定本次所需有效权益时可继续</td><td>状态机胜出</td></tr>
 <tr><td>活动预算耗尽</td><td>隐藏活动</td><td>重新试算</td><td>不再冻结</td><td>已冻结按策略确认</td><td>预算不为负</td></tr>
 <tr><td>订单行减少</td><td>重新报价</td><td>重新计算门槛</td><td>售后按原快照</td><td>退款按组件</td><td>不重算历史</td></tr>
 </tbody>
@@ -1242,17 +1238,18 @@ GROUP BY merchant_id, currency;
 <a id="1476-安全隐私与审计保留"></a>
 价格和营销日志包含用户、店铺、活动和支付关联信息。审计需要能够重建业务，但不代表可以无限保存完整个人信息。日志字段应分类：业务关联键脱敏但可关联；用户画像只记录分群版本而不记录完整特征；支付信息只保存支付单号和金额，不保存敏感卡信息；规则快照保留发布人和审批信息。数据保留期限由合规和财务要求决定，过期后删除或匿名化，同时保留不能反推个人的聚合统计。</p>
 <p>权限也要按动作拆分：运营可以创建草稿但不能直接生效；财务可以查看出资方和结算组件但不能修改营销规则；客服可以查询解释树和触发标准补偿，但不能直接冲正金额；研发可以回放计算但不能绕过应用服务改库。审计日志本身必须防篡改，至少通过追加写、哈希链或受控存储保证“谁在什么时候看过或改变过什么”可追踪。</p>
-<p>中文分布式系统实践常把 Saga、本地消息和最终一致性放在业务流程中共同设计，而不是认为选择了某个框架就自动获得一致性；《凤凰架构》对分布式事务、消息和可靠性边界的讨论也强调了业务补偿与技术机制的结合。<a href="#ref-17">[17]</a> 阿里云对 TCC、FMT 和 Saga 参与者接入模式的说明则提醒我们，参与者能力、隔离要求和接入成本不同，不能用单一模式覆盖所有交易步骤。<a href="#ref-18">[18]</a></p>
+<p>《凤凰架构》的分布式事务章节分别讨论可靠事件队列和补偿事务。<a href="#ref-17">[17]</a> 阿里云的参与者文档比较 TCC、FMT 与 Saga，其中 Saga 的正向和补偿服务由业务实现。<a href="#ref-18">[18]</a> 本例据参与方可提供的接口、隔离要求与接入成本，为各个交易步骤选择不同机制。</p>
 <h3 id="1474-容量缓存热点与安全降级"><a class="header" href="#1474-容量缓存热点与安全降级">14.7.4 容量、缓存、热点与安全降级</a></h3>
 <p>容量保护应先限制低优先级展示和试算，再保护承诺写入及结果查询。缓存提高可用性，也引入陈旧风险；恢复阶段优先消除未知结果，逐步放开新请求，避免重试和补偿同时压满营销存储。</p>
 <p><a id="1381-容量规划要按路径拆分"></a>
 <a id="1477-容量规划要按路径拆分"></a>
 计价系统至少有四种负载：展示读、权益评估、资源预占和交易写。把它们全部用一个 QPS 数字描述，会掩盖真正的瓶颈。展示路径可能是创单路径的十倍，但它可以使用缓存和较弱一致性；冻结路径 QPS 较低，却需要关系库唯一约束、Redis 原子操作和补偿；创单路径要等待多个依赖并写快照，尾延迟最重要。</p>
-<p>容量模型可以从业务动作开始：</p>
-<pre><code class="language-text">展示请求数 = DAU × 每用户浏览页数 × 页面并发比例
+<p>以下用业务动作估算容量。页面触发比例、每页请求数和每次调用触及的行数均为模型输入，规划阶段标明假设，上线后用同一口径测量。峰值窗口的平均 QPS 等于该窗口请求数除以窗口秒数；在流量和服务能力相对稳定时，平均在途请求数约等于每秒到达率乘以平均占用时长（秒）。</p>
+<pre><code class="language-text">每日展示计价请求数 = DAU × 每活跃用户日均浏览页数 × 触发计价的页面比例 × 每个触发页面的平均计价请求数
 计价依赖调用数 = 请求数 × 平均行数 × 每行依赖数
 冻结写入数 = 创单数 × (券/积分/预算/库存资源数)
-事件数 = 成功交易数 × 领域事件类型数 × 消费者数
+产生事件数 = 成功交易数 × 每笔交易平均产生的事件条数
+逻辑投递数 = 各事件订阅消费者组数之和；实际投递尝试还需计入重投
 </code></pre>
 <p>大促前分别压测“仅展示”“券领取”“多优惠试算”“营销预占”“创单全链路”“支付回调”和“补偿积压”。压测报告要记录请求分布、缓存命中、下游错误、连接池、线程/goroutine、数据库锁等待和消息积压，而不能只记录平均 QPS。一个平均 50 ms、P99 2 s 的结算接口对用户仍然是慢的。</p>
 <p><a id="1382-缓存多级读取与失效"></a>
@@ -1284,7 +1281,7 @@ GROUP BY merchant_id, currency;
 <tr><td>L0</td><td>完整基础价、营销、费用和快照</td><td>正常</td><td>允许</td></tr>
 <tr><td>L1</td><td>使用已验证的基础价缓存，隐藏非核心标签</td><td>PDP/列表</td><td>不直接创单</td></tr>
 <tr><td>L2</td><td>跳过低优先级推荐券，保留已明确选择的可验证权益</td><td>购物车</td><td>提示重新确认</td></tr>
-<tr><td>L3</td><td>营销服务不可用，拒绝新冻结，允许查询已有快照</td><td>订单查询/售后</td><td>仅已有快照支付</td></tr>
+<tr><td>L3</td><td>营销服务不可用，拒绝新冻结，允许查询已有快照</td><td>订单查询/售后</td><td>限已绑定必要资源、仍有效且订单已开放支付的合同；无从核验则等待</td></tr>
 <tr><td>L4</td><td>计价不可用</td><td>创单/支付</td><td>拒绝，避免未知金额</td></tr>
 <tr><td>L5</td><td>预算或价格安全检查失败</td><td>所有场景</td><td>拒绝并告警</td></tr>
 </tbody>
@@ -1386,16 +1383,26 @@ GROUP BY merchant_id, currency;
 <p><a id="1393-适用边界"></a>
 这套设计适合优惠规则复杂、交易链路跨多个服务、需要平台与商家分摊、且价格必须可审计的中大型电商或本地生活系统。对于只有一个固定价和一个简单折扣的内部工具，直接使用单体事务脚本可能更合适；不要因为本章出现了 Saga、Outbox、DDD 和多级缓存，就把它们全部套到低复杂度系统上。</p>
 <p>当系统出现以下信号时，说明应重新审视边界：营销规则开始修改订单状态；计价服务开始直接写券表；订单只能保存总价而无法还原组件；财务无法按出资方对账；支付失败后只能人工查日志；大促期间通过无限重试掩盖容量问题。此时应回到“权威事实、职责边界、上下游协作、补偿恢复、观测治理”五个问题，重新写 ADR、补齐状态机和失败路径，而不是继续增加一个新的优惠字段。</p>
+<h3 id="1483-评审清单与自检"><a class="header" href="#1483-评审清单与自检">14.8.3 评审清单与自检</a></h3>
+<p>以一笔包含权益冻结和部分退款的酒店订单为样本，核对以下五项证据。</p>
+<p><strong>自检问题</strong></p>
+<ol>
+<li>报价相同但出资方改变，订单与财务需要保存哪份版本？</li>
+<li>同一冻结号改了数量，为什么不能返回第一次的成功结果？</li>
+<li>营销预占成功但创建订单响应丢失，谁可以授权释放？</li>
+<li>两晚酒店只退第二晚时，原始分摊怎样限制退款？</li>
+<li>活动预算无响应但用户已接受锁定报价，哪一步需要暂停？</li>
+</ol>
 <h2 id="149-参考资料"><a class="header" href="#149-参考资料">14.9 参考资料</a></h2>
 <ol>
 <li>
-<p><a id="ref-1"></a> Eric Evans, “DDD Reference: Definitions and Pattern Summaries”, Domain Language, 2015-03 版本, <a href="https://www.domainlanguage.com/ddd/reference/">原始资料</a></p>
+<p><a id="ref-1"></a> <a href="https://www.domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf">Eric Evans，Domain-Driven Design Reference: Definitions and Pattern Summaries，2015-03，Bounded Context、Ubiquitous Language 与 Aggregates</a>。</p>
 </li>
 <li>
 <p><a id="ref-2"></a> Vaughn Vernon, <em>Implementing Domain-Driven Design</em>, Addison-Wesley Professional / Pearson, 2013, <a href="https://www.pearson.com/en-us/subject-catalog/p/implementing-domain-driven-design/P200000009616/9780321834577">原始资料</a></p>
 </li>
 <li>
-<p><a id="ref-3"></a> Martin Fowler, <em>Patterns of Enterprise Application Architecture</em>, Addison-Wesley, 2002, <a href="https://martinfowler.com/books/eaa.html">原始资料</a></p>
+<p><a id="ref-3"></a> <a href="https://martinfowler.com/eaaCatalog/domainModel.html">Martin Fowler，Domain Model，Patterns of Enterprise Application Architecture</a>；<a href="https://martinfowler.com/eaaCatalog/serviceLayer.html">Martin Fowler，Service Layer，Patterns of Enterprise Application Architecture</a>。</p>
 </li>
 <li>
 <p><a id="ref-4"></a> Nathan Kallus and Angela Zhou, “Fairness, Welfare, and Equity in Personalized Pricing”, arXiv, 2020, <a href="https://arxiv.org/abs/2012.11066">原始资料</a></p>
@@ -1407,7 +1414,7 @@ GROUP BY merchant_id, currency;
 <p><a id="ref-6"></a> Martin Fowler, “Architecture Decision Record”, martinfowler.com, 2026, <a href="https://martinfowler.com/bliki/ArchitectureDecisionRecord.html">原始资料</a></p>
 </li>
 <li>
-<p><a id="ref-7"></a> Shangwen Yi, David J. Hardisty, Dale W. Griffin and Thomas Allard, “Promotion Architecture: A Deal Fairness Model of Restricted Price Promotions”, <em>Journal of Consumer Research</em>, 2026, <a href="https://academic.oup.com/jcr/article/53/2/369/8362278">原始资料</a></p>
+<p><a id="ref-7"></a> <a href="https://doi.org/10.1093/jcr/ucaf066">Shangwen Yi、David J. Hardisty、Dale W. Griffin、Thomas Allard，Promotion Architecture: A Deal Fairness Model of Restricted Price Promotions，JCR 53(2)，2026，DOI 10.1093/jcr/ucaf066（出版方摘要）</a>。</p>
 </li>
 <li>
 <p><a id="ref-8"></a> 文彬、子维，《领域驱动设计在互联网业务开发中的实践》，美团技术团队，2017，<a href="https://tech.meituan.com/2017/12/22/ddd-in-practice.html">原始资料</a></p>
@@ -1419,25 +1426,25 @@ GROUP BY merchant_id, currency;
 <p><a id="ref-10"></a> 美团外卖营销技术团队，《设计模式在外卖营销业务中的实践》，美团技术团队，2020，<a href="https://tech.meituan.com/2020/03/19/Software-design-pattern-practice-in-marketing.html">原始资料</a></p>
 </li>
 <li>
-<p><a id="ref-11"></a> Redis Ltd., “Scripting with Lua”, Redis Documentation, 2025, <a href="https://redis.io/docs/latest/develop/programmability/eval-intro/">原始资料</a></p>
+<p><a id="ref-11"></a> Redis Ltd., “Scripting with Lua”, Redis Documentation, <a href="https://redis.io/docs/latest/develop/programmability/eval-intro/">原始资料</a></p>
 </li>
 <li>
-<p><a id="ref-12"></a> Martin Kleppmann, <em>Designing Data-Intensive Applications</em>, O’Reilly Media, 2017, <a href="https://martin.kleppmann.com/2017/03/27/designing-data-intensive-applications.html">原始资料</a></p>
+<p><a id="ref-12"></a> <a href="https://www.confluent.io/blog/turning-the-database-inside-out-with-apache-samza/">Martin Kleppmann，Turning the database inside-out with Apache Samza，事务日志与物化视图</a>；<a href="https://martinfowler.com/eaaDev/EventSourcing.html">Martin Fowler，Event Sourcing，External Updates，2005</a>。</p>
 </li>
 <li>
-<p><a id="ref-13"></a> Oracle, “Transaction Isolation Levels”, <em>MySQL 8.0 Reference Manual</em>, 2024, <a href="https://dev.mysql.com/doc/refman/8.0/en/innodb-transaction-isolation-levels.html">原始资料</a></p>
+<p><a id="ref-13"></a> <a href="https://dev.mysql.com/doc/refman/8.0/en/innodb-transaction-isolation-levels.html">Oracle，MySQL 8.0 Reference Manual §17.7.2.1 Transaction Isolation Levels</a>。</p>
 </li>
 <li>
 <p><a id="ref-14"></a> Chris Richardson, “Pattern: Saga”, microservices.io, 2017, <a href="https://microservices.io/patterns/data/saga.html">原始资料</a></p>
 </li>
 <li>
-<p><a id="ref-15"></a> Stripe, “Idempotent requests”, Stripe API Reference, 2025, <a href="https://docs.stripe.com/api/idempotent_requests">原始资料</a></p>
+<p><a id="ref-15"></a> Stripe, “Idempotent requests”, Stripe API Reference, <a href="https://docs.stripe.com/api/idempotent_requests">原始资料</a></p>
 </li>
 <li>
-<p><a id="ref-16"></a> Ke Zhang, “Final Price Neglect in Multi-Product Promotions: How Non-Integrated Price Reductions Promote Higher-Priced Products”, <em>Journal of Consumer Research</em>, 2024, <a href="https://academic.oup.com/jcr/article/50/6/1097/7220485">原始资料</a></p>
+<p><a id="ref-16"></a> <a href="https://doi.org/10.1093/jcr/ucad045">He (Michael) Jia、Yunhui Huang、Qiang Zhang、Zhengyu Shi、Ke Zhang，Final Price Neglect in Multi-Product Promotions，JCR 50(6)，2024，DOI 10.1093/jcr/ucad045（出版方摘要）</a>。</p>
 </li>
 <li>
-<p><a id="ref-17"></a> 周志明，《凤凰架构：构建可靠的大型分布式系统》，2021，<a href="https://icyfenix.cn/pdf/the-fenix-project.pdf">原始资料</a></p>
+<p><a id="ref-17"></a> <a href="https://icyfenix.cn/architect-perspective/general-architecture/transaction/distributed.html">周志明，《凤凰架构·分布式事务》，可靠事件队列与补偿事务</a>。</p>
 </li>
 <li>
 <p><a id="ref-18"></a> 阿里云，《分布式事务参与者接入模式》，阿里云文档，2019，<a href="https://help.aliyun.com/zh/document_detail/132909.html">原始资料</a></p>
@@ -1449,7 +1456,7 @@ GROUP BY merchant_id, currency;
 <p><a id="ref-20"></a> Alejandro Forero Cuervo, “Handling Overload”, <em>Google SRE Book</em>, 2016, <a href="https://sre.google/sre-book/handling-overload/">原始资料</a></p>
 </li>
 <li>
-<p><a id="ref-21"></a> OpenTelemetry Authors, “Observability primer”, OpenTelemetry Documentation, 2025, <a href="https://opentelemetry.io/docs/concepts/observability-primer/">原始资料</a></p>
+<p><a id="ref-21"></a> <a href="https://opentelemetry.io/docs/concepts/observability-primer/">OpenTelemetry Authors，Observability primer</a>。</p>
 </li>
 </ol>
 
@@ -1505,7 +1512,7 @@ GROUP BY merchant_id, currency;
 
         <!-- Custom JS scripts -->
         <script src="../mermaid-eefea253.min.js"></script>
-        <script src="../mermaid-init-ccf746f1.js"></script>
+        <script src="../mermaid-init-437ff316.js"></script>
 
 
 

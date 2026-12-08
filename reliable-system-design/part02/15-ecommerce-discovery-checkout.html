@@ -35,7 +35,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-7501f610.js";
+            window.path_to_searchindex_js = "../searchindex-aa9894d8.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-cb078a04.js"></script>
@@ -178,7 +178,9 @@
                 <div id="mdbook-content" class="content">
                     <main>
                         <h1 id="第-15-章-商品发现与交易准备搜索详情购物车与结算"><a class="header" href="#第-15-章-商品发现与交易准备搜索详情购物车与结算">第 15 章 商品发现与交易准备：搜索、详情、购物车与结算</a></h1>
-<p>从商品发现到结算，用户逐步从浏览信息形成购买意愿。每一步都应明确数据新鲜度、业务承诺和过期后的处理。</p>
+<blockquote>
+<p><strong>本章结论</strong>：搜索和购物车帮助用户选择，结算把价格、资格与资源逐一验证为有限期凭证。提交超时时按原意图查单，只有订单接管必要资源后才能开放支付。</p>
+</blockquote>
 <h2 id="151-问题定义与展示承诺边界"><a class="header" href="#151-问题定义与展示承诺边界">15.1 问题定义与展示、承诺边界</a></h2>
 <h3 id="1511-用户旅程与承诺升级"><a class="header" href="#1511-用户旅程与承诺升级">15.1.1 用户旅程与承诺升级</a></h3>
 <p>浏览、加购、结算和创单对应逐步收紧的业务承诺。前一步返回的候选信息不能替后一步裁决，因此应沿用户动作识别需要重新确认的事实和拒绝条件。</p>
@@ -406,7 +408,7 @@ flowchart LR
 <p>推荐结论：</p>
 <ul>
 <li>购物车只保存用户意愿。</li>
-<li>进入结算页时，库存中心才执行 <code>ReserveInventory</code>。</li>
+<li>结算页预览只读；顾客确认选择并请求准备交易，结算先保存意图与步骤，再由库存中心执行 <code>ReserveInventory</code>。</li>
 <li>单次支付尝试失败不自动释放预占；订单合法关闭后才释放未确认资源，支付未知先查单并按约定裁决到期。</li>
 </ul>
 <h3 id="1514-订单与售后需要保留的历史承诺"><a class="header" href="#1514-订单与售后需要保留的历史承诺">15.1.4 订单与售后需要保留的历史承诺</a></h3>
@@ -443,7 +445,7 @@ flowchart LR
 </table>
 </div>
 <p>这四类对象必须有清晰的转换条件。购物车中的意愿只有在商品可售、价格有效、库存预占、营销占用和用户约束都通过后，才能生成一组结算凭证；凭证被订单中心消费并写入本地事务后，才形成订单承诺；支付、发货、核销和退款的外部结果，再以事实事件的形式推动承诺的状态变化。</p>
-<p>这一模型可以避免一个常见误区：把任何接口返回的数据都叫作“订单状态”。例如，搜索索引中的 <code>available=true</code> 只是召回条件，库存服务返回的 <code>reserved</code> 只是临时资源凭证，支付渠道返回的 <code>succeeded</code> 只是资金事实。它们都不能直接替代订单域的状态主权。分布式事务研究强调，跨资源的长期业务事务应拆成可提交、可补偿的业务步骤，而不是依赖一个持续持锁的全局事务。<a href="#ref-1">[1]</a><a href="#ref-2">[2]</a> 因此在本场景中，我们把每次转换的输入、输出和补偿动作都显式建模。</p>
+<p>这一模型可以避免一个常见误区：把任何接口返回的数据都叫作“订单状态”。例如，搜索索引中的 <code>available=true</code> 只是召回条件，库存服务返回的 <code>reserved</code> 只是临时资源凭证，支付渠道返回的 <code>succeeded</code> 只是资金事实。它们都不能直接替代订单域的状态主权。Sagas 允许子事务交错执行，发生失败时可通过补偿处理已完成步骤。<a href="#ref-1">[1]</a> Helland 则讨论如何通过消息协调不同实体及其伙伴状态。<a href="#ref-2">[2]</a> 本章以这两种边界检验每次状态转换的输入、输出和补偿动作。</p>
 <p><a id="14210-权威数据源与状态主权"></a>
 <a id="15116-权威数据源与状态主权"></a>
 每个字段都应该有且只有一个权威写入者，其他系统只保存投影、快照或引用。建议在设计评审时强制填写下面的“事实归属表”：</p>
@@ -463,7 +465,7 @@ flowchart LR
 </tbody>
 </table>
 </div>
-<p>“权威”不等于“所有请求都必须同步访问主库”。它表示发生冲突时谁拥有最终解释权。搜索可以从索引读取，订单列表可以读取投影，客服可以读宽表；但发生金额争议时，应回到订单价格快照和支付凭证，发生库存争议时，应回到库存流水和预占记录。数据密集型系统设计通常把派生数据视为可重建投影，把不可替代的业务事实与投影分离。<a href="#ref-3">[3]</a> 本书进一步把这一原则应用到电商：所有可重建的数据都要带版本、来源和更新时间，所有不可重建的数据都要落本地事实或外部凭证。</p>
+<p>“权威”不等于“所有请求都必须同步访问主库”。它表示发生冲突时谁拥有最终解释权。搜索可以从索引读取，订单列表可以读取投影，客服可以读宽表；但发生金额争议时，应回到订单价格快照和支付凭证，发生库存争议时，应回到库存流水和预占记录。Kleppmann 以物化视图说明日志中的写入怎样派生出适合读取的表示。<a href="#ref-3">[3]</a> 本书把这个模型用于电商：可重建的数据带版本、来源和更新时间，不可重建的数据落本地事实或外部凭证。</p>
 <h3 id="1516-一致性分层与跨域接口契约"><a class="header" href="#1516-一致性分层与跨域接口契约">15.1.6 一致性分层与跨域接口契约</a></h3>
 <p><a id="14211-一致性分层展示交易前提与交易事实"></a>
 <a id="15117-一致性分层展示交易前提与交易事实"></a>
@@ -480,7 +482,7 @@ flowchart LR
 </tbody>
 </table>
 </div>
-<p>展示层允许短暂滞后，并不意味着交易可以信任展示结果。反过来，交易事实需要可追溯，也不意味着所有下游都必须在一个同步请求里完成。Google SRE 关于过载和尾延迟的实践指出，系统应明确哪些请求可以降级，哪些请求必须被拒绝或延后，否则低价值读流量会挤压高价值写入。<a href="#ref-4">[4]</a><a href="#ref-5">[5]</a> 因此在本章中，搜索可以返回“价格待刷新”，结算可以返回“优惠已失效”，订单提交则宁可快速失败，也不接受未经验证的旧凭证。</p>
+<p>展示层允许短暂滞后，并不意味着交易可以信任展示结果。反过来，交易事实需要可追溯，也不意味着所有下游都必须在一个同步请求里完成。Google SRE 建议在过载时削减工作，提供成本较低的结果，必要时快速拒绝。<a href="#ref-4">[4]</a> Dean 与 Barroso 讨论了规模和利用率提高后尾延迟带来的挑战。<a href="#ref-5">[5]</a> 在本例中，搜索可以返回“价格待刷新”，结算可以返回“优惠已失效”，订单提交则拒绝未经验证的旧凭证。</p>
 <p><a id="14212-跨域协作的最小契约"></a>
 <a id="15118-跨域协作的最小契约"></a>
 跨域接口不应该只返回一个布尔值。一个可重试、可审计、可补偿的交易接口，至少需要包含：</p>
@@ -499,7 +501,7 @@ flowchart LR
 </tbody>
 </table>
 </div>
-<p>接口成功的含义必须写清楚。例如库存 <code>Reserve</code> 成功只代表库存中心创建了预占记录，不代表订单已经创建；支付 <code>CreatePayment</code> 成功只代表支付单可被继续支付，不代表资金已入账；退款申请受理也不等于渠道已经退款完成。事件驱动系统通常需要同时处理重复、乱序和延迟消息，CloudEvents 对事件元数据的规范化以及企业集成模式中的幂等消费者模式，都说明了“可识别、可追踪、可重放”应成为跨域契约的一部分。<a href="#ref-6">[6]</a><a href="#ref-7">[7]</a><a href="#ref-8">[8]</a> 在本章的实现里，所有事实事件都携带 <code>event_id</code>、<code>aggregate_id</code>、<code>event_type</code>、<code>occurred_at</code>、<code>schema_version</code> 和 <code>trace_id</code>。</p>
+<p>接口成功的含义必须写清楚。例如库存 <code>Reserve</code> 成功只代表库存中心创建了预占记录，不代表订单已经创建；支付 <code>CreatePayment</code> 成功只代表支付单可被继续支付，不代表资金已入账；退款申请受理也不等于渠道已经退款完成。Idempotent Receiver 模式要求接收者安全处理重复到达的消息。<a href="#ref-6">[6]</a> Kafka 的外部输出仍需目标系统配合才能确定处理语义。<a href="#ref-7">[7]</a> CloudEvents 1.0.2 规定每个不同事件的 source 与 id 组合唯一。<a href="#ref-8">[8]</a> 本例在事件中另存 aggregate_id、event_type、occurred_at、schema_version 和 trace_id，按业务版本决定重放顺序。</p>
 <hr>
 <h2 id="152-搜索详情与动态事实"><a class="header" href="#152-搜索详情与动态事实">15.2 搜索、详情与动态事实</a></h2>
 <p>图 15-2：动态价格和库存缺失时只能降级为不可购买展示。</p>
@@ -588,7 +590,7 @@ flowchart LR
 <p>这也意味着：<strong>下单前必须重新校验价格、库存、权益</strong>。搜索结果页拿到的是”可浏览卡片”，不是”可下单事实”。</p>
 <p><strong>搜索结果页的 Hydrate 编排为什么不是纯串行，也不是无脑全并行</strong></p>
 <p>Hydrate 层最容易被低估的一个问题是：<strong>下游依赖到底应该串行调用，还是并行调用</strong>。</p>
-<p>如果完全按照”商品中心 -&gt; 库存中心 -&gt; 营销中心 -&gt; 计价中心”的直觉串行走，业务理解上很顺，但性能上很危险。因为只要每个 RPC 平均耗时 20ms，四段串行下来就已经接近 80ms；任意一个下游轻微抖动，整条列表页链路就会很容易冲到 150ms 以上。</p>
+<p>假设商品、库存、营销和计价四次 RPC 串行执行，且各自平均耗时 20 ms，调用耗时之和平均为 80 ms，另需计入本地处理。若某次请求有一段耗时 90 ms、其余三段各耗时 20 ms，该次调用合计 150 ms。超过这一时长的概率和端到端 P99，需用同一批请求的完整链路测量。</p>
 <p>更稳妥的工程实践通常不是”全串行”，也不是”无脑全并行”，而是<strong>带依赖关系的半并行编排</strong>：</p>
 <ol>
 <li><strong>第一阶段并行</strong>
@@ -771,7 +773,7 @@ flowchart LR
 <p>这样即使某个爆款详情在几秒内被打到极高 QPS，也不至于把 Redis、计价、库存或营销服务一起拖崩。</p>
 <p>所以详情页的核心不是”把所有数据都实时算到最准”，而是：</p>
 <blockquote>
-<p><strong>在可接受的一致性范围内，把最重要的动态字段算出来，把不重要的字段降级掉，并且永远保证详情页页面本身不因为单个下游故障而整体不可用。</strong></p>
+<p><strong>将展示骨架与动态字段隔离。可选依赖超时后返回仍有依据的字段并标记缺失；商品身份或禁售信息无法核对时可以停止展示或关闭提交入口。</strong></p>
 </blockquote>
 <p><strong>搜索与详情的一致性边界怎么定</strong></p>
 <p>第 2 节已经给出了整体一致性分层，这里把结论聚焦到搜索和详情内部：</p>
@@ -830,7 +832,7 @@ flowchart LR
 <li>搜索索引、详情聚合、结算校验三层之间的一致性治理复杂度远高于标品；</li>
 <li>价格排序、深翻页、实时房态一致性等问题需要专门的架构策略。</li>
 </ul>
-<p>因此本章将酒店相关内容统一收口到 3.8 节作为独立特殊场景处理。以下内容从 3.3 开始按场景化时序图展开。</p>
+<p>酒店候选粗排与动态报价见<a href="#1437-特殊场景酒店搜索与动态报价">酒店搜索与动态报价</a>。普通商品的读链路见<a href="#1434-场景二搜索结果页查询时序图">搜索结果页查询时序图</a>。</p>
 <p><strong>统一 scene 查询服务与四阶段流水线</strong></p>
 <p>搜索与结构化导购可以共享一条查询内核，但不能共享一套含糊的业务语义。推荐由导购查询服务对外暴露统一接口，用 <code>scene</code> 表达用户意图，用结构化约束表达过滤条件，再在内部依次完成 Query、Recall、Rank、Hydrate 四个阶段。这样搜索、类目浏览和店铺内浏览共享批量接口、日志和降级机制，同时保留各自的产品目标。</p>
 <div class="table-wrapper">
@@ -873,7 +875,7 @@ flowchart LR
 <p>搜索结果离开读链路进入详情、结算或订单时，必须显式丢弃“可直接成交”的假设：商品详情重新确认正式商品契约，结算重新试算价格和营销，库存重新预占，订单写入快照。读模型的版本可以作为校验输入，不能成为订单金额或库存的最终来源。这个边界把搜索的高吞吐优势与交易的资金安全连接起来，也避免把 ES 变成事实主库。</p>
 <p><strong>查询契约要表达用户语义，而不是暴露索引细节</strong></p>
 <p>查询接口与请求身份沿用<a href="../part01/09-data-flow-complex-read.html#94-在线查询预算缓存与结果生成">复杂读契约</a>。发现服务隐藏检索 DSL，明确缺省筛选与显式空值，区分用户查询意图和链路重试；结算仍重新校验价格与资源。</p>
-<p>查询取消同样属于契约的一部分。用户快速修改关键词时，前一个请求即使已经发出，也不应继续无限消耗召回、排序和 Hydrate 预算。网关可以使用请求截止时间和取消信号，服务内部在阶段边界检查剩余预算；已经进入不可取消的批量调用时，则通过小批量、连接池隔离和结果丢弃避免把过时请求写入缓存。W3C Trace Context 规定的传播字段可以帮助跨网关、查询编排和下游依赖关联同一条调用链，<a href="#ref-10">[10]</a> 但 <code>trace_id</code> 只用于技术关联，不能替代业务上的 <code>query_id</code>、实验桶和结果版本。<a href="#ref-11">[11]</a></p>
+<p>顾客从周五切换到周六后，旧酒店查询即使返回低价，也只能归入原日期和实验桶，不能覆盖新列表。停止未启动的旧报价批次；已发出的外部查询丢弃迟到结果。W3C Trace Context 规定追踪上下文的传播字段。<a href="#ref-10">[10]</a> OpenTelemetry 为不同遥测信号提供通用语义约定。<a href="#ref-11">[11]</a> 耗时可由追踪关联，是否保留业务结果则由本例按查询身份和日期裁决。见<a href="../part01/09-data-flow-complex-read.html#842-在线侧围绕预算执行">在线侧预算</a>。</p>
 <p><a id="1434-场景二搜索结果页查询时序图"></a></p>
 <h3 id="1523-场景二搜索结果页查询时序图"><a class="header" href="#1523-场景二搜索结果页查询时序图">15.2.3 场景二：搜索结果页查询时序图</a></h3>
 <p>这张图的主旨是：<strong>ES 负责召回、筛选、粗排，Hydrate 负责把搜索骨架补成用户能看的卡片</strong>。商品骨架 + 库存摘要并行查询，再查营销，最后请求计价（因为计价依赖营销结果）。</p>
@@ -1043,7 +1045,7 @@ flowchart LR
 <p>购物车和结算虽然常常出现在同一个前端页面体系里，但它们在系统设计上承担完全不同的角色：</p>
 <ul>
 <li>购物车是“意愿篮”，弱一致、可长期暂存。</li>
-<li>结算页是“交易前总校验器”，会触发价格试算、库存预占和优惠校验。</li>
+<li>结算页展示只读试算；顾客确认准备后才触发库存预占和优惠冻结。</li>
 </ul>
 <p>用户从加购到结算，通常会依次跨过下面几种典型动作：</p>
 <ol>
@@ -1097,7 +1099,7 @@ flowchart LR
 <li><strong>结算服务</strong>负责交易前编排和凭证生成。</li>
 </ul>
 <p><strong>结算页为什么本质上是一笔短生命周期 Saga</strong></p>
-<p>进入结算页时，系统需要跨多个域临时拿到“当前这笔交易是否可成立”的真相：</p>
+<p>顾客确认本轮选择并请求准备时，系统需要跨多个域临时拿到“当前这笔交易是否可成立”的真相：</p>
 <ul>
 <li>商品是否仍然可售；</li>
 <li>当前价格和优惠是否仍有效；</li>
@@ -1189,7 +1191,7 @@ flowchart LR
 <li>预占资源处于可消费状态，且没有被其他订单消费；</li>
 <li>凭证只被当前订单消费一次。</li>
 </ul>
-<p>如果凭证放入 Redis，<code>EXPIRE</code> 可以限制自然过期，但过期并不等于所有外部资源都自动回补；库存和优惠仍需要显式 <code>Release</code> 或由延迟任务扫描。<a href="#ref-13">[13]</a> 凭证消费可以使用一次性状态转移或 Lua 原子脚本，不能依赖“先查询再删除”的两个非原子步骤。Stripe 的幂等请求实践也提醒我们，幂等键应与请求参数绑定并保留足够长的窗口，防止同一键被用于不同业务请求。<a href="#ref-14">[14]</a></p>
+<p>Redis EXPIRE 为键设置超时，到期后该键被删除。<a href="#ref-13">[13]</a> 本例仍需显式 Release 或扫描任务回补库存与优惠；凭证消费采用一次性状态转移，避免先查再删发生竞争。Stripe API v1 在幂等键有效时校验重用请求的参数。<a href="#ref-14">[14]</a> 本例据结算和补偿窗口决定键的保留期。</p>
 <p><strong>资源预占的补偿矩阵</strong></p>
 <p>结算编排不能只写成功路径，还要为每个已成功动作指定回滚动作和兜底查询：</p>
 <div class="table-wrapper">
@@ -1200,7 +1202,7 @@ flowchart LR
 <tbody>
 <tr><td>商品校验通过</td><td>价格校验失败</td><td>直接返回失效项</td><td>无</td><td>CHECKOUT_REJECTED</td></tr>
 <tr><td>价格试算成功</td><td>库存预占失败</td><td>取消价格上下文</td><td>过期清理价格上下文</td><td>CHECKOUT_REJECTED</td></tr>
-<tr><td>库存预占成功</td><td>营销占用失败</td><td>释放库存</td><td>预占超时扫描</td><td>RESERVE_RELEASED</td></tr>
+<tr><td>库存预占成功</td><td>营销明确拒绝、原意图终止</td><td>释放未绑定库存</td><td>预占超时扫描</td><td>RESERVE_RELEASED</td></tr>
 <tr><td>营销占用成功</td><td>创单响应未知</td><td>按原意图查询唯一订单，保留预占记录</td><td>意图明确关闭后才补偿；已成单继续绑定</td><td>ORDER_PENDING / COMPENSATING</td></tr>
 <tr><td>订单已落库</td><td>必要资源绑定未完成</td><td>保持资源准备中，禁止支付</td><td>按原资源身份查绑定或关闭补偿</td><td>RESOURCE_PREPARING</td></tr>
 <tr><td>订单可支付</td><td>未支付或尝试未知</td><td>查询支付域意图，尝试失败可按规则继续</td><td>意图终止后条件关闭；迟到成功退款或人工收敛</td><td>PENDING_PAYMENT / CLOSED</td></tr>
@@ -1279,10 +1281,18 @@ sequenceDiagram
     FE-&gt;&gt;CO: CheckoutPreview(selected_items)
     CO-&gt;&gt;P: 批量校验商品正式态与履约规则
     CO-&gt;&gt;PR: 价格试算
-    CO-&gt;&gt;IV: 预占库存
-    CO-&gt;&gt;MK: 权益校验 / 占用
     CO-&gt;&gt;AD: 地址与运费计算
-    CO--&gt;&gt;FE: 结算确认页(price_token, reserve_ids, coupon_tokens, freight_snapshot)
+    CO--&gt;&gt;FE: 预览金额、条件及版本，尚未占用资源
+    U-&gt;&gt;FE: 确认本轮选择并准备交易
+    FE-&gt;&gt;CO: PrepareCheckout(order_intent_id, 输入指纹与轮次)
+    CO-&gt;&gt;CO: 持久登记原意图、确认版本及各待执行步骤
+    CO-&gt;&gt;IV: 以稳定预占号请求库存
+    CO-&gt;&gt;MK: 以稳定预占号请求权益
+    alt 必要预占均已确认且仍有效
+        CO--&gt;&gt;FE: 可提交凭证(price_token, reserve_ids, coupon_tokens, freight_snapshot)
+    else 参与方未决或明确拒绝
+        CO--&gt;&gt;FE: 原意图查进度；明确终止时补偿已知占用
+    end
 </pre>
 
 <p><a id="1445-场景三结算确认页失效与刷新时序图"></a></p>
@@ -1313,24 +1323,27 @@ sequenceDiagram
 <p>购物车保存意愿，结算生成凭证；提交前校验后才能落订单事实。</p>
 <hr>
 <h2 id="155-报价有效期与结算凭证"><a class="header" href="#155-报价有效期与结算凭证">15.5 报价有效期与结算凭证</a></h2>
-<p>图 15-5：凭证结果未知时需查询，不能直接按未使用处理。</p>
+<p>图 15-5：提交超时或凭证过期后，按原订单意图查明资源归属。</p>
 <pre class="mermaid">
-flowchart LR
-    N0["签发"]
-    N1["有效期校验"]
-    N2["提交中"]
-    N3["已使用或结果未知"]
-    N4["过期与受控释放"]
-    N0 --&gt; N1
-    N1 --&gt; N2
-    N2 --&gt; N3
-    N3 --&gt; N4
+flowchart TD
+    A["签发凭证"] --&gt; B["核验后按原意图提交"]
+    B --&gt;|提交超时| Q{"查询原意图权威状态"}
+    A --&gt;|凭证到期| Q
+    O["由订单恢复绑定"]
+    B --&gt;|已创建| O
+    Q --&gt;|已创建| O
+    Q --&gt;|仍可接管或结果未知| W["保留预占，等待复查"]
+    W --&gt;|按原意图重查| Q
+    Q --&gt;|明确未接管且已关闭新接管| U["条件释放未绑定资源"]
 </pre>
 
 <h3 id="1551-凭证的业务语义"><a class="header" href="#1551-凭证的业务语义">15.5.1 凭证的业务语义</a></h3>
 <p>凭证签发与消费沿用<a href="14-marketing-pricing-system.html#resource-handoff">第 14 章资源交接协议</a>：以订单意图关联预占，正式订单产生后逐份绑定；绑定响应丢失时查询原身份，凭证过期也不能直接推断订单未创建。</p>
 <p>结算凭证绑定用户、商品和行项目、数量、价格与权益规则版本、资源预占引用、金额和币种、过期时间以及完整性校验。它不是支付成功或订单已创建的证明。服务端必须定义签发者、单次使用或复用规则、撤销和查询能力，以及到期后是否自动释放相关资源。</p>
 <p>交易提交时，订单服务核验凭证来源、用户身份、有效期和绑定参数，并按原意图键检查是否已有订单。商品下架、规则发生必须重新确认的变化、预占已经释放等情形要返回可解释的刷新或拒绝。若创建请求超时，不允许换一个凭证立刻重建订单；先查询原订单意图的权威结果。</p>
+<p><strong>逐份交接的例子。</strong> 假设一次酒店结算包括两晚库存预占、一份优惠冻结和一份逐晚报价。提交时顾客看到的总价没有变化，但周六预占先于报价失效。服务端须核对每份资源的有效条件；先从权威意图读取当前轮次和归属。若已提交订单，由订单恢复现有绑定；若仍在结算，恢复方先在持久步骤记录中登记意图、行、旧引用和替换轮次，由这些身份派生稳定预占号，再请求替代资源；同轮重试使用同一号。取得等价名额后，以原轮次未被消费且旧引用仍为当前值作为条件，在同一事务安装新引用、递增凭证版本并使旧版本不可提交；按新版本及完整引用重新签发凭证，崩溃后可从持久快照取回。提交与换证竞争同一意图版本，提交先胜则由订单接管，换证先胜则旧标签页须刷新。迟到响应只登记对应轮次，落选资源先查原身份和绑定归属，仅释放确属未接管的预占。若只剩不可退房型，展示变化并让用户重新选择。网页倒计时来自报价，不能证明所有资源都仍有效。对于已失效的预占，调用释放时还需识别是否已被有效订单接管，避免到期扫描与交接竞争。</p>
+<p>若提交响应丢失，顾客刷新后按原意图查询。订单已经保存合同但只绑定了周五房晚时，恢复责任随合同交给订单编排；先查周六与权益的原预占，只有各项均已绑定才开放支付。查询结果显示原意图明确终止且没有订单时，结算才接手释放未绑定部分。查询服务不可用时，界面继续展示确认中并保留稳定的进度入口。异步清理任务不能依据“购物车中仍有这一行”决定是否释放，清购物车消息可以晚于合同提交。</p>
+<p>最后检查历史解释能力。假设顾客数日后投诉价格比搜索页贵，客服需要看到搜索卡片的参考价条件、结算时选中的日期与渠道、顾客最终接受的逐晚报价及优惠分摊。如果报价凭证过期后用户重新确认过新方案，后续审计还需要关联前后两份报价与确认时间。可以为展示记录设置较短的留存窗口，但合同快照按履约和售后所需期限保存；界面能对“当时为什么展示这个起价”和“最终为何按这个金额支付”分别给出证据。</p>
 <h2 id="156-完整案例发现商品到提交结算"><a class="header" href="#156-完整案例发现商品到提交结算">15.6 完整案例：发现商品到提交结算</a></h2>
 <p><a id="1437-特殊场景酒店搜索与动态报价"></a></p>
 <h3 id="1561-特殊场景酒店搜索与动态报价"><a class="header" href="#1561-特殊场景酒店搜索与动态报价">15.6.1 特殊场景：酒店搜索与动态报价</a></h3>
@@ -1393,7 +1406,7 @@ flowchart LR
 <li>商品中心只需要对当前页有限数量的酒店做实时算价，成本可控。</li>
 <li>最终展示价足够新鲜，不至于让用户看到完全错误的成交价格。</li>
 </ul>
-<p>它的代价也要诚实承认：<strong>可能存在轻微排序错位</strong>。例如某酒店在 ES 粗排时基础价更高，但在当前会员和促销条件下真实价反而更低。工程上通常接受这种小范围偏差，因为相比”绝对精确排序”，大促和高并发场景下的系统可用性更重要。</p>
+<p>它的代价也要诚实承认：<strong>跨页价格顺序可能错位，幅度取决于动态优惠与候选截断</strong>。例如某酒店在 ES 粗排时基础价更高，但在当前会员和促销条件下真实价反而更低。工程上通常接受这种小范围偏差，因为相比”绝对精确排序”，大促和高并发场景下的系统可用性更重要。</p>
 <p><strong>深翻页怎么处理</strong></p>
 <p>在 ES 里，深翻页不是看”一个城市总共有多少家酒店”，而是看 <strong><code>from + size</code> 有多深</strong>。默认情况下，<code>max_result_window = 10000</code>，超过这个窗口 ES 会直接拒绝请求。</p>
 <p>因此，”一个城市 1000 家酒店”本身不算问题；真正的问题是：</p>
@@ -1430,7 +1443,7 @@ flowchart LR
 <li>
 <p><strong>精排只保证前 N 条，后面自动降级</strong></p>
 <ul>
-<li>可以定义一个”最高精排桶”，例如只保证前 100 家酒店的价格排序绝对精准。</li>
+<li>可以定义一个”最高精排桶”，例如只保证粗排入选的前 100 家在同一报价窗口内按已取得的价格排序；窗口外的酒店也可能更便宜。</li>
 <li>前 100 条以内：走”扩大召回 + 批量算价 + 内存精排”。</li>
 <li>超过 100 条之后：只对当前页做实时价覆盖，不再对更大候选集做二次精排。</li>
 <li>这样既保住前几屏的用户体验，也不会让后端为极低转化概率的深页结果付出无限成本。</li>
@@ -1516,7 +1529,7 @@ flowchart LR
 <p>幂等与未知结果的通用机制见<a href="../part01/05-reliable-write-invariants.html">第 5 章</a>和<a href="../part01/06-cross-domain-transaction-orchestration.html">第 6 章</a>。</p>
 <p>贯穿案例中，商品 <code>item-88421</code> 的正式版本为 3。搜索展示参考价，结算取得报价 <code>quote-hotel-1</code>，将两晚预占 <code>res-night-1</code>、<code>res-night-2</code>、用户、日期和金额绑定到凭证 <code>checkout-hotel-1</code>，并使用意图键 <code>intent-hotel-1</code>。任一预占结果未知时页面显示处理中，查询原请求并核验两晚预占仍有效后才签发凭证。若任一晚已过期，本轮失效并补偿剩余预占。凭证有效期不能晚于资源承诺的最早到期时间。</p>
 <p>假设用户搜索一个酒店，在列表看到允许短暂陈旧的标题与参考价格。详情请求读取商品版本和动态价格、库存摘要；库存服务超时时页面可展示静态信息，但不承诺可预订。用户将日期加入购物车，购物车保存的是意愿及最近一次展示结果，不因加入动作自动获得长期库存锁定。</p>
-<p>进入结算时，服务固定入住日期、人数和用户身份，重新取得价格与资格，并按业务需要请求逐日预占。只有所需预占都可确认，才签发带到期时间的结算凭证。若某一晚结果未知，服务先查询原请求，不能再产生一组预占；此前已经确认的日期保留在协调记录中，按业务规则补偿或等待。用户更改入住日期或报价过期时生成新版本并要求重新确认，旧凭证不再作为有效提交依据。</p>
+<p>进入结算时，服务固定入住日期、人数和用户身份，重新取得价格与资格。顾客确认后才登记准备意图，以逐日稳定身份请求预占。只有所需预占都可确认，才签发带到期时间的结算凭证。若某一晚结果未知，服务先查询原请求，不能再产生一组预占；此前已经确认的日期保留在协调记录中，按业务规则补偿或等待。用户更改入住日期或报价过期时生成新版本并要求重新确认，旧凭证不再作为有效提交依据。</p>
 <p><a id="1438-搜索导购与详情链路的统一架构原则"></a></p>
 <h3 id="1563-搜索导购与详情链路的统一架构原则"><a class="header" href="#1563-搜索导购与详情链路的统一架构原则">15.6.3 搜索、导购与详情链路的统一架构原则</a></h3>
 <p>搜索、详情和交易之间的职责可以归纳为以下四点：</p>
@@ -1545,7 +1558,7 @@ flowchart TD
 <p>搜索问题的告警也应关联可行动的恢复入口：索引延迟升高触发消费者扩容或重放，版本差异触发对账队列，ES 慢查询触发高成本 DSL 限制，Hydrate 依赖超时触发字段级降级，零结果异常触发词典和过滤规则检查。把指标、用户语义和恢复动作绑定起来，才能避免“搜索接口成功率 99.9%”却已经让大批用户找不到可售商品的假健康状态。</p>
 <p><a id="搜索读链路的故障矩阵"></a>
 <strong>搜索读链路的故障矩阵</strong></p>
-<p>搜索故障通常表现为找不到商品、排序异常或页面变慢。下面是本章根据版本化投影、隔离和可观测性原则设计的恢复矩阵，不是 Elasticsearch 自动提供的全套业务保证。<a href="#ref-4">[4]</a><a href="#ref-9">[9]</a><a href="#ref-17">[17]</a></p>
+<p>搜索故障通常表现为找不到商品、排序异常或页面变慢。过载时可削减工作、降级或拒绝请求。<a href="#ref-4">[4]</a> 排障时结合用户可见症状和系统指标定位原因。<a href="#ref-17">[17]</a> 下表是本书据此设计的恢复矩阵，每项处理都需校验本系统的索引版本与投影水位。</p>
 <div class="table-wrapper">
 <table>
 <thead>
@@ -1588,17 +1601,33 @@ flowchart TD
 <li>深分页、热点 query、suggest、缓存 key 和实验分桶是否有边界与独立配额？</li>
 <li>搜索降级时是否明确区分参考价、库存摘要和可成交事实，并在详情与结算阶段重新校验？</li>
 </ol>
+<h3 id="1583-反模式与故障复核"><a class="header" href="#1583-反模式与故障复核">15.8.3 反模式与故障复核</a></h3>
+<ol>
+<li>列表沿用昨天的到手价并允许直接提交，资格变化会产生错价。保留展示来源，结算重新取得有效报价。</li>
+<li>匿名购物车登录后一律覆盖账户购物车，多设备未合并修改会丢失。明确行身份并按版本合并。</li>
+<li>为每页每个酒店实时查询全部供应商，慢请求会耗尽前台预算。限定参与精排的候选集并标记参考价。</li>
+<li>只检查签名而不检查用户、范围和期限，旧报价可能被跨账户使用。验证适用对象与资源的当前归属。</li>
+<li>结算请求超时就清理全部预占，会释放已被订单接管的资源。按意图查单，按预占逐份核对。</li>
+</ol>
+<p><strong>自检问题</strong></p>
+<ol>
+<li>详情页库存展示变旧，用户仍可完成哪些动作？</li>
+<li>游客与登录账户各有同一商品但日期不同，如何确定购物车行身份？</li>
+<li>酒店候选做局部精排后，下一页的排序承诺应怎样解释？</li>
+<li>报价未过期而资格冻结已到期，原凭证还能用于创单吗？</li>
+<li>提交超时时，哪份记录决定由结算还是订单负责遗留预占？</li>
+</ol>
 <p><a id="1463-参考资料"></a></p>
 <h2 id="159-参考资料"><a class="header" href="#159-参考资料">15.9 参考资料</a></h2>
 <ol>
 <li>
-<p><a id="ref-1"></a> Hector Garcia-Molina, Kenneth Salem, “Sagas”, ACM SIGMOD Record, 1987, <a href="https://doi.org/10.1145/38713.38742">原始资料</a></p>
+<p><a id="ref-1"></a> <a href="https://www.cs.cornell.edu/andru/cs711/2002fa/reading/sagas.pdf">Hector Garcia-Molina、Kenneth Salem，Sagas，ACM SIGMOD，1987，第 249–259 页（论文公开副本）</a>。</p>
 </li>
 <li>
 <p><a id="ref-2"></a> Pat Helland, “Life Beyond Distributed Transactions: An Apostate’s Opinion”, CIDR, 2007, <a href="https://www.cidrdb.org/cidr2007/papers/cidr07p15.pdf">原始资料</a></p>
 </li>
 <li>
-<p><a id="ref-3"></a> Martin Kleppmann, “Designing Data-Intensive Applications”, author resources, 2017, <a href="https://martin.kleppmann.com/2017/03/27/designing-data-intensive-applications.html">原始资料</a></p>
+<p><a id="ref-3"></a> <a href="https://www.confluent.io/blog/turning-the-database-inside-out-with-apache-samza/">Martin Kleppmann，Turning the database inside-out with Apache Samza，事务日志与物化视图</a>。</p>
 </li>
 <li>
 <p><a id="ref-4"></a> Google SRE, “Handling Overload”, Google SRE Book, <a href="https://sre.google/sre-book/handling-overload/">原始资料</a></p>
@@ -1607,16 +1636,16 @@ flowchart TD
 <p><a id="ref-5"></a> Jeffrey Dean, Luiz André Barroso, “The Tail at Scale”, Communications of the ACM, 2013, <a href="https://research.google/pubs/the-tail-at-scale/">原始资料</a></p>
 </li>
 <li>
-<p><a id="ref-6"></a> Gregor Hohpe, Bobby Woolf, “Enterprise Integration Patterns”, official pattern catalog, <a href="https://www.enterpriseintegrationpatterns.com/">原始资料</a></p>
+<p><a id="ref-6"></a> <a href="https://www.enterpriseintegrationpatterns.com/patterns/messaging/IdempotentReceiver.html">Gregor Hohpe、Bobby Woolf，Idempotent Receiver</a>。</p>
 </li>
 <li>
 <p><a id="ref-7"></a> Apache Kafka, “Design: Message Delivery Semantics / Using Transactions”, 4.1 版本文档, <a href="https://kafka.apache.org/41/design/design/">原始资料</a>，核验日期：2026-10-09。</p>
 </li>
 <li>
-<p><a id="ref-8"></a> Cloud Native Computing Foundation, “CloudEvents”, official specification, <a href="https://cloudevents.io/">原始资料</a></p>
+<p><a id="ref-8"></a> <a href="https://raw.githubusercontent.com/cloudevents/spec/v1.0.2/cloudevents/spec.md">Cloud Native Computing Foundation，CloudEvents Specification 1.0.2，Required Context Attributes</a>。</p>
 </li>
 <li>
-<p><a id="ref-9"></a> Elastic, “Optimistic Concurrency Control”, Elasticsearch Reference, <a href="https://www.elastic.co/docs/reference/elasticsearch/rest-apis/optimistic-concurrency-control">原始资料</a></p>
+<p><a id="ref-9"></a> Elastic, “Paginate search results”, Elasticsearch Reference, <a href="https://www.elastic.co/guide/en/elasticsearch/reference/current/paginate-search-results.html">原始资料</a></p>
 </li>
 <li>
 <p><a id="ref-10"></a> World Wide Web Consortium, “Trace Context”, W3C Recommendation, <a href="https://www.w3.org/TR/trace-context/">原始资料</a></p>
@@ -1696,7 +1725,7 @@ flowchart TD
 
         <!-- Custom JS scripts -->
         <script src="../mermaid-eefea253.min.js"></script>
-        <script src="../mermaid-init-ccf746f1.js"></script>
+        <script src="../mermaid-init-437ff316.js"></script>
 
 
 

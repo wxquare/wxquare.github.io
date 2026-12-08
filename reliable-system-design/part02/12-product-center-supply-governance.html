@@ -35,7 +35,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-7501f610.js";
+            window.path_to_searchindex_js = "../searchindex-aa9894d8.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-cb078a04.js"></script>
@@ -178,7 +178,9 @@
                 <div id="mdbook-content" class="content">
                     <main>
                         <h1 id="第-12-章-商品中心与供给治理多源建模审核发布与生命周期"><a class="header" href="#第-12-章-商品中心与供给治理多源建模审核发布与生命周期">第 12 章 商品中心与供给治理：多源建模、审核发布与生命周期</a></h1>
-<p>商品中心负责正式商品事实，供给平台负责接入、审核和变更执行。库存事实与订单合同分别由对应领域拥有。</p>
+<blockquote>
+<p><strong>本章结论</strong>：多来源输入先成为可审核的草稿，正式商品由商品域按基线版本发布。库存就绪、搜索可见和既有订单合同各有独立证据；下架保护新交易时，历史合同仍按原快照履行。</p>
+</blockquote>
 <h2 id="121-问题定义边界与规模约束"><a class="header" href="#121-问题定义边界与规模约束">12.1 问题定义、边界与规模约束</a></h2>
 <h3 id="1211-业务对象与典型场景"><a class="header" href="#1211-业务对象与典型场景">12.1.1 业务对象与典型场景</a></h3>
 <p><a id="1111-先定义平台真正要交付的对象"></a>
@@ -198,7 +200,7 @@
 </table>
 </div>
 <p>这四类对象可以共享业务标识，但不能共享所有权。供给流程中的 <code>draft_id</code> 表示一次待发布变更，正式商品中的 <code>item_id</code> 表示稳定的线上资产，库存中的 <code>reservation_id</code> 表示一次资源预占，订单中的 <code>snapshot_id</code> 表示一份不可变的交易解释。把这些标识都简称为“商品 ID”会让接口看起来简单，却会把不同的生命周期和失败语义隐藏起来。</p>
-<p>领域驱动设计强调，模型边界应围绕业务能力和不变量划分，而不是围绕一张数据库表或一个页面划分。<a href="#ref-1">[1]</a> 企业应用架构中的分层和服务边界也不是为了增加目录，而是为了让数据访问、领域规则和流程协调有清晰的责任归属。<a href="#ref-2">[2]</a> 因此，本章先把商品平台定义为多个协作域，再讨论它们如何通过命令、事件和查询模型协作。</p>
+<p>Evans 用限界上下文界定模型含义，用聚合组织需共同维持的不变量。<a href="#ref-1">[1]</a> Fowler 的 Service Layer 定义应用对外的操作边界，协调业务逻辑和响应。<a href="#ref-2">[2]</a> 因此，本章先定义商品平台的协作域，再讨论它们如何通过命令、事件和查询模型协作。</p>
 <p><a id="1112-典型业务场景"></a>
 <a id="1212-典型业务场景"></a></p>
 <p>一个可复用的商品供给平台至少需要处理五类入口。</p>
@@ -281,7 +283,7 @@
 </tbody>
 </table>
 </div>
-<p>数据密集型系统的核心难点不是把数据写入某个存储，而是承认不同访问模式会导致不同的读模型、索引和一致性选择。<a href="#ref-3">[3]</a> 因此，同一商品可以有商品中心正式模型、搜索投影、详情缓存、运营看板和订单快照，但它们必须有明确的生成关系，而不能互相竞争成为事实源。</p>
+<p>Kleppmann 的物化视图示例从事务日志导出适合读取的模型。<a href="#ref-3">[3]</a> 同一商品可以有正式模型、搜索投影、详情缓存、运营看板和订单快照。本章为每种表示约定生成关系，冲突时按各自负责的业务事实裁决。</p>
 <p><a id="1125-本章的默认数量模型"></a>
 <a id="12110-本章的默认数量模型"></a></p>
 <p>后文案例使用一个假设的多供应商酒店与数字商品平台。平台有约 1,000 万个正式 Item，平均每个 Item 有 4 个 SKU 或 Offer；每天接收 50 万条供应商输入，其中约 20% 经过标准化后被判定为无效更新；运营侧每天提交 2 万个批量任务，单任务平均 2,000 行，长尾任务可能达到 10 万行。搜索索引允许 60 秒内收敛，详情读模型允许 10 秒内收敛，交易前商品状态和库存校验必须在一次请求内基于权威系统返回。</p>
@@ -313,7 +315,7 @@
 <a id="1218-一致性不是一个开关"></a></p>
 <p>商品平台至少有四种一致性语义。</p>
 <p>商品中心本地事务需要原子性。正式 Item、Publish Version、Snapshot 和 Outbox 记录之间的关系不能出现“版本已经变更但没有任何可发布事件”或“事件说已发布但正式事实没有提交”的裂缝。</p>
-<p>跨域发布通常只能最终一致。商品中心不能把搜索、库存、营销、计价和订单都塞入一条跨服务长事务，否则失败恢复、锁持有时间和可用性都会变差。Helland 对大规模系统的讨论指出，许多实际系统会把强一致范围收缩到单个实体或单个服务，再通过消息和补偿协调更大的业务过程。<a href="#ref-4">[4]</a></p>
+<p>跨域发布通常只能最终一致。商品中心不能把搜索、库存、营销、计价和订单都塞入一条跨服务长事务，否则失败恢复、锁持有时间和可用性都会变差。Helland 将单次事务限制在实体内部，以消息协调不同实体，并记录与伙伴的交互状态。<a href="#ref-4">[4]</a> 本例按参与者能力另行设计发布、重试与补偿；一个服务可以维护多个实体。</p>
 <p>读模型允许受控陈旧。列表搜索可以接受索引延迟，但必须在进入购物车、结算或订单创建时重新校验商品状态、价格和库存。陈旧不是“无所谓”，而是必须有明确的时间预算、版本标识和用户体验降级。</p>
 <p>历史事实需要不可变。订单快照、审核结果、发布记录和审计日志不能随着当前商品变更而被覆盖。事件日志可以帮助回放和审计，但本章不把所有表都改造成全量 Event Sourcing；是否采用事件溯源应根据重放价值、外部副作用和运维复杂度单独决策。<a href="#ref-5">[5]</a> 对跨服务协作而言，事件更适合表达已经发生的事实，协作方仍需定义事件所有权、处理结果和失败边界。<a href="#ref-6">[6]</a></p>
 <h3 id="1216-复杂度预算与演进前提"><a class="header" href="#1216-复杂度预算与演进前提">12.1.6 复杂度预算与演进前提</a></h3>
@@ -442,7 +444,7 @@ stateDiagram-v2
 <tr><td>SKU</td><td>规格组合或权益单元</td><td>规格、履约限制、可交易条件</td><td>商品中心</td><td>查询、提交候选</td></tr>
 <tr><td>Offer</td><td>渠道和销售规则生成</td><td>价格引用、窗口、资格</td><td>商品 / 计价协同域</td><td>请求试算、订阅变更</td></tr>
 <tr><td>Inventory Resource</td><td>仓库、场次或供应商资源</td><td>余额、锁定、确认、释放</td><td>库存域</td><td>发起配置和命令</td></tr>
-<tr><td>Order Snapshot</td><td>下单确认产生</td><td>合同和履约状态</td><td>订单域</td><td>只读追溯</td></tr>
+<tr><td>Order Snapshot</td><td>下单确认产生</td><td>固化当时合同条款；后续履约另记</td><td>订单域</td><td>只读追溯</td></tr>
 </tbody>
 </table>
 </div>
@@ -693,7 +695,7 @@ publish(staging_id=S7, content_version=42, base_publish_version=8)
 <tr><td>规则单测</td><td>缺类目、重复 SKU、时间窗口反转</td><td>精确错误码和字段路径</td></tr>
 <tr><td>状态机测试</td><td><code>QC_PASSED</code> 后修改 Staging</td><td>必须生成新版本或拒绝</td></tr>
 <tr><td>幂等测试</td><td>同命令提交三次</td><td>只生成一个正式版本</td></tr>
-<tr><td>乱序测试</td><td>版本 3 先于版本 2 到达</td><td>投影停留在版本 3</td></tr>
+<tr><td>乱序测试</td><td>从版本 1 分别接收完整版本 3 或依赖版本 2 的增量 3</td><td>完整替换可推进至 3；增量登记缺口，补齐后再推进</td></tr>
 <tr><td>部分成功测试</td><td>2,000 行中 100 行冲突</td><td>其余行正常完成，报告可下载</td></tr>
 <tr><td>租约测试</td><td>Worker 持有租约后宕机</td><td>超时后由新 Worker 接管</td></tr>
 <tr><td>对账测试</td><td>搜索缺一个版本、库存少一个资源格</td><td>差异被发现并进入修复</td></tr>
@@ -742,15 +744,15 @@ flowchart LR
     H --&gt; O[对账与可观测性]
 </pre>
 
-<p>这张图表达的是责任关系，不是要求所有模块必须部署为独立服务。小团队可以把控制面和商品中心写侧部署在同一个应用中，只要接口边界、数据所有权和失败恢复仍然清楚。服务拆分不能替代领域边界；反过来，单体部署也不意味着可以共享所有表。中文架构实践资料也把领域边界、数据一致性和演进过程放在同一条分析链路中，提醒设计者不要只从部署拓扑推导业务职责。<a href="#ref-12">[12]</a></p>
+<p>这张图表达的是责任关系，不是要求所有模块必须部署为独立服务。小团队可以把控制面和商品中心写侧部署在同一个应用中，只要接口边界、数据所有权和失败恢复仍然清楚。服务拆分不能替代领域边界；反过来，单体部署也不意味着可以共享所有表。C4 部署图可以表示同一节点上运行的多个容器实例。<a href="#ref-12">[12]</a> 在本例中，是否独立部署取决于负载和恢复要求；由谁写入商品正式记录则由领域接口决定。</p>
 <p><a id="1146-数据读取边界"></a>
 <a id="1256-数据读取边界"></a></p>
 <p>详情页通常可以读取商品中心读模型，再在需要时补充库存和计价信息；列表页通常读取搜索索引或缓存，再根据用户、日期和库存条件做 Hydrate；购物车和结算需要重新调用库存、计价和营销系统；订单创建则必须把最终结果固化为订单快照。</p>
 <p>这条边界意味着“页面上显示可售”不等于“订单一定可创建”。列表页的可售状态是用户体验提示，交易前校验才是事实判断。反过来，交易前校验也不能要求搜索索引实时更新后才能继续，因为这会让读流量和高频库存变化把同一个系统拖垮。</p>
 <p><a id="1147-事件总线不是万能数据库"></a>
 <a id="1257-事件总线不是万能数据库"></a></p>
-<p>事件总线适合传输事实和驱动投影，但不应成为所有查询的唯一数据库。事件需要保留期限、分区、顺序、重放和 schema 演进策略；消费者也需要自己的状态、去重表和失败队列。Kafka 的幂等生产能力主要解决生产者重试造成的重复写入，不能自动保证跨服务业务动作端到端只执行一次。<a href="#ref-13">[13]</a> 中文消息系统资料也反复强调生产、消费、重试和死信之间的边界，说明“消息发出”与“业务完成”必须分开度量。<a href="#ref-14">[14]</a></p>
-<p>对于必须审计的发布和库存动作，业务数据库中的正式记录、操作日志和快照仍然是权威事实。消息只承担传播和解耦作用。对于需要全量重建的搜索或看板，可以保留事件流和批量快照；对于订单合同，则应以订单本地不可变记录为主。企业集成模式中的幂等消费者和消息重试模式也说明，消费者必须把重复消息视为正常输入，而不是异常例外。<a href="#ref-15">[15]</a></p>
+<p>事件总线适合传输事实和驱动投影，但不应成为所有查询的唯一数据库。事件需要保留期限、分区、顺序、重放和 schema 演进策略；消费者也需要自己的状态、去重表和失败队列。Kafka 的幂等生产能力主要解决生产者重试造成的重复写入，不能自动保证跨服务业务动作端到端只执行一次。<a href="#ref-13">[13]</a> RocketMQ 的消费重试文档说明，失败超过设定次数的消息可转入死信队列。<a href="#ref-14">[14]</a> 本例分别度量生产端发送成功、消费端接收成功和业务动作终态。</p>
+<p>对于必须审计的发布和库存动作，业务数据库中的正式记录、操作日志和快照仍然是权威事实。消息只承担传播和解耦作用。对于需要全量重建的搜索或看板，可以保留事件流和批量快照；对于订单合同，则应以订单本地不可变记录为主。Idempotent Receiver 模式要求接收方即使收到同一消息多次也能安全处理。<a href="#ref-15">[15]</a> 本例以事件身份查找已经提交的业务结果，再决定是否推进投影。</p>
 <p><a id="1161-正式商品模型的写入边界"></a>
 <a id="1258-正式商品模型的写入边界"></a></p>
 <p>商品中心的正式写模型不应该成为所有输入的公共暂存区。它承载的是已经满足平台不变量、可以被交易前服务依赖的正式事实。因此，商品中心写侧至少需要区分三种操作：创建正式商品、发布已有商品的新版本、改变正式商品的生命周期状态。</p>
@@ -824,26 +826,17 @@ GET  /v1/items/{item_id}?version=latest
 GET  /v1/items/{item_id}/publish-status
 </code></pre>
 <p>发布 API 的响应应该明确是“已提交”“已发布”还是“已受理”。如果商品中心本地事务已提交，返回正式版本和事件 ID；如果请求只是创建异步任务，则返回任务 ID 和查询地址；如果下游仍在刷新，返回 <code>projection_status = PENDING</code>，而不是阻塞直到搜索、缓存和库存全部完成。</p>
-<p>命令接口的幂等键需要绑定语义。相同 <code>idempotency_key</code> 和相同参数应返回同一业务结果；相同键但参数不同应拒绝。Stripe 的公开 API 文档采用保存首次结果、校验重复参数和在一定时间后清理键的做法，说明幂等层不仅要记录键，还要记录请求语义和结果生命周期。<a href="#ref-16">[16]</a></p>
+<p>命令接口的幂等键需要绑定语义。相同 <code>idempotency_key</code> 和相同参数应返回同一业务结果；相同键但参数不同应拒绝。Stripe API v1 在端点开始执行后保存首次状态码与响应体，同键重试返回该结果。未通过参数验证或与并发执行冲突时不保存；键至少满 24 小时后可清理。<a href="#ref-16">[16]</a> 本例按发布与补偿窗口决定保留期，并在有效期内拒绝同键异参。</p>
 <h3 id="1253-发布事务与并发裁决"><a class="header" href="#1253-发布事务与并发裁决">12.5.3 发布事务与并发裁决</a></h3>
 <p>事务步骤、唯一约束和锁顺序共同保护一次发布。把所有检查收进事务可以获得确定的本地结果，却会扩大锁持有时间；因此外部校验应预先取得带版本的证据，本地提交时只验证其适用性。遇到版本冲突重新合并，遇到提交结果未知查询原命令，不能把两者都当作可立即重试的数据库错误。</p>
 <p><a id="1143-发布链路的本地原子边界"></a>
 <a id="1253-发布链路的本地原子边界"></a></p>
-<p>正式事实、发布版本、快照和待发送事件必须在商品中心的一个本地事务中提交。下文给出事务步骤与 SQL；投递失败由 Outbox 接管，消费者仍须去重。<a href="#ref-17">[17]</a></p>
+<p>正式事实、发布版本、快照和待发送事件必须在商品中心的一个本地事务中提交。业务事务保留发送意图，由独立发布器重试；发布成功后若来不及标记，可能重复发送。Debezium Outbox Event Router 提供事件 ID 供消费者去重。<a href="#ref-17">[17]</a> 下文 SQL 将发布事实与待发记录置于同一事务。</p>
 <p><a id="1164-发布事务和快照"></a>
 <a id="12511-发布事务和快照"></a></p>
 <p>发布事务的目标是确保商品中心的本地事实具有一致解释，而不是让所有外部系统同时完成。一个合理的本地事务可以按照以下顺序执行：</p>
-<ol>
-<li>锁定或读取 Draft / Staging 的确定版本。</li>
-<li>检查当前正式商品版本是否等于基线版本。</li>
-<li>校验 QC 结果、模板版本、字段主导权和必要的交易规则。</li>
-<li>把差异合并到正式 Item、SPU、SKU、Offer 和规则表。</li>
-<li>写入新的 Publish Version 和商品快照。</li>
-<li>写入字段变更日志和操作审计。</li>
-<li>写入带有聚合 ID、版本、事件 ID 和 schema 版本的 Outbox。</li>
-<li>提交事务并返回正式版本。</li>
-</ol>
-<p>数据库事务不应包含远程搜索、库存、计价或营销调用。InnoDB 的锁和事务模型可以保证本地行级更新和一致性读取，但长事务会扩大锁等待、死锁和回滚成本；MySQL 官方文档也建议应用准备好在死锁后重新提交事务，并保持事务短小、操作顺序一致。<a href="#ref-18">[18]</a> 中文参考手册对隔离级别、锁和死锁处理提供了同一语义的说明，可作为排查生产问题时的本地化依据。<a href="#ref-19">[19]</a></p>
+<p>审核结果只对冻结的草稿和模板版本生效。发布时核对正式商品仍处于审核基线，按字段归属合并允许的差异，再将商品新版本、快照、审计及发布事件同事务提交。若运营改名使基线变化，返回冲突供重新审核。见<a href="../part01/04-data-modeling-evolution.html#45-发布快照版本指针与回滚">发布快照与版本指针</a>。</p>
+<p>下面是面向 MySQL 8.4 InnoDB 的应用侧事务片段，命名参数由调用适配器绑定。执行需预建表、检查更新行数并处理冲突回滚；提交前不等待酒店配额或索引刷新。MySQL 8.4 建议应用准备在死锁后重试事务。<a href="#ref-18">[18]</a> 锁定读可在读取待修改行时加锁。<a href="#ref-19">[19]</a> 本例重试整笔发布并重新核对酒店发布基线，避免旧条款覆盖新审核结果。</p>
 <pre><code class="language-sql">START TRANSACTION;
 
 SELECT publish_version
@@ -851,14 +844,22 @@ FROM product_item
 WHERE item_id = :item_id
 FOR UPDATE;
 
--- 应用层确认 current_version = :base_publish_version
+-- 本例更新已有商品的内容，保留原有生命周期；解禁、重新上线须另行授权。
+-- 应用层确认当前基线、冻结内容、审核通过状态及发布权限。
 UPDATE product_item
 SET title = :title,
-    lifecycle_state = 'PUBLISHED',
     publish_version = publish_version + 1,
     updated_at = CURRENT_TIMESTAMP
 WHERE item_id = :item_id
   AND publish_version = :base_publish_version;
+
+-- 检查 UPDATE 恰好修改一行，否则回滚；新版本为基线加一。
+INSERT INTO product_snapshot (snapshot_id, item_id, version, content)
+VALUES (:snapshot_id, :item_id, :new_version, :approved_snapshot);
+
+-- 同事务登记原发布身份、请求指纹与结果，供提交响应丢失时查询。
+INSERT INTO product_publish_audit (operation_id, request_fingerprint, item_id, version)
+VALUES (:operation_id, :request_fingerprint, :item_id, :new_version);
 
 INSERT INTO product_publish_version (
     item_id, version, snapshot_id, source_staging_id
@@ -870,33 +871,30 @@ INSERT INTO product_outbox (
 
 COMMIT;
 </code></pre>
-<p>如果条件更新影响行数为 0，服务应返回版本冲突，而不是继续写入。死锁或瞬时数据库错误可以重新执行整个事务，但必须复用同一个业务幂等键并重新读取当前版本。事务内不能生成依赖远程服务成功才成立的本地事实，否则重试时很难判断远程副作用是否已经发生。</p>
+<p>原发布身份在操作记录上有唯一约束。重放先按原身份与指纹查询结果；若并发提交使条件更新影响零行或出现唯一冲突，回滚并重新查询。存在相同操作就返回已提交版本，指纹不同则报告参数冲突；只有原操作未提交且基线已过时，才返回版本冲突。死锁或瞬时数据库错误可以重新执行整个事务，但必须复用同一个业务幂等键并重新读取当前版本。事务内不能生成依赖远程服务成功才成立的本地事实，否则重试时很难判断远程副作用是否已经发生。</p>
 <p><a id="11611-事务锁和并发更新的工程规则"></a>
 <a id="12517-事务锁和并发更新的工程规则"></a></p>
-<p>商品发布和任务处理经常同时更新多个表。为了降低死锁，事务内访问表和行的顺序要保持一致，例如先锁定 Item，再写 Publish Version、Snapshot 和 Outbox；不能有的代码先锁 Outbox，再锁 Item，另一段代码反过来。MySQL 官方资料建议保持事务短小、以一致顺序访问资源、及时提交，并准备在死锁后重新执行整个事务。<a href="#ref-18">[18]</a></p>
+<p>酒店上架与供应商同步争用同一商品时，都先锁正式商品，再追加审核版本、快照和事件；死锁后重新校验原发布基线。锁序见<a href="../part01/04-data-modeling-evolution.html#44-多源写入与并发编辑">多源写入与并发编辑</a>。<a href="#ref-18">[18]</a></p>
 <p>锁的范围必须和业务不变量匹配。保护一个商品版本时锁定 Item 行即可；保护同一个 SKU 的规格唯一性需要唯一索引和重试；生成库存预占时锁定资源格或使用原子条件更新；领取任务时锁定任务状态而不是锁住整个任务表。锁得过大降低吞吐，锁得过小则无法保护业务事实。</p>
 <p>乐观并发控制适合编辑和发布：客户端带基线版本，服务器使用条件更新。如果冲突率低，乐观控制避免长时间持锁；如果某个热点资源冲突率很高，例如同一个库存格被大量订单竞争，就应使用库存域专门的原子扣减、队列化或分区策略，而不是让商品中心承担热点。</p>
 <p>并发设计还要考虑读到的版本。一个发布事务刚提交，搜索消费者正在处理版本 9，运营查询可能读到版本 8 的缓存；这是最终一致允许的陈旧，但查询应能返回更新时间和状态。一个订单请求读到商品版本 9，库存预占已经基于资源版本 12，则订单必须记录两者的版本，方便事后解释，而不能把所有版本压缩成一个“商品已确认”布尔值。</p>
 <h3 id="1254-版本化事件与下游投影"><a class="header" href="#1254-版本化事件与下游投影">12.5.4 版本化事件与下游投影</a></h3>
 <p><a id="1144-版本驱动的投影"></a>
 <a id="1254-版本驱动的投影"></a></p>
-<p>每个下游投影都要记录最后成功处理的商品版本。收到事件时，消费者先比较 <code>event.version</code> 和本地 <code>projected_version</code>：如果事件版本更大，进行更新；如果相等，视为重复；如果更小，视为乱序或迟到并记录指标。只有在确实需要回补时，才由对账任务按照事实面重建投影。</p>
-<pre><code class="language-text">if event.version &lt; projection.version:
-    record_stale_event(event)
-    return success
-
-if event.version == projection.version:
-    record_duplicate_event(event)
-    return success
-
-if event.version &gt; projection.version:
-    apply_projection(event)
-    save_projection_version(event.version)
+<p>每个投影记录业务聚合和已应用版本。完整替换快照包含该投影所需的全部字段及删除语义，可以在原子版本条件下跨过中间版本；只携带价格或名称差异的增量必须能证明其前置版本恰好是本地版本。第八版之后先收到第十版价格差异，直接应用会漏掉第九版名称变更。消费者应保存缺口，补齐缺失事件或读取有版本的权威快照；回补并发到达时同样执行版本条件。</p>
+<pre><code class="language-text">事务伪代码，按商品标识锁定投影及其进度
+如果事件版本不高于投影版本，返回已处理
+如果是完整替换，或增量的前置版本等于投影版本：
+    在同一事务写入新投影和已应用版本
+否则：
+    在同一事务登记需回补的商品、目标版本和事件
+    保持当前投影版本；提交后唤醒补齐任务，持久扫描也可重新发现未完成项
+补齐至目标或安装更新的完整快照时，同一事务推进版本并关闭已覆盖待办
 </code></pre>
 <p>如果一次事件包含跨实体变化，不要只使用一个模糊的全局版本。可以使用聚合版本、字段版本或发布批次版本，但必须让消费者知道比较维度。供应商外部版本也不能直接等同于商品中心版本，平台需要在来源域完成映射，并保留来源版本以便审计。</p>
 <p><a id="1165-版本快照和下游事件"></a>
 <a id="12512-版本快照和下游事件"></a></p>
-<p>在消息系统中，至少一次投递是常见现实。消费者要有去重策略：可以用事件 ID 建立消费记录，可以用聚合版本做条件更新，也可以使用二者组合。Kafka 的幂等生产和事务消息可以改善生产链路，但消费者仍需处理业务数据库写入、外部 API 调用和重复事件；不能把消息系统的“恰好一次”宣传成所有业务副作用都只执行一次。<a href="#ref-13">[13]</a></p>
+<p>重复的房型发布事件不能二次触发不可去重的供应商操作。投影按商品身份与版本更新；若要向供应商发起指令，另建可按原操作查询的任务。Kafka 的投递保证限于其协议边界。<a href="#ref-13">[13]</a></p>
 <h3 id="1255-类目模板与数据完整性"><a class="header" href="#1255-类目模板与数据完整性">12.5.5 类目模板与数据完整性</a></h3>
 <p><a id="1162-类目模板和异构品类"></a>
 <a id="1259-类目模板和异构品类"></a></p>
@@ -976,21 +974,21 @@ if event.version &gt; projection.version:
 <tbody>
 <tr><td>发布成功、库存初始化失败</td><td><code>PUBLISHED</code></td><td><code>INIT_FAILED</code></td><td>不可交易或显示暂不可售</td><td>修复库存任务并重试</td></tr>
 <tr><td>发布回滚、库存命令已发出</td><td>旧版本</td><td>可能已创建资源</td><td>不允许新版本交易</td><td>用版本事件撤销或标记孤儿资源</td></tr>
-<tr><td>商品下架、已有预占</td><td><code>OFFLINE</code></td><td>有预占</td><td>新订单拒绝，存量订单按策略处理</td><td>释放未确认预占并通知履约</td></tr>
+<tr><td>商品下架、已有预占</td><td><code>OFFLINE</code></td><td>有预占</td><td>新订单拒绝，存量订单按策略处理</td><td>按原意图查订单、支付及预占归属；合同已终止且支付不能再成功时才释放，已收款转履约或售后裁决</td></tr>
 <tr><td>配置变更、旧库存仍在售</td><td>新版本</td><td>旧资源</td><td>交易前校验重新确认</td><td>版本化迁移或人工对账</td></tr>
 </tbody>
 </table>
 </div>
 <p><a id="11613-商品生命周期与历史版本治理"></a>
 <a id="12518-商品生命周期与历史版本治理"></a></p>
-<p>商品生命周期不止包含上线和下线。一个正式商品还可能经历草稿、待审核、已发布、可售、暂停售卖、合规冻结、供应商终止、历史归档和永久删除等阶段。不同阶段的读写权限、库存动作、订单影响和恢复方式不同，不能用一个 <code>active</code> 布尔值代替。生命周期状态是用户和下游能理解的业务事实；任务状态、审核状态和投影状态则应分别保存。</p>
+<p>商品生命周期不止包含上线和下线。从供给请求到商品归档会经过多个状态机。草稿和待审核属于供给流程；正式商品从发布开始，可经历暂停售卖、合规冻结、供应商终止与归档。可售性结合正式商品状态与资源事实另行计算。不同阶段的读写权限、库存动作、订单影响和恢复方式不同，不能用一个 <code>active</code> 布尔值代替。生命周期状态是用户和下游能理解的业务事实；任务状态、审核状态和投影状态则应分别保存。</p>
 <div class="table-wrapper">
 <table>
 <thead>
 <tr><th>生命周期状态</th><th>新订单</th><th>已有订单</th><th>允许的写入</th><th>可恢复方式</th></tr>
 </thead>
 <tbody>
-<tr><td><code>DRAFT</code></td><td>不可见或仅内部可见</td><td>无</td><td>编辑内容、提交审核</td><td>继续编辑或放弃</td></tr>
+<tr><td>供给侧 <code>DRAFT</code>（正式商品尚未创建）</td><td>仅内部可见</td><td>无</td><td>编辑内容、提交审核</td><td>继续编辑或放弃</td></tr>
 <tr><td><code>PUBLISHED</code></td><td>取决于库存和窗口</td><td>不影响</td><td>受控编辑、投影刷新</td><td>进入可售或回退版本</td></tr>
 <tr><td><code>ONLINE</code></td><td>允许交易前校验</td><td>按订单合同执行</td><td>规则化变更</td><td>下线或暂停</td></tr>
 <tr><td><code>OFFLINE</code></td><td>拒绝新订单</td><td>按存量策略处理</td><td>仅允许恢复或修复</td><td>审批后重新发布</td></tr>
@@ -1006,7 +1004,7 @@ if event.version &gt; projection.version:
 <p>生命周期动作需要和通知策略解耦。下架命令先写入正式状态和 Outbox，再由通知、搜索、缓存、库存和客服投影分别处理；通知失败不能阻止合规下架，但必须进入待发送队列。对已经存在的订单，通知、库存释放和履约暂停可能需要不同时间和权限，不能把它们压缩成一个同步远程调用。</p>
 <p><a id="1145-正常链路和失败链路"></a>
 <a id="1255-正常链路和失败链路"></a></p>
-<p>正常链路是：入口受理 → 保存原始输入 → 标准化 → 结构校验 → 风险审核 → 生成 Staging → 发布命令 → 商品中心本地事务 → Outbox → 下游投影 → 交易前校验 → 对账确认。</p>
+<p>正常链路是：入口受理 → 保存原始输入 → 标准化 → 结构校验 → 生成冻结 Staging → 风险审核并绑定冻结版本 → 发布命令 → 商品中心本地事务 → Outbox → 下游投影 → 交易前校验 → 对账确认。</p>
 <p>失败链路必须逐段定义：</p>
 <div class="table-wrapper">
 <table>
@@ -1107,7 +1105,7 @@ sequenceDiagram
 }
 </code></pre>
 <p>标准化后先计算对象指纹。指纹应覆盖会影响商品语义的字段，例如名称、入住人数、面积、退改、早餐和售卖计划；不应把供应商返回时间、分页顺序或无业务意义的展示字段纳入指纹。指纹不变的输入标记为 <code>SKIPPED_NOOP</code>，不触发商品中心发布和下游刷新。</p>
-<p>去重需要同时使用来源身份和平台映射。相同供应商、相同外部 ID、相同来源版本的重复消息可以被安全跳过；不同来源 ID 映射到同一个平台 Item，需要检查人工映射和唯一约束；同一个外部 ID 被供应商重新分配给不同资源，则不能直接更新，必须进入冲突队列。</p>
+<p>去重需要同时使用来源身份和平台映射。相同供应商、外部 ID 和来源版本还须比对规范化指纹。指纹相同且原处理结果已持久化，可以复用该结果；等版本不同内容则隔离冲突，保留两份输入；不同来源 ID 映射到同一个平台 Item，需要检查人工映射和唯一约束；同一个外部 ID 被供应商重新分配给不同资源，则不能直接更新，必须进入冲突队列。</p>
 <h3 id="1263-冻结审核正式发布与库存就绪"><a class="header" href="#1263-冻结审核正式发布与库存就绪">12.6.3 冻结审核、正式发布与库存就绪</a></h3>
 <p>这三个阶段的交接证据分别是审核内容版本、正式发布版本和库存初始化结果。把它们合成一个成功标志会隐藏部分完成；分开保存则增加协调记录和查询成本。执行器重启后从最后一份持久化证据继续，若发布请求曾超时，先查正式版本及原操作结果，禁止盲目生成另一个库存批次。</p>
 <p><a id="1184-阶段三生成-draftstaging-和-qc"></a>
@@ -1171,8 +1169,8 @@ sequenceDiagram
 <p>这个过程看起来比“最后写入覆盖”复杂，但它保护了两个重要事实：运营人员确实是在旧版本上编辑的，供应商变更没有被静默抹掉。审计记录能解释最终版本 3 是如何由版本 2 和运营 Draft 合并而来。</p>
 <p><a id="1188-阶段七重复超时和乱序"></a>
 <a id="1268-阶段七重复超时和乱序"></a></p>
-<p>供应商没有收到第一次发布请求的响应，于是用相同的幂等键重试。商品中心发现 <code>idempotency_key</code> 已有成功结果，返回原来的 <code>item_id</code> 和版本，不再创建第二个 Item。若供应商用相同键发送了不同面积，服务返回参数冲突，要求供应商生成新的业务操作键。</p>
-<p>随后，事件 <code>ItemPublished(version=3)</code> 因消息系统延迟先于 <code>ItemPublished(version=2)</code> 到达搜索系统。搜索投影先应用版本 3 并记录 <code>projected_version = 3</code>；版本 2 到达时，消费者判断它更旧，记录乱序指标后确认消息，不回滚索引。对账任务仍会比较商品中心版本和索引版本，确保不是消费者误判。</p>
+<p>供应商没有收到第一次发布请求的响应，于是用相同的幂等键重试。商品中心发现 <code>idempotency_key</code> 已有成功结果，返回原来的 <code>item_id</code> 和版本，不再创建第二个 Item。若供应商用相同键发送了不同面积，服务返回参数冲突，保留原结果；只有确认属于新变更并完成来源版本裁决后，才创建新的发布意图。</p>
+<p>随后，事件 <code>ItemPublished(version=3)</code> 因消息系统延迟先于 <code>ItemPublished(version=2)</code> 到达搜索系统。本例事件携带搜索所需的完整替换快照和删除语义；若仅携带差量，先按 12.5.4 登记缺口。对完整载荷，搜索投影先应用版本 3 并记录 <code>projected_version = 3</code>；版本 2 到达时，消费者判断它更旧，记录乱序指标后确认消息，不回滚索引。对账任务仍会比较商品中心版本和索引版本，确保不是消费者误判。</p>
 <p>如果库存初始化请求超时，库存系统不能直接返回“没有库存”。它需要查询请求 ID 或幂等键对应的执行记录，判断远端是否已经创建资源。如果查询仍然不确定，任务进入 <code>UNKNOWN</code> 或 <code>WAITING_CONFIRMATION</code>，而不是立即重试一个可能产生重复资源的创建动作。AWS 的幂等 API 讨论也强调，网络超时造成的“结果未知”需要通过语义等价重试或查询确认处理。<a href="#ref-20">[20]</a></p>
 <p><a id="1189-阶段八批量编辑和部分成功"></a>
 <a id="1269-阶段八批量编辑和部分成功"></a></p>
@@ -1187,7 +1185,7 @@ sequenceDiagram
 <p><a id="11817-订单和商品并发变化"></a>
 <a id="12614-订单和商品并发变化"></a></p>
 <p>在用户浏览和下单之间，商品可能被编辑、下架，价格可能被计价系统重新计算，库存可能被其他订单预占。系统不能试图让所有页面和服务共享一个永远不变的商品状态，而应明确下单时的重新校验和快照边界。</p>
-<p>一个典型下单链路是：购物车携带 <code>item_id</code>、商品版本和用户选择；结算读取商品当前可交易字段、计价结果和库存可售；订单服务在本地事务内写订单草稿、商品快照、价格快照和预占引用；库存确认后订单进入待支付或已确认状态。如果商品版本在结算期间变化，系统可以根据字段影响判断是否重新计算：标题变化可能不影响合同，退改、价格、库存规则变化则必须重新确认。</p>
+<p>一个典型下单链路是：购物车携带 <code>item_id</code>、商品版本和用户选择；结算读取商品当前可交易字段、计价结果和库存可售；订单服务在本地事务内写订单草稿、商品快照、价格快照和预占引用；订单按原凭证核实库存和权益均已绑定后开放支付；预占何时转为实际消费，另按该品类的支付与履约合同裁决。如果商品版本在结算期间变化，系统可以根据字段影响判断是否重新计算：标题变化可能不影响合同，退改、价格、库存规则变化则必须重新确认。</p>
 <div class="table-wrapper">
 <table>
 <thead>
@@ -1213,11 +1211,11 @@ sequenceDiagram
 <li>商品中心的 <code>item-88421</code> 当前版本是否等于 3。</li>
 <li>搜索索引的 <code>projected_version</code> 是否等于 3 或处于允许滞后窗口。</li>
 <li>库存系统的未来日期资源是否与库存配置版本相容。</li>
-<li>Outbox 的 <code>event-9001</code> 是否已发送并被关键消费者确认。</li>
+<li>首版 <code>event-9001</code> 和目标版本 3 对应的 Outbox 事件是否已投递，关键消费者是否保存各自的处理或完整快照覆盖证据。</li>
 <li>订单快照是否引用正确的商品版本和规则快照。</li>
 <li>供应商最新来源版本是否已经映射到平台版本，还是处于冲突队列。</li>
 </ol>
-<p>如果搜索版本落后，自动重放版本 3 事件；如果库存某个日期格缺失，重试对应 Task Item；如果供应商来源版本和平台人工版本冲突，保留人工版本并创建待确认差异；如果订单快照缺少字段，不能通过刷新当前商品修复，而应进入订单数据修复流程。</p>
+<p>如果搜索版本落后，重放本例版本 3 的完整快照；若是依赖前序的差量，就补齐缺失序列或安装权威完整快照；如果库存某个日期格缺失，重试对应 Task Item；如果供应商来源版本和平台人工版本冲突，保留人工版本并创建待确认差异；如果订单快照缺少字段，不能通过刷新当前商品修复，而应进入订单数据修复流程。</p>
 <p><a id="11812-案例中的失败语义"></a>
 <a id="12612-案例中的失败语义"></a></p>
 <p>完整链路中最重要的不是每一步都成功，而是每一步失败后仍然知道系统处于什么状态。</p>
@@ -1275,10 +1273,10 @@ flowchart LR
 <tr><th>迁移对象</th><th>迁移策略</th><th>关键校验</th><th>回滚方式</th></tr>
 </thead>
 <tbody>
-<tr><td>商品主数据</td><td>映射表 + 影子写入</td><td>身份唯一、字段完整、版本可追溯</td><td>读流量切回旧模型</td></tr>
+<tr><td>商品主数据</td><td>映射表 + 影子写入</td><td>身份唯一、字段完整、版本可追溯</td><td>核实旧侧已追平切写后的变更且兼容新状态，再切回读流量</td></tr>
 <tr><td>供给历史</td><td>原始快照 + 任务结果归档</td><td>来源和操作人不丢失</td><td>只读旧审计记录</td></tr>
 <tr><td>库存配置</td><td>先迁配置、后迁事实</td><td>商品与资源类型相容</td><td>交易前继续读旧库存</td></tr>
-<tr><td>搜索投影</td><td>新模型批量重建</td><td>文档数、版本和关键字段对比</td><td>索引别名切回旧版本</td></tr>
+<tr><td>搜索投影</td><td>新模型批量重建</td><td>文档数、版本和关键字段对比</td><td>确认旧索引追平切换期增量并校验删除和权限后切别名</td></tr>
 <tr><td>订单快照</td><td>保持订单本地权威</td><td>订单展示和履约字段可读</td><td>不修改已成立订单</td></tr>
 </tbody>
 </table>
@@ -1311,18 +1309,13 @@ flowchart LR
 <h3 id="1282-评审清单模型与边界"><a class="header" href="#1282-评审清单模型与边界">12.8.2 评审清单：模型与边界</a></h3>
 <p>评审商品模型时，逐项回答：</p>
 <ol>
-<li>Resource、Item、SPU、SKU、Offer 和 Rate Plan 的身份是否稳定？</li>
-<li>哪些字段是商品中心主导，哪些字段由供应商或运营主导？</li>
-<li>同一个外部对象是否可能映射多个平台对象？发生冲突时谁处理？</li>
-<li>Draft、Staging、QC 和正式 Item 是否有独立语义？</li>
-<li>发布版本是否能比较新旧？版本是否与时间戳混用？</li>
-<li>订单快照是否包含足以解释历史交易的字段？</li>
-<li>库存配置、库存余额、预占和确认是否属于不同对象？</li>
-<li>商品状态和可售状态是否被错误合并？</li>
-<li>规则、schema 和模板是否带版本？历史结果是否能回放？</li>
-<li>是否存在一个“万能 JSON”让所有下游自行解释字段？</li>
+<li>供应商换了外部房型号，原订单怎样找到旧确认号？</li>
+<li>酒店运营改名后，供应商全量导入能否覆盖批准过的展示名？</li>
+<li>取消条款改变而审批结果仍指向旧草稿时，发布在哪一步停下？</li>
+<li>商品已发布但周六的资源尚未就绪，后台如何定位负责的库存单元？</li>
+<li>顾客查询旧订单时能否解释购买时的方案、早餐权益和适用日期？</li>
 </ol>
-<p>如果这些问题中有三项以上无法回答，说明应该先补模型和契约，暂时不要继续拆服务或增加消息队列。</p>
+<p>只要正式商品的唯一写入方、历史合同依据或结果未知后的恢复责任不清，就应先补足该契约。其余差距按可能影响的商品范围与修复成本排序。</p>
 <p><a id="11104-评审清单链路与失败"></a></p>
 <h3 id="1283-评审清单链路与失败"><a class="header" href="#1283-评审清单链路与失败">12.8.3 评审清单：链路与失败</a></h3>
 <p>评审创建、编辑或同步链路时，检查：</p>
@@ -1378,17 +1371,33 @@ flowchart LR
 </tbody>
 </table>
 </div>
+<h3 id="1286-反模式与故障复核"><a class="header" href="#1286-反模式与故障复核">12.8.6 反模式与故障复核</a></h3>
+<ol>
+<li>供应商全量文件缺页时把未出现记录直接下线，会误伤有效商品。核对来源、页数和批次完整性后才生成待确认集合。</li>
+<li>运营改名与供应商同步同时发布，后写覆盖会清除已批准内容。按字段主导权合并，在基线版本上检查冲突。</li>
+<li>审核通过后允许编辑原草稿，发布会使用未经审查的内容。冻结审核快照，变更重新提交。</li>
+<li>把索引重建成功当成库存已经就绪，可能让无配额商品接受下单。独立查询资源就绪证据。</li>
+<li>旧订单使用当前商品条款，改名或收紧取消规则会追溯影响用户。保留原商品快照与履约引用。</li>
+</ol>
+<p><strong>自检问题</strong></p>
+<ol>
+<li>供应商漏传一页，哪项证据阻止按缺失下架？</li>
+<li>发布基线落后且运营刚改名，哪些字段可自动合并？</li>
+<li>消费者从版本八跳到版本十，什么载荷允许直接覆盖？</li>
+<li>已发布但还不能卖，运营从哪个领域取得未就绪原因？</li>
+<li>已下架商品仍有待履约合同，客服怎样找到用户原先同意的条款？</li>
+</ol>
 <p><a id="参考资料"></a></p>
 <h2 id="129-参考资料"><a class="header" href="#129-参考资料">12.9 参考资料</a></h2>
 <ol>
 <li>
-<p><a id="ref-1"></a> Eric Evans, <em>Domain-Driven Design: Tackling Complexity in the Heart of Software</em>, Addison-Wesley, 2003, <a href="https://www.domainlanguage.com/ddd/">原始资料</a>.</p>
+<p><a id="ref-1"></a> <a href="https://www.domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf">Eric Evans，Domain-Driven Design Reference: Definitions and Pattern Summaries，2015-03，Bounded Context、Ubiquitous Language 与 Aggregates</a>。</p>
 </li>
 <li>
-<p><a id="ref-2"></a> Martin Fowler, <em>Patterns of Enterprise Application Architecture</em>, Addison-Wesley, 2002, <a href="https://martinfowler.com/books/eaa.html">原始资料</a>.</p>
+<p><a id="ref-2"></a> <a href="https://martinfowler.com/eaaCatalog/serviceLayer.html">Martin Fowler，Service Layer，Patterns of Enterprise Application Architecture</a>。</p>
 </li>
 <li>
-<p><a id="ref-3"></a> Martin Kleppmann, <em>Designing Data-Intensive Applications</em>, O’Reilly Media, 2017, <a href="https://dataintensive.net/">原始资料</a>.</p>
+<p><a id="ref-3"></a> <a href="https://www.confluent.io/blog/turning-the-database-inside-out-with-apache-samza/">Martin Kleppmann，Turning the database inside-out with Apache Samza，事务日志与物化视图</a>。</p>
 </li>
 <li>
 <p><a id="ref-4"></a> Pat Helland, “Life Beyond Distributed Transactions: an Apostate’s Opinion”, CIDR 2007, <a href="https://www.cidrdb.org/cidr2007/papers/cidr07p15.pdf">原始资料</a>.</p>
@@ -1415,28 +1424,28 @@ flowchart LR
 <p><a id="ref-11"></a> Kubernetes 中文社区，《Job》，Kubernetes 中文文档，<a href="https://kubernetes.io/zh-cn/docs/concepts/workloads/controllers/job/">原始资料</a>。</p>
 </li>
 <li>
-<p><a id="ref-12"></a> 周志明，《凤凰架构：构建可靠的大型分布式系统》，2021，<a href="https://icyfenix.cn/">原始资料</a>。</p>
+<p><a id="ref-12"></a> <a href="https://c4model.com/diagrams/deployment">Simon Brown，C4 Model，Deployment diagram</a>。</p>
 </li>
 <li>
-<p><a id="ref-13"></a> Apache Software Foundation, <em>Apache Kafka Documentation 4.0</em>, “Design” and “Producer Configs”, <a href="https://kafka.apache.org/40/design/design/">原始资料</a>；<a href="https://kafka.apache.org/documentation/#producerconfigs">原始资料</a>。</p>
+<p><a id="ref-13"></a> <a href="https://kafka.apache.org/40/design/design/">Apache Kafka 4.0，Design: Message Delivery Semantics</a>；<a href="https://kafka.apache.org/40/configuration/producer-configs/">Apache Kafka 4.0，Producer Configs，enable.idempotence</a>。</p>
 </li>
 <li>
-<p><a id="ref-14"></a> Apache RocketMQ 社区，《基本概念》，RocketMQ 中文文档，<a href="https://rocketmq.apache.org/zh/docs/introduction/02concepts/">原始资料</a>。</p>
+<p><a id="ref-14"></a> <a href="https://rocketmq.apache.org/zh/docs/featureBehavior/10consumerretrypolicy/">Apache RocketMQ，《消费重试》</a>。</p>
 </li>
 <li>
-<p><a id="ref-15"></a> Gregor Hohpe, Bobby Woolf, <em>Enterprise Integration Patterns: Designing, Building, and Deploying Messaging Solutions</em>, Addison-Wesley, 2003, <a href="https://www.enterpriseintegrationpatterns.com/">原始资料</a>.</p>
+<p><a id="ref-15"></a> <a href="https://www.enterpriseintegrationpatterns.com/patterns/messaging/IdempotentReceiver.html">Gregor Hohpe、Bobby Woolf，Idempotent Receiver</a>。</p>
 </li>
 <li>
 <p><a id="ref-16"></a> Stripe, “Idempotent requests”, Stripe API Reference, <a href="https://docs.stripe.com/api/idempotent_requests">原始资料</a>。</p>
 </li>
 <li>
-<p><a id="ref-17"></a> Debezium Community, <em>Debezium Documentation</em>, “Outbox Event Router”, <a href="https://debezium.io/documentation/reference/transformations/outbox-event-router.html">原始资料</a>。</p>
+<p><a id="ref-17"></a> <a href="https://microservices.io/patterns/data/transactional-outbox">Chris Richardson，Transactional Outbox</a>；<a href="https://debezium.io/documentation/reference/transformations/outbox-event-router.html">Debezium，Outbox Event Router，事件 ID 与消息去重</a>。</p>
 </li>
 <li>
 <p><a id="ref-18"></a> Oracle, <em>MySQL 8.4 Reference Manual</em>, “How to Minimize and Handle Deadlocks”, <a href="https://dev.mysql.com/doc/refman/8.4/en/innodb-deadlocks-handling.html">原始资料</a>。</p>
 </li>
 <li>
-<p><a id="ref-19"></a> Oracle，《MySQL 8.4 参考手册》，<a href="https://dev.mysql.com/doc/refman/8.4/zh-CN/">原始资料</a>。</p>
+<p><a id="ref-19"></a> <a href="https://dev.mysql.com/doc/refman/8.4/en/innodb-locking-reads.html">Oracle，MySQL 8.4 Reference Manual §17.7.2.4 Locking Reads</a>。</p>
 </li>
 <li>
 <p><a id="ref-20"></a> Amazon Web Services, AWS Builders’ Library, “Making retries safe with idempotent APIs”, <a href="https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/">原始资料</a>。</p>
@@ -1495,7 +1504,7 @@ flowchart LR
 
         <!-- Custom JS scripts -->
         <script src="../mermaid-eefea253.min.js"></script>
-        <script src="../mermaid-init-ccf746f1.js"></script>
+        <script src="../mermaid-init-437ff316.js"></script>
 
 
 

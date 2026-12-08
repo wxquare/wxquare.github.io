@@ -35,7 +35,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-7501f610.js";
+            window.path_to_searchindex_js = "../searchindex-aa9894d8.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-cb078a04.js"></script>
@@ -179,6 +179,9 @@
                     <main>
                         <h1 id="第-7-章-长生命周期业务流程状态迁移持久化等待与规则演进"><a class="header" href="#第-7-章-长生命周期业务流程状态迁移持久化等待与规则演进">第 7 章 长生命周期业务流程：状态迁移、持久化等待与规则演进</a></h1>
 <p>业务对象可能在数天、数月中等待用户、外部机构和审核者。本章定义其合法状态和推进规则；任务调度器如何领取执行工作，由下一章负责。</p>
+<blockquote>
+<p><strong>本章结论</strong>：超时定时器使实例获得尝试关闭的资格。关闭过程仍需接收支付与库存的权威结果，流程定义、命令身份和实例版本共同决定迟到事件还能推动哪一步。</p>
+</blockquote>
 <h2 id="71-问题定义与生命周期边界"><a class="header" href="#71-问题定义与生命周期边界">7.1 问题定义与生命周期边界</a></h2>
 <p><a id="511-先确定流程对象而不是先确定框架"></a></p>
 <h3 id="711-先确定流程对象而不是先确定框架"><a class="header" href="#711-先确定流程对象而不是先确定框架">7.1.1 先确定流程对象，而不是先确定框架</a></h3>
@@ -321,7 +324,7 @@ stateDiagram-v2
 <ol>
 <li>触发者可以是用户取消请求，也可以是支付截止时间到期的定时器。</li>
 <li>守卫条件是订单仍处于可取消状态、没有确认的支付成功事实、当前状态版本未冲突。</li>
-<li>副作用包括关闭支付入口、释放库存预占、返还优惠占用和发送订单关闭事件。</li>
+<li>先登记关闭支付入口的意图，核对支付结果并按规则释放库存预占、返还优惠占用；满足终结条件后再发订单关闭事件。</li>
 <li>如果释放资源结果未知，订单进入 <code>CLOSING</code> 或“资源待确认”子状态，而不是立即宣称关闭完成。</li>
 <li>如果此时已经收到支付成功事实，系统根据业务规则选择支付优先、取消优先或进入人工复核，不能由消息到达顺序偶然决定结果。</li>
 </ol>
@@ -335,9 +338,9 @@ stateDiagram-v2
 <li><strong>流程定义版本</strong>：表示这一条流程按照哪套规则运行，保证在途实例不会因为代码发布而突然失去解释能力。</li>
 </ul>
 <p>同一个幂等键还要明确作用域。<code>cancel-123</code> 是全局唯一，还是只在订单 <code>order-123</code> 下唯一？同一个键携带不同参数时，系统应该返回原结果还是拒绝参数冲突？AWS 的实践强调，幂等请求标识需要和请求参数绑定；同一标识代表不同意图时应报校验错误，而不是默默复用旧结果。<a href="#ref-6">[6]</a></p>
-<p>状态更新应使用条件写入。一个简化的实现如下：</p>
+<p>定时器在权威时间到期且本轮仍有效时尝试启动关闭。以下 SQL 仅示意已校验到期条件后的订单迁移；调用者应在同一事务内保存关闭意图和待处理任务。</p>
 <pre><code class="language-sql">UPDATE orders
-SET status = 'CLOSED',
+SET status = 'CLOSING',
     close_reason = :reason,
     version = version + 1,
     updated_at = CURRENT_TIMESTAMP
@@ -479,7 +482,7 @@ flowchart LR
 <h3 id="752-四种实现路线"><a class="header" href="#752-四种实现路线">7.5.2 四种实现路线</a></h3>
 <p><strong>路线一：数据库状态机。</strong> 把生命周期状态、版本、原因和下一次动作放在业务表或流程表中，由应用服务按照允许迁移表推进。它简单、贴近业务、查询直接，适合阶段有限、等待少、主控方明确的流程。缺点是超时、人工任务、重放、版本迁移和全局观察需要自己建设，状态逻辑容易散落到多个服务。</p>
 <p><strong>路线二：应用层编排器。</strong> 引入一个专门的 Orchestrator 保存主流程和步骤账本，业务服务只负责完成节点动作并返回结果。它适合订单履约、退款执行、发布编排等主控方明确的场景，可以集中处理超时、通知、重试、补偿和查询。代价是编排器本身成为关键系统，必须解决持久化、高可用、幂等、并发、版本和人工接管，否则只是把散落的条件分支搬到一个更大的服务里。Seata 的中文文档把 Saga 描述为长事务解决方案，把 TCC 描述为需要业务方显式实现 Try、Confirm、Cancel 的侵入式方案，这正好说明“分布式事务模式”和“长生命周期流程运行时”仍是两个层次的问题。<a href="#ref-13">[13]</a><a href="#ref-14">[14]</a><a href="#ref-15">[15]</a></p>
-<p><strong>路线三：Workflow 引擎。</strong> 把流程状态持久化、长时间等待、定时器、任务队列、重试、历史和人工任务交给专门平台。Temporal 把长时间运行的 Workflow 作为 Durable Execution，强调进程、网络或基础设施故障后可以从持久化历史继续执行。<a href="#ref-16">[16]</a> BPMN 类平台则更偏向流程定义、任务和组织协作。Workflow 能减少自研运行时的重复工作，但不能自动解决领域事实、权限、不变量、补偿语义和流程版本迁移。引入它意味着团队要学习新的编程模型、部署模型、可观测模型和升级纪律。</p>
+<p><strong>路线三：Workflow 引擎。</strong> 把状态持久化、定时器、任务队列、重试和执行历史交给运行平台。人工审批的界面、身份校验与决定仍由业务实现。Temporal 把长时间运行的 Workflow 作为 Durable Execution，强调进程、网络或基础设施故障后可以从持久化历史继续执行。<a href="#ref-16">[16]</a> BPMN 类平台则更偏向流程定义、任务和组织协作。Workflow 能减少自研运行时的重复工作，但不能自动解决领域事实、权限、不变量、补偿语义和流程版本迁移。引入它意味着团队要学习新的编程模型、部署模型、可观测模型和升级纪律。</p>
 <p><strong>路线四：事件驱动协作。</strong> 各领域服务发布事件，由订阅者继续推进自己的局部流程。它适合多团队自治、边界清晰、中心主控方弱的系统。优点是解耦和扩展自然，缺点是全局进度、跨领域审计、人工介入和异常排查更难。事件驱动不等于没有编排，只是把编排责任分散了；当流程需要回答“整体现在是什么状态”时，仍然要建立流程视图或显式协调边界。</p>
 <p><a id="553-adr一个订单履约流程的选择"></a></p>
 <h3 id="753-adr一个订单履约流程的选择"><a class="header" href="#753-adr一个订单履约流程的选择">7.5.3 ADR：一个订单履约流程的选择</a></h3>
@@ -520,10 +523,10 @@ flowchart LR
   → COMPLETED
 </code></pre>
 <p>另外存在取消和售后分支：</p>
-<pre><code class="language-text">PENDING_PAYMENT ──用户取消/支付超时──► CLOSING ──资源释放确认──► CLOSED
+<pre><code class="language-text">PENDING_PAYMENT ──用户取消/支付超时──► CLOSING ──关闭义务完成或已依约移交──► CLOSED
 PAYMENT_CONFIRMED ──申请售后──► AFTER_SALE_PROCESSING ──退款/换货──► COMPLETED 或 CLOSED
 </code></pre>
-<p>正常链路中，订单服务先在本地事务里创建订单和支付单，写入 <code>PENDING_PAYMENT</code>，并记录支付截止时间。订单服务不应该在 HTTP 请求里等待支付成功。支付服务受理请求后，以支付单号和客户端幂等键保证重复提交不会产生第二笔扣款；成功后写入支付权威事实，并通过 Outbox 或可靠消息传播 <code>PaymentSucceeded</code>。Outbox 解决本地订单事实与事件通知之间的双写窗口，但消息 relay 仍可能重复发送，消费者仍需要幂等。<a href="#ref-10">[10]</a><a href="#ref-11">[11]</a><a href="#ref-8">[8]</a></p>
+<p>正常链路中，订单服务先在本地事务里创建订单和本域的支付意图，写入 <code>PENDING_PAYMENT</code>，并记录支付截止时间。订单服务不应该在 HTTP 请求里等待支付成功。支付服务受理请求后，以支付单号和客户端幂等键保证重复提交不会产生第二笔扣款；成功后写入支付权威事实，并通过 Outbox 或可靠消息传播 <code>PaymentSucceeded</code>。支付服务的 Outbox 将本地支付事实与待发通知一并提交，但消息 relay 仍可能重复发送，消费者仍需要幂等。<a href="#ref-10">[10]</a><a href="#ref-11">[11]</a><a href="#ref-8">[8]</a></p>
 <p>订单消费者收到 <code>PaymentSucceeded</code> 时，先检查支付单号、金额、币种、支付状态和订单当前版本，再执行订单状态迁移。迁移成功后，订单服务可以发起履约单创建；履约单创建本身又可能是一个由第 6 章讨论的局部大事务。订单完成支付，并不意味着履约、开票、通知和推荐投影都同步完成，它只表示订单域的支付事实已经确认。</p>
 <p>最有代表性的异常是支付成功回调与超时取消同时到达。两条命令可能来自不同消费者，也可能一个来自用户请求、一个来自调度器。处理流程可以按下面的步骤设计：</p>
 <ol>
@@ -535,6 +538,9 @@ PAYMENT_CONFIRMED ──申请售后──► AFTER_SALE_PROCESSING ──退款
 </ol>
 <p>这里没有一个脱离业务的“绝对正确顺序”。电商订单可能规定“支付成功优先，取消需要退款”；票务系统可能规定“座位过期优先，迟到支付自动退款”；金融业务则可能要求进入人工复核。技术实现只能确保竞态被显式记录、只允许合法迁移，并把每种选择绑定到业务规则版本。</p>
 <p>如果库存预占已经成功，而支付失败或订单取消，取消流程不应直接删除订单。订单进入 <code>CLOSING</code>，编排器向库存服务发送带 <code>reservation_id</code> 的释放命令；库存服务以预占记录和释放动作幂等，释放完成后产生 <code>InventoryReleased</code>，订单再推进到 <code>CLOSED</code>。如果释放结果未知，流程先查库存预占状态，查询不到可靠事实时进入对账或人工队列。Saga 的补偿不是数据库回滚，而是一个有业务语义的释放、退款、冲正或状态更正动作。<a href="#ref-17">[17]</a><a href="#ref-18">[18]</a><a href="#ref-19">[19]</a><a href="#ref-15">[15]</a></p>
+<p><strong>超时之后，如何向用户解释仍在关闭。</strong> 设订单甲的支付窗口已经结束，定时器先提交关闭意图并写入待查任务。用户打开详情应看到正在确认关闭。渠道随后送来一条扣款成功通知，证据表明扣款属于订单甲且金额相符。若本轮业务规则规定超时后退款，则用稳定退款号登记退款意图并发起查询或执行；客服界面应同时展示已支付的渠道凭证和退款进度。把订单状态改回待支付会使再次付款的入口重新开放。</p>
+<p>交换到达顺序：库存释放先得到确认，退款回执尚未收到。释放只结束库存义务，不能据此告诉用户款项已退。若产品把退款完结列入关闭谓词，就保留关闭中并等待退款结果；若产品允许先关闭订单再退款，需持久移交退款责任，把订单已关闭、款项待退作为两个可独立查询的结果。晚到的第二条释放回执只关联既有预占，不再创建退款。</p>
+<p>验收时对照两条历史的订单版本、渠道事实、资源释放记录和用户页面。将流程定义中关于退款义务的版本固化到实例，避免一笔正在关闭的订单因为规则更新而突然满足更宽松的终结条件。超时扫描在服务重启后再次发现该订单，应读回原关闭命令，继续已有待查工作。</p>
 <p><a id="542-商品审核驳回重提和发布投影"></a></p>
 <h3 id="762-商品审核驳回重提和发布投影"><a class="header" href="#762-商品审核驳回重提和发布投影">7.6.2 商品：审核、驳回、重提和发布投影</a></h3>
 <p>商品生命周期更适合说明人工任务和流程定义版本：</p>
@@ -549,7 +555,7 @@ PAYMENT_CONFIRMED ──申请售后──► AFTER_SALE_PROCESSING ──退款
 <pre><code class="language-text">UNDER_REVIEW ──资料不足/规则不符──► REJECTED ──补件重提──► UNDER_REVIEW
 PUBLISHED ──违规/商家下架──► UNPUBLISHED ──重新审核──► UNDER_REVIEW
 </code></pre>
-<p>商家编辑草稿可以持续几天，系统不需要为它创建一个长期占用线程的执行任务。提交时生成一次流程实例和版本快照；审核员看到的是该版本对应的资料、规则命中原因和证据链接。审核通过后，商品主数据在本地事务中变成 <code>APPROVED</code> 或 <code>PUBLISHING</code>，搜索、推荐、详情和运营活动通过事件更新投影。主数据是权威事实，索引和缓存是可重建投影；投影延迟需要被监控，但不应该让流程引擎把所有下游都当成同一个原子事务。</p>
+<p>商家编辑草稿可以持续几天，系统不需要为它创建一个长期占用线程的执行任务。提交时生成一次流程实例和版本快照；审核员看到的是该版本对应的资料、规则命中原因和证据链接。审核通过只使本轮候选进入待发布。商品中心执行发布命令时，重新校验冻结候选、审核依据和当前正式基线；若基线已被其他发布推进，返回冲突，原正式版本继续对外生效。校验通过后，商品中心在本地事务内提交新正式版本、当前指针与发布事件的 Outbox。搜索、推荐、详情和运营活动收到该发布事实后更新各自的投影。主数据是权威事实，索引和缓存是可重建投影；投影延迟需要被监控，但不应该让流程引擎把所有下游都当成同一个原子事务。</p>
 <p>审核驳回必须携带结构化原因，而不是只写“审核不通过”。原因决定商家需要补什么资料、是否允许重提、是否需要更换审核人以及是否影响历史版本。一个人工任务至少包括流程 ID、商品 ID、规则版本、候选角色、允许动作、截止时间、处理结果、理由和证据引用。人工“通过”不能直接修改数据库状态，而应提交一个受权限控制的命令，经过状态机守卫后产生 <code>ProductApproved</code> 事件。</p>
 <p>流程规则会变化。例如，旧版本只要求一次质量审核，新版本增加合规双审。新建实例使用 <code>process_definition_version = 2</code>，旧实例可以按版本 1 完成，或者按照明确的迁移规则补建合规任务。不能把所有在途实例直接套上新代码，否则昨天提交的商品可能突然从“待发布”变成没有定义的状态。流程版本不是发布系统的内部细节，而是业务记录的一部分。</p>
 <p><a id="543-退款不可逆副作用和最终收敛"></a></p>
@@ -577,7 +583,7 @@ PUBLISHED ──违规/商家下架──► UNPUBLISHED ──重新审核─�
 </tbody>
 </table>
 </div>
-<p>抽样要覆盖成功和失败两侧。只抽查错误数据会高估问题严重程度，只有成功样本则无法发现规则漏报。可以按供应商和类目做分层抽样，对高风险字段提高抽样比例，对低风险展示字段降低抽样比例；样本结论要记录到规则版本，避免规则升级后仍引用旧校准结果。</p>
+<p>按规则的放行、驳回结果分别抽样，再以相同审核标准独立复核。放行组中本应拦截的对象是漏报，驳回组中本应放行的对象是误报。若要从样本估计总体错误数量，还要记录各层对象总数和抽样概率，按相应权重汇总。可以按供应商和类目做分层抽样，对高风险字段提高抽样比例，对低风险展示字段降低抽样比例；样本结论要记录到规则版本，避免规则升级后仍引用旧校准结果。</p>
 <p>规则校准还要关注变化率。一个供应商每天新增一万条房型，其中九千条标题变化可能是正常的批量重命名，也可能是接口把语言字段错映射；单看变化数量无法判断。平台可以比较字段变化的分布、历史基线、关联订单和人工确认结果，形成“变化可信度”。可信度不是最终权威，但能帮助调度器决定自动发布、延迟发布或进入人工队列。</p>
 <p>对于新对象，供给平台创建 Draft，保存 <code>supplier_id</code>、外部 ID、原始快照引用、中间模型、规范化指纹和 <code>supply_trace_id</code>。Draft 还会加入平台默认类目、履约规则候选和库存类型候选。</p>
 <ul>
@@ -763,6 +769,14 @@ process_definition_version
 <p>长生命周期业务流程解决的不是某个关键动作怎么一次做完，而是一个业务对象如何跨阶段被持续推进、被明确治理、在异常时被安全恢复；状态机、编排器和 Workflow 只是不同复杂度下的实现手段。</p>
 </blockquote>
 <p>流程规则的变更理由也应进入长期记录。某次迁移可能是为了修复风险，也可能只是优化交互；两者对存量实例的紧迫性不同。保存规则变更、适用范围和迁移决定的关联，才能在后续申诉时解释为什么某个实例继续使用旧规则，另一个实例需要补充审核。技术版本相同并不必然意味着适用政策相同，实例所依据的业务条件应能够被独立查证。</p>
+<p><strong>章末自测</strong></p>
+<ol>
+<li>旧定时器依据什么版本发起关闭？</li>
+<li>哪个记录证明支付由渠道确认？</li>
+<li>释放先于退款到达时页面应显示什么？</li>
+<li>旧审核任务为何不能批准重提后的候选？</li>
+<li>迁移等待中的实例时怎样保留原截止时间？</li>
+</ol>
 <p><a id="参考资料"></a></p>
 <h2 id="79-参考资料"><a class="header" href="#79-参考资料">7.9 参考资料</a></h2>
 <ol>
@@ -770,7 +784,7 @@ process_definition_version
 <p><a id="ref-1"></a> Object Management Group, <em>Business Process Model and Notation (BPMN), Version 2.0.2</em>, December 2013. <a href="https://www.omg.org/spec/BPMN/2.0.2/PDF/">OMG specification</a>.</p>
 </li>
 <li>
-<p><a id="ref-2"></a> Hector Garcia-Molina, Kenneth Salem, “Sagas”, <em>Proceedings of the 1987 ACM SIGMOD International Conference on Management of Data</em>, 1987. <a href="https://doi.org/10.1145/38713.38742">ACM Digital Library</a>.</p>
+<p><a id="ref-2"></a> Hector Garcia-Molina, Kenneth Salem, “Sagas”, <em>Proceedings of the 1987 ACM SIGMOD International Conference on Management of Data</em>, 1987. <a href="https://doi.org/10.1145/38713.38742">ACM Digital Library</a>. 另见<a href="https://www.cs.princeton.edu/research/techreps/598">García-Molina、Salem，Sagas，Princeton 原作者报告摘要</a>。</p>
 </li>
 <li>
 <p><a id="ref-3"></a> Pat Helland, “Life beyond Distributed Transactions: an Apostate’s Opinion”, <em>CIDR 2007</em>, 2007. <a href="https://www.cidrdb.org/cidr2007/papers/cidr07p15.pdf">CIDR paper</a>.</p>
@@ -806,13 +820,13 @@ process_definition_version
 <p><a id="ref-13"></a> Apache Seata，〈Seata 是什么？〉，Apache Seata v2.6，<a href="https://seata.apache.org/zh-cn/docs/overview/what-is-seata/">Apache Seata 中文文档</a>，访问日期：2026-09-21。</p>
 </li>
 <li>
-<p><a id="ref-14"></a> Apache Seata，〈Seata TCC 模式〉，<a href="https://seata.apache.org/zh-cn/docs/next/user/mode/tcc/">Apache Seata 中文文档</a>，访问日期：2026-09-21。</p>
+<p><a id="ref-14"></a> <a href="https://seata.apache.org/zh-cn/docs/user/mode/tcc/">Apache Seata，TCC 模式，v2.6（核验于 2026-12-08）</a>。</p>
 </li>
 <li>
 <p><a id="ref-15"></a> Apache Seata，〈Seata Saga 模式〉，<a href="https://seata.apache.org/zh-cn/docs/user/mode/saga/">Apache Seata 中文文档</a>，访问日期：2026-09-21。</p>
 </li>
 <li>
-<p><a id="ref-16"></a> Temporal, “Temporal Platform Documentation”, <a href="https://docs.temporal.io/">Temporal Documentation</a>，访问日期：2026-09-21。</p>
+<p><a id="ref-16"></a> <a href="https://docs.temporal.io/workflow-execution">Temporal，Workflow Execution overview</a>。</p>
 </li>
 <li>
 <p><a id="ref-17"></a> AWS Prescriptive Guidance, “Saga patterns”, <a href="https://docs.aws.amazon.com/prescriptive-guidance/latest/cloud-design-patterns/saga-patterns.html">AWS Prescriptive Guidance</a>，访问日期：2026-09-21。</p>
@@ -880,7 +894,7 @@ process_definition_version
 
         <!-- Custom JS scripts -->
         <script src="../mermaid-eefea253.min.js"></script>
-        <script src="../mermaid-init-ccf746f1.js"></script>
+        <script src="../mermaid-init-437ff316.js"></script>
 
 
 

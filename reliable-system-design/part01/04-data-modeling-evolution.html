@@ -35,7 +35,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-7501f610.js";
+            window.path_to_searchindex_js = "../searchindex-aa9894d8.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-cb078a04.js"></script>
@@ -179,6 +179,9 @@
                     <main>
                         <h1 id="第-4-章-数据建模与演进字段归属版本快照与兼容迁移"><a class="header" href="#第-4-章-数据建模与演进字段归属版本快照与兼容迁移">第 4 章 数据建模与演进：字段归属、版本快照与兼容迁移</a></h1>
 <p>数据模型不仅描述现在有什么，还要解释谁有权修改、一次发布确认了什么，以及业务变化后如何保持历史和兼容。下面将“层、权、版”落实为可评审的数据结构与迁移协议。商品身份、审核和供给实现由<a href="../part02/12-product-center-supply-governance.html">第 12 章</a>主讲；本章只保留理解建模选择所需的场景，并深入其验证与演进协议。</p>
+<blockquote>
+<p><strong>本章结论</strong>：发布者要能指出本次审核覆盖的候选版本，以及指针切换后读者能取得的完整快照。外部载荷的保留和兼容期内旧写者的权限，也是发布协议的一部分。</p>
+</blockquote>
 <h2 id="41-问题定义与演进约束"><a class="header" href="#41-问题定义与演进约束">4.1 问题定义与演进约束</a></h2>
 <p>图 4-1：业务变化经身份、约束和字段归属形成演进决策。</p>
 <pre class="mermaid">
@@ -420,7 +423,7 @@ flowchart TD
 <li>写入带有聚合 ID、版本、事件 ID 和 schema 版本的 Outbox。</li>
 <li>提交事务并返回正式版本。</li>
 </ol>
-<p>数据库事务不应包含远程搜索、库存、计价或营销调用。InnoDB 的锁和事务模型可以保证本地行级更新和一致性读取，但长事务会扩大锁等待、死锁和回滚成本；MySQL 官方文档也建议应用准备好在死锁后重新提交事务，并保持事务短小、操作顺序一致。<a href="#ref-3">[3]</a> 中文参考手册对隔离级别、锁和死锁处理提供了同一语义的说明，可作为排查生产问题时的本地化依据。<a href="#ref-4">[4]</a></p>
+<p>数据库事务不应包含远程搜索、库存、计价或营销调用。InnoDB 的锁和事务模型可以保证本地行级更新和一致性读取，但长事务会扩大锁等待、死锁和回滚成本；MySQL 官方文档也建议应用准备好在死锁后重新提交事务，并保持事务短小、操作顺序一致。<a href="#ref-3">[3]</a> InnoDB 在不同隔离级别下对一致性读、锁定读与写操作采用不同规则。<a href="#ref-4">[4]</a></p>
 <pre><code class="language-text">BEGIN 本地事务
   按 command_id 读取已提交结果；存在且参数指纹相同则返回原结果
   冻结并校验 staging_id、候选摘要、审核版本及字段权限
@@ -433,6 +436,9 @@ COMMIT
 </code></pre>
 <p>这段伪代码依赖数据库内的唯一命令键、候选与审核记录可一致读取，以及快照、发布决定、指针、事件和命令结果位于同一事务边界。若使用对象存储保存大快照，必须先安全写入不可变对象并核验摘要，本地事务只提交可长期读取的引用；未被引用的对象由独立回收流程处理。事务不能把对象存储写入伪装为本地原子提交。</p>
 <p>提交响应丢失时，调用方持原 <code>command_id</code> 和参数指纹查询权威命令记录。查到成功则返回同一个发布版本；确认事务未提交才可同键重试；查不到可靠事实时保持待确认。相同键携带不同内容应拒绝。不能在查询前直接用旧基线重新发布，更不能用一个新键把未知提交变成第二次发布。</p>
+<p><strong>谁有权删除尚未发布的快照。</strong> 设上传进程已将图片清单写入对象存储并核对摘要，此时发布进程暂停。清理任务查询正式指针，发现没有任何版本引用清单，便将它排入删除队列。发布进程醒来再次确认文件可读，提交指针；此前排队的删除随后成功。即使两次读取都准确，读者仍会得到一个无法打开的正式版本。单纯延长清理间隔只能缩小相遇的机会。</p>
+<p>可在权威库为每次上传建立载荷登记，记录不可复用的对象键、对象版本及候选持有期限。发布事务与清理事务都锁定该登记。发布获胜时，校验载荷仍可引用，建立正式引用并切换指针；清理获胜时，须在候选已过期且没有保留引用的条件下，将登记迁移为待删除，所有后续发布都拒绝使用该代载荷。实际删除可以在事务外重试，只针对登记的对象版本。同一内容被多个发布版本复用时，每条仍有效的历史引用都参与判断。</p>
+<p>演练可分别暂停拿到删除资格的清理者和准备提交指针的发布者，再交换恢复顺序。前者获胜只允许重建候选，后者获胜只允许观察到保留引用。恢复已过期的备份若会重新带回旧引用，还须在清理前将相应恢复窗口纳入保留规则。</p>
 <h3 id="452-版本快照和下游事件"><a class="header" href="#452-版本快照和下游事件">4.5.2 版本、快照和下游事件</a></h3>
 <p>发布版本至少包含：<code>item_id</code>、逻辑版本、来源 Staging、变更摘要、模板版本、规则版本、操作者、发布时间和快照引用。事件中不一定携带完整商品数据，可以携带事件类型、聚合身份、版本和读取地址；但如果下游必须依赖当时的内容，事件应该携带不可变快照或可长期读取的版本地址，不能指向随时变化的 Draft。</p>
 <p>事件消费者要区分“事实事件”和“刷新命令”。<code>ItemPublished</code> 是事实事件，表示商品中心已经提交了版本；<code>RefreshSearchProjection</code> 是刷新命令，表示某个投影需要执行动作。事实事件可以被多个下游消费，刷新命令通常由编排器根据当前落后版本生成。把二者混为一谈，会导致消费者把收到消息误判成已经完成下游动作。</p>
@@ -672,6 +678,14 @@ flowchart TD
 <p>这些领域的组件可以不同，状态机名称也可以不同，但评审顺序保持一致：先列业务对象和不变量，再列事实源和状态所有者，再列同步 / 异步边界，最后才选择数据库、消息系统、缓存和调度器。</p>
 <p>模型评审还应追问一次“合法修改为何被拒绝”。条件更新冲突并非都应由用户手工重做：若当前版本只修改了与本次无关的低风险展示字段，可以按已定义的三方合并规则重新生成候选并执行校验；若涉及共同约束，则需要重新审核。记录自动合并与人工合并的数量、冲突字段分布和重新提交次数，才能判断模型粒度是否合适。仅记录数据库冲突率，无法区分正常保护与不必要阻塞。</p>
 <p>正式指针的可观察状态也应与接口一致。后台显示发布成功时，至少能查到对应意图、正式版本、快照引用及提交时间；显示下游生效时，还应说明是哪一个消费者以及它确认的版本。若只保存最后一次成功的时间，连续两次发布之间就可能无法定位遗漏。将这些证据与同一条发布身份关联，可以让技术排查和运营解释使用相同事实，也使回滚以后仍能说明用户当时看到的是哪个版本。</p>
+<p><strong>章末自测</strong></p>
+<ol>
+<li>外部键相同但来源不同的两条记录如何区分？</li>
+<li>审核后候选又变化时哪一条守卫失败？</li>
+<li>清理先获得资格后发布者如何继续？</li>
+<li>旧写者如何表示新字段的缺省值？</li>
+<li>回滚后从何处还原当时实际成交的规则？</li>
+</ol>
 <h2 id="49-参考资料"><a class="header" href="#49-参考资料">4.9 参考资料</a></h2>
 <ol>
 <li>
@@ -684,10 +698,10 @@ flowchart TD
 <p><a id="ref-3"></a> Oracle, <em>MySQL 8.4 Reference Manual</em>, “How to Minimize and Handle Deadlocks”, <a href="https://dev.mysql.com/doc/refman/8.4/en/innodb-deadlocks-handling.html">原始资料</a>。</p>
 </li>
 <li>
-<p><a id="ref-4"></a> Oracle，《MySQL 8.4 参考手册》，<a href="https://dev.mysql.com/doc/refman/8.4/zh-CN/">原始资料</a>。</p>
+<p><a id="ref-4"></a> <a href="https://dev.mysql.com/doc/refman/8.4/en/innodb-transaction-isolation-levels.html">Oracle，MySQL 8.4 Reference Manual，Transaction Isolation Levels</a>。</p>
 </li>
 <li>
-<p><a id="ref-5"></a> Apache Software Foundation, <em>Apache Kafka Documentation 4.0</em>, “Design” and “Producer Configs”, <a href="https://kafka.apache.org/40/design/design/">原始资料</a>；<a href="https://kafka.apache.org/documentation/#producerconfigs">原始资料</a>。</p>
+<p><a id="ref-5"></a> Apache Software Foundation, <em>Apache Kafka Documentation 4.0</em>, “Design” and “Producer Configs”, <a href="https://kafka.apache.org/40/design/design/">原始资料</a>；<a href="https://kafka.apache.org/40/configuration/producer-configs/">原始资料</a>。</p>
 </li>
 </ol>
 
@@ -743,7 +757,7 @@ flowchart TD
 
         <!-- Custom JS scripts -->
         <script src="../mermaid-eefea253.min.js"></script>
-        <script src="../mermaid-init-ccf746f1.js"></script>
+        <script src="../mermaid-init-437ff316.js"></script>
 
 
 
