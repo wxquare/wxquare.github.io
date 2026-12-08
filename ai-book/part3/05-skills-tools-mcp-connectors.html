@@ -3,7 +3,7 @@
     <head>
         <!-- Book generated using mdBook -->
         <meta charset="UTF-8">
-        <title>第16章 外部工具系统：Skills、Tools、MCP 与 Connectors - AI Engineering：大模型与智能体系统工程</title>
+        <title>第 16 章 外部工具系统：Skills、Tools、MCP 与 Connectors - AI Engineering：大模型与智能体系统工程</title>
 
 
         <!-- Custom HTML head -->
@@ -43,10 +43,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-c59a0b14.js";
+            window.path_to_searchindex_js = "../searchindex-f157e6bb.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-057db858.js"></script>
+        <script src="../toc-03c1c522.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -829,7 +829,7 @@ changelog: "补充日志查询失败时的降级路径"
 </table>
 </div>
 <p><a href="../images/mcp-protocol-version-flow.svg"><img src="../images/mcp-protocol-version-flow.svg" alt="MCP 旧版握手与 2026-07-28 逐请求版本声明对照"></a></p>
-<p><em>图 16-12：MCP 旧版握手与 2026-07-28 逐请求版本声明对照。</em></p>
+<p><em>图 16-7：MCP 旧版握手与 2026-07-28 逐请求版本声明对照。</em></p>
 <p>旧传输的兼容细节分别参照对应规范，不能把多个版本的会话、通知与恢复字段混在同一条路径。<a href="#ref-18">[18]</a><a href="#ref-19">[19]</a><a href="#ref-20">[20]</a> Tasks 扩展的版本独立演进，发布时需固定兼容范围，不把它当作所有 Server 的必需功能。<a href="#ref-21">[21]</a></p>
 <div class="table-wrapper">
 <table>
@@ -844,7 +844,7 @@ changelog: "补充日志查询失败时的降级路径"
 </table>
 </div>
 <p><a href="../images/mcp-transport-deployment-boundaries.svg"><img src="../images/mcp-transport-deployment-boundaries.svg" alt="stdio 本地工具、本地桥接与 Streamable HTTP 的部署边界"></a></p>
-<p><em>图 16-13：stdio 本地工具、本地桥接与 Streamable HTTP 的部署边界。</em></p>
+<p><em>图 16-8：stdio 本地工具、本地桥接与 Streamable HTTP 的部署边界。</em></p>
 <p>stdio 与 HTTP 各自遵循协议与认证边界，不能给 stdio 套用 HTTP OAuth 流程。Server 所需环境与凭证引用应明确交付，Host 的实际注入、子进程启动与隔离见<a href="04-agent-runtime.html#runtime-bootstrap-mcp">17.3.5</a>。HTTP 响应流与订阅的具体契约见传输规范。<a href="#ref-22">[22]</a><a href="#ref-23">[23]</a> API Gateway 继续承担原有入口的认证、配额与审计，增加 MCP 接口不能绕过业务网关或默认取得数据库超级权限。</p>
 <p>发现响应的 <code>ttlMs</code> 与 <code>cacheScope</code> 表达缓存约定，返回集合仍取决于本次授权；Server 不依赖连接上此前的请求保存隐式身份。<a href="#ref-3">[3]</a> 部署说明应分别写明服务可用性、工具目录变化与业务效果保证，不能将 HTTP 可连通或请求级取消解释成任务完成、写入撤销或自动重试安全；消费端恢复见<a href="04-agent-runtime.html#runtime-mcp-recovery">17.6.1</a>。</p>
 <h4 id="场景一用-stdio-桥接做本地只读排查"><a class="header" href="#场景一用-stdio-桥接做本地只读排查">场景一：用 stdio 桥接做本地只读排查</a></h4>
@@ -866,7 +866,7 @@ changelog: "补充日志查询失败时的降级路径"
 <p>受保护 HTTP 资源在缺少有效令牌时通过 401 / <code>WWW-Authenticate</code> 说明授权入口；Scope 不足时按规范提供 403 / <code>insufficient_scope</code> 挑战。服务端始终检查令牌受众、有效性与本次操作权限，不能把 Client 已连接或已同意扩权当作校验结果。Client 的授权事务与有界继续调用见<a href="04-agent-runtime.html#runtime-mcp-client-auth">第 17 章</a>。<a href="#ref-23">[23]</a></p>
 <p>工具、Resource 和 Prompt 的描述不能作为新的授权依据，服务端返回内容仍须按用途过滤。协议安全指南强调请求验证与凭据边界，提示文本不能替代资源端访问控制。<a href="#ref-25">[25]</a></p>
 <p><a href="../images/mcp-tenant-authorization.svg"><img src="../images/mcp-tenant-authorization.svg" alt="共享 MCP 服务的权限隔离架构"></a></p>
-<p><em>图 16-7：共享 MCP 服务的权限隔离架构（本书通用设计）</em></p>
+<p><em>图 16-9：共享 MCP 服务的权限隔离架构（本书通用设计）</em></p>
 <p>多个团队可以共用服务部署和工具定义，权限边界由每次请求的可信身份与当前授权建立。图中 <code>tools/list</code> 和 <code>tools/call</code> 是两类独立请求，每次都先认证；两条路径读取同一策略来源，分别控制工具可见范围和本次资源访问。拒绝发生在业务内容读取或写入之前，Connector 只执行授权范围内的访问。</p>
 <p><strong>隔离层次与部署选择。</strong></p>
 <p>“每个 Workspace 一个 MCP Server”需要先说明 Server 指什么。Workspace 是宿主的配置与协作空间，不天然等于团队或租户；租户是本系统定义的数据授权边界，二者的归属关系必须由服务端验证。</p>
@@ -965,7 +965,7 @@ changelog: "补充日志查询失败时的降级路径"
 <a id="156-connector-开发从业务-api-到可治理的-agent-集成"></a></p>
 <h2 id="165-connector-开发从业务-api-到可治理的-agent-集成"><a class="header" href="#165-connector-开发从业务-api-到可治理的-agent-集成">16.5 Connector 开发：从业务 API 到可治理的 Agent 集成</a></h2>
 <p><a href="../images/review-skills-tools-mcp-connectors-06.svg"><img src="../images/review-skills-tools-mcp-connectors-06.svg" alt="Connector 把业务 API 变为能力"></a></p>
-<p><em>图 16-8：Connector 把业务 API 变为能力</em></p>
+<p><em>图 16-10：Connector 把业务 API 变为能力</em></p>
 <p><a href="#mcp">MCP 接入</a>讲如何向 Host 暴露能力；把业务系统真正接进来，还需要一层集成实现，即 Connector。MCP 是可选的暴露协议，Connector 是集成实现。</p>
 <p>本节以企业工单系统为案例，按开发顺序展开。Connector 在任务中的绑定、撤销与结果未知恢复属于 Runtime 职责，见<a href="04-agent-runtime.html#connector-runtime">Agent Runtime Connector 运行时</a>。</p>
 <p><a id="1661-connector-与-mcp开发视角的关系"></a>
@@ -1231,7 +1231,7 @@ output_policy:
 <a id="186-sandbox-与权限边界"></a></p>
 <h2 id="166-授权沙箱与能力交付"><a class="header" href="#166-授权沙箱与能力交付">16.6 授权、沙箱与能力交付</a></h2>
 <p><a href="../images/review-skills-tools-mcp-connectors-07.svg"><img src="../images/review-skills-tools-mcp-connectors-07.svg" alt="授权与沙箱是独立防线"></a></p>
-<p><em>图 16-9：授权与沙箱是独立防线</em></p>
+<p><em>图 16-11：授权与沙箱是独立防线</em></p>
 <p>工具契约描述能力与风险，Policy 裁决具体调用，但实际读取、写入和外发发生在底层进程、浏览器和网络请求中。本节定义工具侧的隔离实现、网络出口与回归测试；这些控制怎样与任务授权、组织上限和下游鉴权协同，统一见<a href="04-agent-runtime.html#runtime-security">17.5 安全与授权</a>。</p>
 <p><a id="1671-沙箱的职责限制文件网络进程和凭据"></a>
 <a id="1571-沙箱的职责限制文件网络进程和凭据"></a>
@@ -1456,7 +1456,7 @@ MCP 测试：
 <a id="158-案例告警诊断-agent-的工具架构"></a></p>
 <h2 id="167-案例告警诊断-agent-的工具架构"><a class="header" href="#167-案例告警诊断-agent-的工具架构">16.7 案例：告警诊断 Agent 的工具架构</a></h2>
 <p><a href="../images/review-skills-tools-mcp-connectors-08.svg"><img src="../images/review-skills-tools-mcp-connectors-08.svg" alt="告警案例的能力提供方产物"></a></p>
-<p><em>图 16-10：告警案例的能力提供方产物</em></p>
+<p><em>图 16-12：告警案例的能力提供方产物</em></p>
 <p>下面将契约、Skill、MCP、Connector 和沙箱组装成同一次 ALR 调查的能力配置，检验交付物能否被 Runtime 消费。</p>
 <p><a id="1681-场景输入与任务目标"></a>
 <a id="1581-场景输入与任务目标"></a></p>
@@ -1567,7 +1567,7 @@ MCP 测试：
 <p><a id="checklist"></a></p>
 <h2 id="本章小结"><a class="header" href="#本章小结">本章小结</a></h2>
 <p><a href="../images/review-skills-tools-mcp-connectors-09.svg"><img src="../images/review-skills-tools-mcp-connectors-09.svg" alt="外部工具系统的构建验收"></a></p>
-<p><em>图 16-11：外部工具系统的构建验收</em></p>
+<p><em>图 16-13：外部工具系统的构建验收</em></p>
 <div class="table-wrapper">
 <table>
 <thead>
