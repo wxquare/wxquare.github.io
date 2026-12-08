@@ -35,7 +35,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-aa9894d8.js";
+            window.path_to_searchindex_js = "../searchindex-33a6339f.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-cb078a04.js"></script>
@@ -321,6 +321,7 @@
 </ol>
 <p><a id="1422-c-端交易主链路总览"></a>
 <a id="1518-c-端交易主链路总览"></a></p>
+<p>图 15-1：搜索、详情和购物车将购买意愿带入结算，创单将商品、价格与履约条件固化为快照，后续进入支付、履约与售后。</p>
 <pre class="mermaid">
 flowchart LR
     A["搜索 / 导购"] --&gt; B["商品详情页"]
@@ -879,6 +880,7 @@ flowchart LR
 <p><a id="1434-场景二搜索结果页查询时序图"></a></p>
 <h3 id="1523-场景二搜索结果页查询时序图"><a class="header" href="#1523-场景二搜索结果页查询时序图">15.2.3 场景二：搜索结果页查询时序图</a></h3>
 <p>这张图的主旨是：<strong>ES 负责召回、筛选、粗排，Hydrate 负责把搜索骨架补成用户能看的卡片</strong>。商品骨架 + 库存摘要并行查询，再查营销，最后请求计价（因为计价依赖营销结果）。</p>
+<p>图 15-3：搜索索引返回候选商品，聚合层并行取商品资料和库存摘要，再依次取得营销标签与依赖营销结果的展示价，组装搜索卡片。</p>
 <pre class="mermaid">
 sequenceDiagram
     participant U as 用户
@@ -920,6 +922,7 @@ sequenceDiagram
 <p><a id="1435-场景三详情页聚合查询时序图"></a></p>
 <h3 id="1524-场景三详情页聚合查询时序图"><a class="header" href="#1524-场景三详情页聚合查询时序图">15.2.4 场景三：详情页聚合查询时序图</a></h3>
 <p>这张图的主旨是：<strong>详情页是一个多域聚合页</strong>——先拿商品正式态与履约规则作为骨架，再进入动态 Hydrate 补齐价格、库存、营销和履约摘要。详情页看到的动态值仍只是”当前展示真相”，后续进入结算与创单时仍需重新校验。</p>
+<p>图 15-4：详情聚合先取商品契约与履约摘要，再补齐展示价、库存和营销信息，形成详情页响应。</p>
 <pre class="mermaid">
 sequenceDiagram
     participant U as 用户
@@ -961,6 +964,7 @@ sequenceDiagram
 <h3 id="1525-场景四详情页动态-hydrate-与降级时序图"><a class="header" href="#1525-场景四详情页动态-hydrate-与降级时序图">15.2.5 场景四：详情页动态 Hydrate 与降级时序图</a></h3>
 <p>这张图承接本章前文关于详情页动静分离、大促降级和高并发保护的内容，用一条时序图把”正常路径 + 降级路径”同时表达清楚。</p>
 <p>核心思想是：<strong>详情静态骨架优先返回，动态字段并行 / 半并行补齐；任一下游超时后，详情聚合服务按字段维度降级，而不是整页失败。</strong></p>
+<p>图 15-5：详情页先返回静态骨架，再并行补齐动态字段。超时时按字段降级，价格回退到基础价，库存留待下单校验，营销标签隐藏。</p>
 <pre class="mermaid">
 sequenceDiagram
     participant FE as 前端
@@ -1029,7 +1033,7 @@ sequenceDiagram
 </div>
 </blockquote>
 <h2 id="153-购物车模型与变化处理"><a class="header" href="#153-购物车模型与变化处理">15.3 购物车模型与变化处理</a></h2>
-<p>图 15-3：登录合并后仍需校验购物车版本与选择范围。</p>
+<p>图 15-6：登录合并后仍需校验购物车版本与选择范围。</p>
 <pre class="mermaid">
 flowchart LR
     N0["匿名购物车"]
@@ -1228,6 +1232,7 @@ flowchart LR
 <p>每个下游要有独立超时、并发上限和熔断状态；不能因为营销服务重试，就拖住库存连接池。Google SRE 将过载处理视为服务设计的一部分，建议通过负载削减、排队和降级保护关键路径。<a href="#ref-4">[4]</a> 本章因此把“优惠计算超时”定义为可解释失败，把“推荐超时”定义为无感降级，并把这两种结果写入统一的结算诊断字段，便于后续分析转化损失。</p>
 <p><a id="1443-场景一加购与购物车合并时序图"></a></p>
 <h3 id="1533-场景一加购与购物车合并时序图"><a class="header" href="#1533-场景一加购与购物车合并时序图">15.3.3 场景一：加购与购物车合并时序图</a></h3>
+<p>图 15-7：加购先写 Redis，再异步备份。用户登录后，购物车服务合并匿名与用户购物车，按限购规则调整数量并标记失效项。</p>
 <pre class="mermaid">
 sequenceDiagram
     participant U as 用户
@@ -1250,7 +1255,7 @@ sequenceDiagram
 </pre>
 
 <h2 id="154-结算资格与价格库存校验"><a class="header" href="#154-结算资格与价格库存校验">15.4 结算、资格与价格库存校验</a></h2>
-<p>图 15-4：结算校验商品和价格权益后取得资源凭证。</p>
+<p>图 15-8：结算校验商品和价格权益后取得资源凭证。</p>
 <pre class="mermaid">
 flowchart LR
     N0["用户意愿"]
@@ -1266,6 +1271,7 @@ flowchart LR
 
 <p><a id="1444-场景二进入结算页的-saga-编排时序图"></a></p>
 <h3 id="1541-场景二进入结算页的-saga-编排时序图"><a class="header" href="#1541-场景二进入结算页的-saga-编排时序图">15.4.1 场景二：进入结算页的 Saga 编排时序图</a></h3>
+<p>图 15-9：结算预览只读。用户确认后，结算按原意图取得预占，必要凭证均有效才返回可提交凭证。结果未决时查原进度，明确终止后补偿已知占用。</p>
 <pre class="mermaid">
 sequenceDiagram
     participant U as 用户
@@ -1297,6 +1303,7 @@ sequenceDiagram
 
 <p><a id="1445-场景三结算确认页失效与刷新时序图"></a></p>
 <h3 id="1542-场景三结算确认页失效与刷新时序图"><a class="header" href="#1542-场景三结算确认页失效与刷新时序图">15.4.2 场景三：结算确认页失效与刷新时序图</a></h3>
+<p>图 15-10：结算逐项核验商品版本、价格凭证以及库存和权益预占。任一失效便要求刷新，全部通过才允许创单。</p>
 <pre class="mermaid">
 sequenceDiagram
     participant FE as 前端
@@ -1323,7 +1330,7 @@ sequenceDiagram
 <p>购物车保存意愿，结算生成凭证；提交前校验后才能落订单事实。</p>
 <hr>
 <h2 id="155-报价有效期与结算凭证"><a class="header" href="#155-报价有效期与结算凭证">15.5 报价有效期与结算凭证</a></h2>
-<p>图 15-5：提交超时或凭证过期后，按原订单意图查明资源归属。</p>
+<p>图 15-11：提交超时或凭证过期后，按原订单意图查明资源归属。</p>
 <pre class="mermaid">
 flowchart TD
     A["签发凭证"] --&gt; B["核验后按原意图提交"]
@@ -1542,7 +1549,7 @@ flowchart TD
 <p>购物车与结算的约束见本章 15.3 至 15.5 节；创单、支付和履约的协作见<a href="16-ecommerce-order-fulfillment.html">第 16 章</a>。</p>
 <hr>
 <h2 id="157-陈旧缺货超时与恢复"><a class="header" href="#157-陈旧缺货超时与恢复">15.7 陈旧、缺货、超时与恢复</a></h2>
-<p>图 15-7：交易相关陈旧和超时需查询权威事实再收敛。</p>
+<p>图 15-12：交易相关陈旧和超时需查询权威事实再收敛。</p>
 <pre class="mermaid">
 flowchart TD
  A["发现陈旧数据或超时"] --&gt; B{"影响交易承诺？"}
