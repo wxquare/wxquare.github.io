@@ -1,6 +1,6 @@
 # 第 13 章 库存系统：资源建模、并发预占与账实一致
 
-库存不仅是一个数量，而是对某类资源在明确时间和范围内的承诺。不同资源类型拥有不同的权威事实、预占与释放语义。
+> **本章结论**：库存预占要绑定资源、数量、意图和期限。权威操作记录、余额与流水共同解释承诺；缓存或供应商响应丢失时沿原操作查询，必要时冻结有争议的资源。
 
 ## 13.1 问题定义与资源约束
 
@@ -32,7 +32,7 @@
 
 > **库存系统管理的是可承诺供给能力，并负责把 Check、Reserve、Confirm、Release、Refund 这些意图转换为可验证的状态迁移。**
 
-这一定义也解释了为什么库存设计经常和一致性、幂等、过载保护、对账及履约安全交织在一起。长事务不能无限期持有数据库资源，经典 Saga 工作把长事务拆成多个本地事务并用补偿连接起来[[1]](#ref-1)；在服务边界扩大之后，系统更应保存业务事实、局部状态和可重试的消息，而不是假设所有参与者都能加入一个全局 ACID 事务[[2]](#ref-2)。
+这一定义也解释了为什么库存设计经常和一致性、幂等、过载保护、对账及履约安全交织在一起。经典 Saga 将长事务拆成可交错执行的子事务，失败时通过补偿处理已提交的步骤。[[1]](#ref-1) Helland 描述了实体各自提交事务、以消息协调实体间状态的模型。[[2]](#ref-2) 本章据此给库存、订单和供应商分别记录局部事实与恢复进度。
 
 <a id="1212-场景范围"></a>
 
@@ -153,10 +153,10 @@
 1,000,000 / 86,400 ≈ 11.6 order/s
 峰值创单率 ≈ 11.6 × 12 ≈ 139 order/s
 峰值库存明细写入 ≈ 139 × 1.4 ≈ 195 operation/s
-峰值查询率 ≈ 195 × 20 ≈ 3,900 query/s
+峰值交易页查询率 ≈ 139 × 20 ≈ 2,780 query/s
 ```
 
-这里的 139、195 和 3,900 都是假设，不是通用阈值。更重要的是，“订单 QPS”和“库存操作 QPS”不是同一个指标；一个组合订单可能同时预占多个库存单元，一个批量查询也可能放大读请求。过载时不应只看平均 QPS，因为不同请求的资源成本可能相差很大。Google SRE 对过载处理的讨论特别强调，单纯用 QPS 作为容量代理会掩盖请求成本差异，系统应结合拒绝、降级、流量分配和资源余量管理[[4]](#ref-4)。
+这里的 139、195 和 2,780 都是假设，不是通用阈值。更重要的是，“订单 QPS”和“库存操作 QPS”不是同一个指标；一个组合订单可能同时预占多个库存单元，一个批量查询也可能放大读请求。过载时不应只看平均 QPS，因为不同请求的资源成本可能相差很大。Google SRE 对过载处理的讨论特别强调，单纯用 QPS 作为容量代理会掩盖请求成本差异，系统应结合拒绝、降级、流量分配和资源余量管理[[4]](#ref-4)。
 
 容量估算至少要拆成五个平面：
 
@@ -263,7 +263,7 @@ Check 和 Reserve 的差异是库存系统最常被忽略的边界。两个请�
 | p | 峰值系数，峰值分钟量 / 日均分钟量 | 20 |
 | k | 一次操作触及的事实与投影写入数 | 3–8 |
 
-若这些数字只是规划假设，应明确标注为假设，而不是容量承诺。读请求的日均规模可以近似为 V × R，精确判断流量为 V × R × q；Reserve 的峰值吞吐则应按 U ÷ 1440 × p 估算，再根据热点集中度放大。若 1% 的库存单元承载 50% 的 Reserve，就不能只用全局平均值评估数据库锁竞争。
+若这些数字只是规划假设，应明确标注为假设，而不是容量承诺。读请求的日均规模可以近似为 V × R，精确判断流量为 V × R × q；峰值分钟的 Reserve 量约为 U ÷ 1440 × p（次/分钟）。再除以 60 得到该分钟内的平均每秒请求数；秒级突发与单个热点的流量仍需分别测量。若 1% 的库存单元承载 50% 的 Reserve，就不能只用全局平均值评估数据库锁竞争。
 
 容量估算至少要拆成四条线：
 
@@ -287,7 +287,7 @@ daily_ledger_rows =
 
 如果每个操作平均追加多条事件，保留三年后，台账规模会明显大于当前库存余额表。可以采用冷热分层、按月分区和归档索引，但归档不能让审计链断裂；旧操作至少应能通过操作号、库存单元和时间范围查询到摘要、原始位置与校验和。
 
-容量估算的结论只能在假设成立时使用。上线前需要用热点分布、批量导入、消费者积压、数据库故障和缓存重建进行压测；上线后要用真实指标校正 p、k 和集中度。阿里云关于大型网站架构的资料强调分层、缓存、异步化和可扩展性的重要性[[7]](#ref-7)[[8]](#ref-8)，但这些原则不能替代本系统对“哪个动作产生不可逆承诺”的专项测量。
+容量估算的结论只能在假设成立时使用。上线前需要用热点分布、批量导入、消费者积压、数据库故障和缓存重建进行压测；上线后要用真实指标校正 p、k 和集中度。Google 的上线实践指出，系统的过载行为难以靠预估确定，需要用负载测试观察实际反应。[[7]](#ref-7) Redis 的 cache-aside 示例说明 TTL 与回源重建怎样影响读负载。[[8]](#ref-8) 在此基础上，本例将展示缓存、持久扣减和异步传播分别压测，记录各路径上可能产生不可逆承诺的操作。
 
 <a id="1226-slo-分解与错误预算"></a>
 
@@ -492,9 +492,12 @@ Outbox 的 event_id 必须稳定。Relay 发送成功但还没来得及标记 SE
 ### 13.2.3 本地并发控制与批量投影
 
 <a id="1323-mysql-cas锁定读和批量投影"></a>
-对于不需要 Redis 热路径的数量库存，可以用条件更新实现原子扣减：
+对于不需要 Redis 热路径的数量库存，先校验数量为有上界的正整数。以下为 Reserve 本地事务内的 SQL 片段。冻结、开放和预占采用同一锁序：先锁 `inventory_unit`，核验当前状态为 ACTIVE 且世代相同，再更新 `stock_balance`。冻结须持有同一单元锁才能改变状态。
 
 ```sql
+SELECT status, inventory_epoch FROM inventory_unit
+WHERE inventory_unit_id = :unit_id FOR UPDATE;
+-- 应用在同一事务核验 ACTIVE 与 epoch，拒绝时停止。
 UPDATE stock_balance
 SET available_qty = available_qty - :qty,
     booking_qty = booking_qty + :qty,
@@ -502,11 +505,11 @@ SET available_qty = available_qty - :qty,
     updated_at = CURRENT_TIMESTAMP
 WHERE inventory_unit_id = :unit_id
   AND inventory_epoch = :epoch
-  AND available_qty >= :qty
+  AND :qty > 0 AND available_qty >= :qty
   AND balance_version = :expected_version;
 ```
 
-只有 affected_rows = 1 才表示本次预占成功。affected_rows = 0 需要区分库存不足、版本冲突、单元冻结和旧 epoch，不能统一返回“库存不足”。
+冻结在单元锁内返回；余额更新影响一行后，同事务写入预占、流水和 Outbox，提交才是成功。零行更新须区分余额不足、版本或世代冲突。
 
 如果一次事务需要先读取再更新相关行，可以使用 SELECT ... FOR UPDATE 或 FOR SHARE 这样的锁定读。MySQL 文档明确指出，普通 SELECT 在同一事务中并不自动阻止其他事务修改刚刚读到的行，锁定读提供了额外保护[[11]](#ref-11)；同时，默认隔离级别下的一致性读与锁定读使用不同语义，设计者不能把二者混成一个“读到最新值”的承诺[[12]](#ref-12)。
 
@@ -557,7 +560,7 @@ reserve_operation_id
 expire_at
 ```
 
-Redis 脚本可以把“检查可售、检查幂等、检查 epoch、移动桶、记录 Reservation”放在一次服务端执行中。Redis 官方文档保证 Lua 脚本在执行期间具有原子执行语义，但脚本会阻塞其他命令，脚本缓存也可能因重启或故障转移而丢失，因此脚本必须短小、版本化并可重新加载[[13]](#ref-13)。原子执行只保证 Redis 内部的操作不被其他 Redis 命令插入，不会自动把 Redis 和 MySQL 变成本地事务。
+酒店房晚在 Redis 的准入检查要同时核对资源世代与重复操作；即使脚本成功，也要查询持久预占是否已经提交，才能向结算证明可支付。Redis 脚本语义和短脚本约束见官方说明[[13]](#ref-13)；分层依据见[快速预处理与最终事实](../part01/10-high-concurrency-hotspot-governance.md#933-快速预处理层不是最终事实源)。
 
 <a id="1245-券码池的权威性"></a>
 
@@ -634,7 +637,7 @@ reconstructed balance
 - 调整后的 Ledger 事件；
 - 对投影、订单和报表的影响范围。
 
-如果业务确实需要设置绝对值，也应把它表达为“基于 expected_version 的校正命令”。版本不匹配时，管理员重新读取并确认，而不是静默覆盖其他人的新事实。腾讯云的 Redis 命令与版本资料提醒使用者关注命令语义、版本差异和运行环境边界[[14]](#ref-14)[[15]](#ref-15)[[16]](#ref-16)；同样的原则也适用于库存的恢复脚本：脚本版本、数据版本和运行环境都必须可记录。
+库存校正命令指定目标绝对值和 expected_version。本例先比较版本，匹配才写入；不匹配则读取当前状态，由管理员重新确认。执行前还要逐项检查 Redis 接口条件。对多个关联键操作时，先用相同 hash tag 确保它们落在同一槽。[[14]](#ref-14) pipeline 可以连续发出多条命令而无需逐条等待响应，因此可用来缩短往返时间；版本比较与写入仍须作为一次条件更新执行。[[15]](#ref-15) 如果用 HINCRBY 调整差额，要在写入前核对原值、增量和结果是否位于 64 位有符号整数范围。[[16]](#ref-16) 恢复记录分别保存脚本版本、数据版本和运行环境，以便复核操作当时采用的约束。
 
 归档策略要区分在线恢复与审计恢复。在线系统可能只保留最近几个月的热台账，并把更早的记录写入低成本归档存储；但查询旧订单时仍应能通过摘要索引定位归档分片。归档前计算校验和，恢复时验证校验和，避免“文件存在”被误认为“事实完整”。对于含有券码明文、供应商凭证或用户信息的记录，归档还要执行脱敏、加密和访问控制，不能为了审计而扩大敏感数据暴露面。
 
@@ -663,16 +666,16 @@ reconstructed balance
 
 ## 13.3 预占、确认、释放与过期
 
-图 13-3：确认与释放在预占生命周期内按条件裁决。
+图 13-3：预占确认和释放互斥；确认后的回补另记逆向事实。
 
 ```mermaid
-stateDiagram-v2
- [*] --> 可用
- 可用 --> 已预占: Reserve
- 已预占 --> 已确认: Confirm
- 已预占 --> 已释放: Release
- 已预占 --> 已释放: 到期并核验
- 已确认 --> 已释放: 仅通过独立逆向规则
+flowchart TD
+    A["可用"] -->|预占| R["已预占"]
+    R -->|确认| C["已确认 · 原预占终态"]
+    R -->|主动释放| L["已释放 · 原预占终态"]
+    R -->|到期并通过核验| L
+    X["符合回补规则的退款"] --> Y["独立回补动作"]
+    Y --> Z["回补流水 · 引用原确认记录"]
 ```
 
 <a id="1231-库存单元的组合键"></a>
@@ -848,12 +851,12 @@ SOLD 之后不能凭退款把原码放回 AVAILABLE。数字资源一旦被用�
 
 例如一个限量优惠包含普通库存 100 个、活动配额 20 个和渠道配额 5 个。一次活动预占至少有两种实现：
 
-1. 先锁定活动配额，再从普通库存预占；任意一步失败就按逆序解锁；
+1. 先锁定活动配额，再从普通库存预占；某步明确拒绝且意图终止，按原身份逆序释放已知占用；未决先查询；
 2. 预先把活动配额从普通可售中切出，活动期间只在一个活动库存单元上扣减。
 
 第一种灵活但跨资源补偿复杂；第二种路径简单但需要在活动变更时重新计算可售边界。两者都必须保存来源：这 1 个预占来自哪一个活动锁定、哪一个订单和哪一个库存世代。不能只根据 SKU 和数量猜测释放对象。
 
-组合库存也一样。例如“套餐 = 1 张券 + 1 个服务名额 + 1 个供应商配额”，应先建立统一的 reservation_id，再按确定顺序完成子预占。一个子资源失败时，释放已经成功的子资源；如果某个子资源不可逆，则 Saga 进入人工或向前恢复，而不是伪造“全局回滚成功”。Seata 的中文 Saga 文档特别强调，正向和补偿服务都需要业务开发者实现，补偿还要处理空补偿和防悬挂[[17]](#ref-17)。
+组合库存也一样。例如“套餐 = 1 张券 + 1 个服务名额 + 1 个供应商配额”，应先建立统一的 reservation_id，再按确定顺序完成子预占。明确无法完成且意图终止时，释放已知成功的可逆子资源，未决操作先查原身份；如果某个子资源不可逆，则 Saga 进入人工或向前恢复，而不是伪造“全局回滚成功”。Seata 的中文 Saga 文档特别强调，正向和补偿服务都需要业务开发者实现，补偿还要处理空补偿和防悬挂[[17]](#ref-17)。
 
 <a id="1236-四种库存类型的共同模型与差异"></a>
 
@@ -963,7 +966,7 @@ sequenceDiagram
     I->>R: Lua booking -> sold
     I->>D: Confirm Ledger + Outbox
     D-->>I: CONFIRMED
-    Note over W,D: Due index / Delay / DB Sweep; TTL does not release stock
+    Note over W,D: Due index / Delay / DB Sweep，TTL does not release stock
 ```
 
 真正的 Reserve 不是“检查一下 Redis 还有没有”，而是一次具备幂等性的状态迁移。应用层可以先创建 reservation_id，但不能在 Redis 失败后生成新的 ID 重新扣减；否则第一次请求可能已经成功，第二个 ID 会造成重复占用。
@@ -1028,7 +1031,7 @@ RESERVED
 | Redis 不可用 | 切到数据库 CAS 或拒绝 Reserve | 仅冷门库存使用数据库路径 | 先返回成功再等恢复 |
 | 主库不可用 | 不创建支付资格 | 只提供陈旧查询 | 使用旧快照放行新订单 |
 | 消息堆积 | 同步事实仍可处理，限制新流量 | 降低非关键事件频率 | 无限重试和无限扩容 |
-| 供应商超时 | 返回确认中或失败 | 只对明确支持预订的品类重试 | 把超时当作无货或有货 |
+| 供应商超时 | 返回确认中或失败 | 查原预订；有幂等保证才按原键重试 | 把超时当作无货或有货 |
 | 对账发现偏差 | 冻结单元并重建 | 无风险的查询继续 | 直接加减差值 |
 
 Google SRE 对过载的建议是，系统应在无法提供完整结果时考虑更低成本的降级结果，极端情况下快速返回错误也比继续放大负载更安全[[4]](#ref-4)。库存系统的“降级结果”不能是一个未经确认的成功；它可以是“库存确认中”“请稍后重试”或“该供应商暂时不可用”。
@@ -1229,9 +1232,9 @@ redis.call('ZADD', due_key, reserve_expires_at, reservation_key)
 return {0, 'RESERVED'}
 ```
 
-三个 Redis Key 使用 `{unit_id}` 落到同一 Cluster slot。Lua 执行期间阻塞其他命令[[13]](#ref-13)，但运行时报错不会撤销已完成的写入。例如 `booking="0.0"` 经 `tonumber` 检查为整数，`HINCRBY` 却拒绝该字段；若 available 已先扣减，就留下部分修改。因此脚本在首次写入前检查 key 类型和计数器的规范十进制表示，缺失字段也按损坏拒绝。
+三个 Redis 键使用相同的 {unit_id} 作为 hash tag。官方文档说明，Lua 脚本运行期间其他命令不能插入。[[13]](#ref-13) 本书于 2026-12-08 用独立 Redis 7.0.8 实例对比两个脚本。令 available 为 10、booking 为字符串 `"0.0"`，尝试预占 3：只用 tonumber 检查的脚本先把 available 减到 7，随后 HINCRBY 在 booking 上报整数错误。读取两字段仍得到 7 和 `"0.0"`，先前的扣减没有撤销。本节所列脚本在首次写入前检查字段类型和值的规范表示，同一输入返回 `-11 CORRUPT_STOCK_BUCKET`，available 保持 10。改用有效计数后首次预占得到 7 和 3，同一操作重放返回已预占结果。该实验只覆盖单实例脚本行为。
 
-`reservation_due` 只发现到期项；Confirm、Release 进入终态时须同时移除索引。执行异常不能当作明确未扣减，应转入未知结果恢复。上述校验不能消除全部运行故障，也不提供与 MySQL 的原子提交。命令、pipeline 与脚本的取舍及同槽限制见腾讯云准则[[14]](#ref-14)；评估热路径应测量执行时间，不能以代码行数代替成本。
+`reservation_due` 只发现到期项；Confirm、Release 进入终态时须同时移除索引。执行异常不能当作明确未扣减，应转入未知结果恢复。上述校验不能消除全部运行故障，也不提供与 MySQL 的原子提交。Redis Cluster 对多键操作有同槽约束。[[14]](#ref-14) 热路径的阻塞成本则应在实际数据量下测量，不能按脚本行数估算。
 
 热点库存的扩展手段有四类：
 
@@ -1288,7 +1291,7 @@ Redis 弹出和数据库 CAS 之间存在一个窗口：Redis 可以已经删除
 | Provider booking | 本地映射和外部预订号 | 外部确认号 | 二次确认失败、取消规则差异 | 轮询、补偿、人工队列 |
 | 混合模式 | 快照 + 实时 + booking | 按场景分级 | 状态定义复杂 | 文案标注确认等级 |
 
-如果供应商只支持查询，本地 Reserve 只能表示平台暂时接受订单意图，不能宣称外部资源已经锁定；用户界面应显示“确认中”或在支付前完成 provider booking。若供应商支持 idempotency key，应复用同一 key；若不支持，则至少保存本地 provider request、请求摘要、时间和结果，并限制重试次数。
+如果供应商只支持查询，本地 Reserve 只能表示平台暂时接受订单意图，不能宣称外部资源已经锁定；用户界面应显示“确认中”或在支付前完成 provider booking。若供应商保证同一幂等键在约定窗口内只产生一次预订，重试必须复用原键及原参数。若无此协议，保存请求流水、摘要和时间只能帮助查证。结果未知时按原操作查询，不能查证则进入人工核查；只有确认原请求未执行且以后也不会迟到生效，才可重新提交。
 
 对外依赖的重试必须区分“明确未执行”和“可能已执行”。Azure 的 Retry 模式建议针对短暂错误设置有限次数、延迟和退避，而不是把重试当作扩容手段[[19]](#ref-19)；其 Retry Storm 反模式进一步指出，无限或过于密集的重试会阻止故障服务恢复，并把局部故障放大成级联故障[[20]](#ref-20)。供应商库存尤其不能在超时后简单地重复创建预订。
 
@@ -1346,7 +1349,7 @@ Eligibility Check
 | 本地状态 | 供应商状态 | 本地允许动作 | 是否能向用户承诺 |
 | --- | --- | --- | --- |
 | PROVIDER_PENDING | 未知 | 查询、超时转人工 | 否 |
-| PROVIDER_REQUESTED | 请求已接收 | 等待确认、有限重试 | 否 |
+| PROVIDER_REQUESTED | 请求已接收 | 按原请求查询；未知转核查 | 否 |
 | PROVIDER_RESERVED | 已预订 | 创建支付或确认 | 视协议而定 |
 | PROVIDER_CONFIRMED | 已确认 | 继续履约 | 是，按协议 |
 | PROVIDER_RELEASE_PENDING | 取消中 | 查询取消结果 | 否 |
@@ -1460,7 +1463,7 @@ Confirm 和 Release 必须引用 Reservation，而不是只带 SKU 和数量。�
 | RETRYABLE | 短暂网络/锁冲突 | 在预算内退避重试 |
 | MANUAL_REVIEW | 已发生不可逆或无法自动判断 | 创建人工任务并停止放大 |
 
-Stripe 的幂等 API 文档给出了一个有用的边界：服务可以保存某个幂等 key 的第一次状态码和响应体，重复请求得到相同结果；如果参数和第一次不同，则应报错，避免调用方误用同一 key[[21]](#ref-21)。库存接口可以采用同样原则，但保留期限应覆盖订单和补偿窗口，而不只是短暂的 HTTP 重试。
+Stripe API v1 在端点开始执行后保存首次状态码和响应体；同键重试返回已存结果，同键异参会报错。未通过参数验证或与其他执行冲突的请求不留幂等结果。[[21]](#ref-21) 库存接口可以借用参数绑定原则，并把保留期限设为覆盖订单与补偿窗口。
 
 <a id="1273-系统职责矩阵"></a>
 ### 13.5.3 系统职责矩阵
@@ -1520,7 +1523,7 @@ On failure:
   - mark irreversible steps as manual/forward-recovery
 ```
 
-补偿不是数据库回滚。它是一个新的业务动作，可能失败、延迟或受到当前状态限制。Saga 理论允许局部事务先提交，但也意味着隔离性不足、补偿可能无法完全撤销。Apache Seata 的中文文档明确把“补偿服务由业务实现”和“Saga 不保证隔离性”列为核心注意点[[17]](#ref-17)[[22]](#ref-22)。库存系统需要把这个事实转译为用户可理解的状态，而不是返回一个模糊的“系统异常”。
+补偿不是数据库回滚。它是一个新的业务动作，可能失败、延迟或受到当前状态限制。Saga 理论允许局部事务先提交，但也意味着隔离性不足、补偿可能无法完全撤销。Seata Saga 模式由业务实现正向和补偿服务，并明确说明 Saga 不保证隔离性。[[17]](#ref-17) 其概览同时区分 AT、TCC、Saga 与 XA。[[22]](#ref-22) 本例把补偿执行中和补偿待核查分别告知用户，保留当前已知事实。
 
 <a id="1276-接口演进兼容性与权限边界"></a>
 ### 13.5.6 接口演进、兼容性与权限边界
@@ -1577,7 +1580,7 @@ Reserve、Confirm、Release 需要不同的权限。普通调用方可以发起�
 
 **支付或资格确认。** 如果需要支付，订单系统创建订单并把 inventory_id、reservation_id 和 operation_id 写入订单元数据。支付结果通过事件或查询回传。库存服务只接受已验证的订单状态，不信任客户端直接调用 Confirm。支付成功后，Confirm 检查预占仍未过期且订单归属一致，把 Reservation 从 RESERVED 转为 CONFIRMED，把 CodeItem 从 RESERVED 转为 COMMITTED，再发出兑换准备事件。若 Confirm 重复到达，读取已确认状态并返回同一个兑换结果。
 
-**超时释放。** 若支付失败或超过 expires_at，订单系统发出 Cancel 或库存清理任务扫描到期记录。释放动作带新的 operation_id，只有当 Reservation 仍是 RESERVED 时才把它改为 RELEASED，并把 CodeItem 恢复为 AVAILABLE。若 Confirm 与释放竞争，二者必须由同一事实状态机裁决：先提交 Confirm 的记录不能被后续释放覆盖；先提交 Release 的记录不能被旧的 Confirm 重新确认。
+**超时释放。** 单次渠道尝试失败不终止订单。订单合法关闭后发出取消；扫描发现到期时，先按预占归属查询订单及在途支付，依据本章约定的释放守卫裁决。释放动作带新的 operation_id，只有当 Reservation 仍是 RESERVED 时才把它改为 RELEASED，并把 CodeItem 恢复为 AVAILABLE。若 Confirm 与释放竞争，二者必须由同一事实状态机裁决：先提交 Confirm 的记录不能被后续释放覆盖；先提交 Release 的记录不能被旧的 Confirm 重新确认。
 
 **供应商延迟。** 如果某个批次由供应商提供，供应商接口超时不能直接把数量记为 0，也不能把未确认的数量写入可售。系统为批次建立 SUPPLIER_PENDING 状态，保留请求和幂等键；后台查询供应商状态，收到明确结果后才转为 AVAILABLE 或 REJECTED。多次未知后，批次进入人工复核，前台只展示已确认数量。
 
@@ -1611,7 +1614,7 @@ flowchart LR
 <a id="1283-投影漂移对账与重建"></a>
 ### 13.7.1 投影漂移、对账与重建
 
-可售缓存和搜索属于投影；权威事实仍由 MySQL 的 Reservation、流水和 Outbox 提交。Redis 隔离执行不保证运行错误回滚，也不提供跨库事务[[13]](#ref-13)[[23]](#ref-23)。以下按[第 13.3.4 节](#1334-发布资源初始化与交易链路)的先持久化 PENDING、再调用 Redis、最后确认事实的路径裁决；MySQL 直写路径不需要 Redis 闸门。
+可售缓存与搜索属于投影，Reservation、流水与 Outbox 的权威记录由 MySQL 提交。Redis 保证 Lua 脚本执行期间不会与其他命令交错。[[13]](#ref-13) [第 13.4.1 节的 Redis 7.0.8 实验](#1341-数量制热点库存)显示，第二次字段增量报错时，脚本先前成功的写入仍然保留。Redis 对 MULTI/EXEC 单独规定，执行期某条命令失败时，其他已排队命令仍会执行，事务不提供回滚。[[23]](#ref-23) 本例的 Redis 与 MySQL 分别提交，因此按[第 13.3.4 节](#1334-发布资源初始化与交易链路)先持久化 PENDING，再经过 Redis 闸门并核对权威事实。MySQL 直写路径无需该闸门。
 
 | 观察结果 | 权威证据 | 下一步与责任任务 | 支付资格 |
 | --- | --- | --- | --- |
@@ -1677,12 +1680,7 @@ else:
 
 恢复顺序建议为：
 
-1. 保护现场：停止高风险新 Reserve，保留审计和状态查询。
-2. 确认事实：检查数据库提交、操作表、预占表和 Outbox。
-3. 修复传输：恢复消费者、补齐 watermark 和积压。
-4. 重建投影：按 epoch 从权威事实重新生成缓存与搜索数据。
-5. 重新开放：先开放查询，再开放 Check，最后逐步开放 Reserve。
-6. 复盘治理：记录触发阈值、误判、人工动作和重新评估条件。
+恢复受争议的券码池时，先冻结新领取，查清仍在途的发码与支付确认单。重建只纳入已经证明可发的实例；对已展示、已核销或仍依赖外部确认的码单独隔离。最后抽查原预占能否安全恢复，再按池放开交易。通用的放量依据见[准入与恢复阈值](../part01/10-high-concurrency-hotspot-governance.md#10711-从积压推导准入与恢复阈值)。
 
 这个顺序的关键是“先减少新承诺，再恢复派生能力”。如果先扩容缓存而不处理事实差异，系统可能以更高吞吐产生更多错误投影。
 
@@ -1716,7 +1714,7 @@ else:
 
 **重新评估条件。** 出现不可接受的超卖、投影漂移持续超过 SLO、Outbox 积压无法在峰值后恢复、数据库成为稳定瓶颈、供应商需要更强的预留协议，或团队无法维护重建和对账工具时，应重新评估方案。可以先收窄能力，例如关闭供应商库存或暂停新的 Reserve，而不是在故障中临时改变一致性语义。
 
-Martin Fowler 的分布式系统模式目录提供了 Outbox、幂等接收者、重试、协调器等模式的相互关系[[25]](#ref-25)；本 ADR 的重点不是套用模式名称，而是把每个模式放回库存的事实、投影、补偿和运维边界中。
+Unmesh Joshi 的分布式系统模式目录列有 Idempotent Receiver。[[25]](#ref-25) 本例为接收方记录处理身份；本地发送意图则采用前述 Transactional Outbox。两处职责可独立定位，便于区分重复消费与遗漏发布。
 
 <a id="1293-评审清单"></a>
 ### 13.8.2 评审清单
@@ -1813,10 +1811,26 @@ Martin Fowler 的分布式系统模式目录提供了 Outbox、幂等接收者�
 
 这三项内容共同决定库存系统能否在压力和故障中守住承诺。
 
+### 13.8.5 反模式与故障复核
+
+1. 可售查询后直接无条件减库存，并发购买可能同时占用最后一份资源。让原子预占裁决资格。
+2. 用键过期代替释放，计数桶仍可能被冻结。按原预占登记到期任务，检查状态后迁移。
+3. 缓存丢失就把余额初始化为上架数量，会重新出售已承诺份额。冻结受影响单元，从持久记录重建。
+4. 预订响应丢失就更换请求号，会让供应商接受多个订单。查询原预订并记录外部确认。
+5. 仅凭退款成功把券码放回可售池，已交付或核销的实例可能再次售出。按实例状态和核销证据决定作废、恢复或人工审查。
+
+**自检问题**
+
+1. 两个买家同时看到最后一件，哪个写入决定归属？
+2. 预占超时后能否重发，重发必须保留哪些身份？
+3. 两晚房间只锁到一晚，谁保存未完成步骤和释放凭证？
+4. 缓存主从切换后发现操作标记丢失，还能从哪里恢复承诺？
+5. 支付迟到与释放任务并发时，依据什么确定能否继续履约？
+
 <a id="1210-参考资料"></a>
 ## 13.9 参考资料
 
-1. <a id="ref-1"></a> Hector Garcia-Molina, Kenneth Salem, “Sagas”, ACM SIGMOD, 1987, [原始资料](https://doi.org/10.1145/38713.38742).
+1. <a id="ref-1"></a> [Hector Garcia-Molina、Kenneth Salem，Sagas，ACM SIGMOD，1987，第 249–259 页（论文公开副本）](https://www.cs.cornell.edu/andru/cs711/2002fa/reading/sagas.pdf)。
 
 2. <a id="ref-2"></a> Pat Helland, “Life beyond Distributed Transactions: an Apostate’s Opinion”, CIDR, 2007, [原始资料](https://www.cidrdb.org/cidr2007/papers/cidr07p15.pdf).
 
@@ -1826,11 +1840,11 @@ Martin Fowler 的分布式系统模式目录提供了 Outbox、幂等接收者�
 
 5. <a id="ref-5"></a> OpenTelemetry, “Observability primer”, OpenTelemetry Documentation, [原始资料](https://opentelemetry.io/docs/concepts/observability-primer/).
 
-6. <a id="ref-6"></a> 腾讯云开发者社区, “库存超卖问题的成因与解决思路”, 腾讯云开发者社区, [原始资料](https://cloud.tencent.com/developer/article/1399872).
+6. <a id="ref-6"></a> [性能与架构专栏，《高并发案例 - 库存超发问题》，腾讯云开发者社区，2019-03-07](https://developer.cloud.tencent.com/article/1399872)。
 
-7. <a id="ref-7"></a> 李智慧, “大型网站技术架构：核心原理与案例分析”, 阿里云开发者社区书籍介绍, [原始资料](https://developer.aliyun.com/article/1215985).
+7. <a id="ref-7"></a> [Google SRE，Reliable Product Launches at Scale](https://sre.google/sre-book/reliable-product-launches/)。
 
-8. <a id="ref-8"></a> 李智慧, *大型网站技术架构：核心原理与案例分析*, 电子工业出版社, 2013, [原始资料](https://book.douban.com/subject/25723064/).
+8. <a id="ref-8"></a> [Redis，Cache-aside](https://redis.io/docs/latest/develop/use-cases/cache-aside/)。
 
 9. <a id="ref-9"></a> AWS Prescriptive Guidance, “Transactional outbox pattern”, Amazon Web Services, [原始资料](https://docs.aws.amazon.com/en_en/prescriptive-guidance/latest/cloud-design-patterns/transactional-outbox.html).
 
@@ -1842,11 +1856,11 @@ Martin Fowler 的分布式系统模式目录提供了 Outbox、幂等接收者�
 
 13. <a id="ref-13"></a> Redis, “Introduction to Redis programmability with Lua”, Redis Documentation, [原始资料](https://redis.io/docs/latest/develop/programmability/eval-intro/).
 
-14. <a id="ref-14"></a> 腾讯云, “Redis 命令规范”, 腾讯云文档, [原始资料](https://intl.cloud.tencent.com/zh/document/product/239/56004).
+14. <a id="ref-14"></a> [Redis，Redis Cluster specification，Hash tags](https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/)。
 
-15. <a id="ref-15"></a> 腾讯云, “Redis 版本差异”, 腾讯云文档, [原始资料](https://intl.cloud.tencent.com/zh/document/product/239/77219).
+15. <a id="ref-15"></a> [Redis，Redis pipelining](https://redis.io/docs/latest/develop/using-commands/pipelining/)。
 
-16. <a id="ref-16"></a> 腾讯云, “Redis 命令参考”, 腾讯云文档, [原始资料](https://cloud.tencent.com/document/product/239/76287).
+16. <a id="ref-16"></a> [Redis，HINCRBY](https://redis.io/docs/latest/commands/hincrby/)。
 
 17. <a id="ref-17"></a> Apache Seata, “Saga 模式”, Apache Seata 中文文档, [原始资料](https://seata.apache.org/zh-cn/docs/user/mode/saga/).
 
@@ -1860,8 +1874,8 @@ Martin Fowler 的分布式系统模式目录提供了 Outbox、幂等接收者�
 
 22. <a id="ref-22"></a> Apache Seata, “Seata 是什么”, Apache Seata 中文文档, [原始资料](https://seata.apache.org/zh-cn/docs/overview/what-is-seata/).
 
-23. <a id="ref-23"></a> Redis, “Transactions”, Redis Documentation, [原始资料](https://redis.io/docs/latest/develop/interact/transactions/).
+23. <a id="ref-23"></a> [Redis，Transactions，Errors inside a transaction 与 What about rollbacks?](https://redis.io/docs/latest/develop/using-commands/transactions/)。
 
 24. <a id="ref-24"></a> Betsy Beyer, Jennifer Petoff, Chris Jones, Niall Richard Murphy, eds., “Addressing Cascading Failures”, *Site Reliability Engineering*, Google, [原始资料](https://sre.google/sre-book/addressing-cascading-failures/).
 
-25. <a id="ref-25"></a> Martin Fowler, “Patterns of Distributed Systems”, martinfowler.com, [原始资料](https://martinfowler.com/articles/patterns-of-distributed-systems/).
+25. <a id="ref-25"></a> [Unmesh Joshi，Catalog of Patterns of Distributed Systems](https://martinfowler.com/articles/patterns-of-distributed-systems/)。

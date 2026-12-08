@@ -1,5 +1,9 @@
 import importlib.util
 import tempfile
+import io
+import json
+from contextlib import redirect_stdout
+from unittest.mock import patch
 import unittest
 from pathlib import Path
 
@@ -14,6 +18,60 @@ SPEC.loader.exec_module(MODULE)
 
 
 class SystemDesignPrimerCheckerTest(unittest.TestCase):
+    def test_opening_conclusion_requires_visible_content_before_first_section(self):
+        for opening, missing in [
+            ("> **本章结论**：持久化后才能确认。", False),
+            ("> **一页结论**：\n> 先保存意图。", False),
+            ("> **本章结论**： <!-- 待补 -->", True),
+            ('> **本章结论**：<a id="anchor"></a>', True),
+            ("> **本章结论**：\n\n正文另起一段。", True),
+            ("> **本章结论**：[](https://example.org)", True),
+            ("> **本章结论**：https://example.org", True),
+            ("> **本章结论**：\n> ### 后续标题", True),
+            ("> **本章结论**：[先保存意图](https://example.org)。", False),
+            ("正文谈及本章结论。", True),
+            ("## 1.1 起点\n> **本章结论**：出现太晚。", True),
+        ]:
+            with self.subTest(opening=opening):
+                warnings = MODULE._chapter_warnings(Path("example.md"), opening)
+                self.assertEqual(any("开篇结论" in w for w in warnings), missing)
+
+    def test_editorial_headings_and_fence_languages_use_visible_blocks(self):
+        text = ("正文提及检查清单和反模式。\n<!-- ### 反模式 -->\n"
+                "```md\n### 检查清单\n```\n~~~\n示例\n~~~\n")
+        warnings = MODULE._chapter_warnings(Path("example.md"), text)
+        for expected in ("检查清单", "反模式", "example.md:6"):
+            self.assertTrue(any(expected in w for w in warnings), expected)
+        fixed = text.replace("~~~\n示例", "~~~text\n示例") + "### 评审清单\n### 常见反模式\n"
+        warnings = MODULE._chapter_warnings(Path("example.md"), fixed)
+        self.assertFalse(any(any(key in w for key in ("清单", "反模式", "围栏")) for w in warnings))
+
+    def test_preformatted_headings_do_not_satisfy_editorial_warnings(self):
+        text = "<pre>\n### 检查清单\n### 反模式\n</pre>\n"
+        warnings = MODULE._chapter_warnings(Path("example.md"), text)
+        for expected in ("检查清单", "反模式"):
+            self.assertTrue(any(expected in warning for warning in warnings), expected)
+
+    def test_margin_and_missing_conclusion_remain_cli_warnings(self):
+        relative = "part01/01-example.md"
+        with tempfile.TemporaryDirectory() as tmp, patch.object(MODULE, "EXPECTED_CHAPTERS", (1,)), patch.dict(
+                MODULE.CHAPTER_SPEC, {1: (relative, 100, 1000)}):
+            root = Path(tmp)
+            src = root / MODULE.SOURCE_RELATIVE_ROOT
+            chapter = src / relative
+            chapter.parent.mkdir(parents=True)
+            for nav in ("README.md", "SUMMARY.md"):
+                (src / nav).write_text(f"- [第 1 章]({relative})", encoding="utf-8")
+            for margin in (499, 500):
+                chapter.write_text("# 1\n## 1.1 S\n" + "字" * (100 + margin), encoding="utf-8")
+                with redirect_stdout(io.StringIO()) as output:
+                    status = MODULE.main(["--root", str(root), "--json"])
+                result = json.loads(output.getvalue())
+                self.assertEqual(status, 0, result["errors"])
+                self.assertEqual(set(result), {"errors", "warnings", "counts", "reference_counts"})
+                self.assertTrue(any("开篇结论" in w for w in result["warnings"]))
+                self.assertEqual(any("余量" in w for w in result["warnings"]), margin < 500)
+
     def test_parse_navigation_and_match_chapter_paths(self):
         summary = """# System Design Primer
 
@@ -91,8 +149,12 @@ class SystemDesignPrimerCheckerTest(unittest.TestCase):
 
     def test_final_profile_keeps_sixteen_chapters_and_user_budgets(self):
         self.assertEqual(MODULE.EXPECTED_CHAPTERS, tuple(range(1, 17)))
-        for number in range(4, 11):
-            self.assertEqual(MODULE._length_limits(number), (20_000, 22_000))
+        for number in [*range(1, 12), 15]:
+            self.assertEqual(MODULE._length_limits(number), (20_000, 25_000))
+        self.assertEqual(MODULE._length_limits(12), (25_000, 32_000))
+        self.assertEqual(MODULE._length_limits(13), (20_000, 28_000))
+        self.assertEqual(MODULE._length_limits(14), (25_000, 32_000))
+        self.assertEqual(MODULE._length_limits(16), (28_000, 35_000))
         self.assertEqual(MODULE.CHAPTER_SPEC[16][0], 'part02/16-ecommerce-order-fulfillment.md')
 
     def test_core_count_excludes_code_urls_and_reference_section(self):

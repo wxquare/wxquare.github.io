@@ -13,7 +13,24 @@ REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 BOOK_RELATIVE_ROOT = Path("books/reliable-system-design")
 SOURCE_RELATIVE_ROOT = BOOK_RELATIVE_ROOT / "src"
 EXPECTED_CHAPTERS = tuple(range(1, 17))
-CHAPTER_SPEC = {1: ('part01/01-system-design-guide-methodology.md', 10000, 12000), 2: ('part01/02-coding-principles-design-patterns.md', 10000, 12000), 3: ('part01/03-production-resilience-safeguards.md', 12000, 14000), 4: ('part01/04-data-modeling-evolution.md', 20000, 22000), 5: ('part01/05-reliable-write-invariants.md', 20000, 22000), 6: ('part01/06-cross-domain-transaction-orchestration.md', 20000, 22000), 7: ('part01/07-long-lifecycle-business-process.md', 20000, 22000), 8: ('part01/08-task-scheduling-reliable-execution.md', 20000, 22000), 9: ('part01/09-data-flow-complex-read.md', 20000, 22000), 10: ('part01/10-high-concurrency-hotspot-governance.md', 20000, 22000), 11: ('part02/11-ecommerce-overview.md', 8000, 10000), 12: ('part02/12-product-center-supply-governance.md', 25000, 30000), 13: ('part02/13-inventory-system.md', 20000, 25000), 14: ('part02/14-marketing-pricing-system.md', 25000, 30000), 15: ('part02/15-ecommerce-discovery-checkout.md', 18000, 22000), 16: ('part02/16-ecommerce-order-fulfillment.md', 28000, 35000)}
+CHAPTER_SPEC = {
+    1: ('part01/01-system-design-guide-methodology.md', 20000, 25000),
+    2: ('part01/02-coding-principles-design-patterns.md', 20000, 25000),
+    3: ('part01/03-production-resilience-safeguards.md', 20000, 25000),
+    4: ('part01/04-data-modeling-evolution.md', 20000, 25000),
+    5: ('part01/05-reliable-write-invariants.md', 20000, 25000),
+    6: ('part01/06-cross-domain-transaction-orchestration.md', 20000, 25000),
+    7: ('part01/07-long-lifecycle-business-process.md', 20000, 25000),
+    8: ('part01/08-task-scheduling-reliable-execution.md', 20000, 25000),
+    9: ('part01/09-data-flow-complex-read.md', 20000, 25000),
+    10: ('part01/10-high-concurrency-hotspot-governance.md', 20000, 25000),
+    11: ('part02/11-ecommerce-overview.md', 20000, 25000),
+    12: ('part02/12-product-center-supply-governance.md', 25000, 32000),
+    13: ('part02/13-inventory-system.md', 20000, 28000),
+    14: ('part02/14-marketing-pricing-system.md', 25000, 32000),
+    15: ('part02/15-ecommerce-discovery-checkout.md', 20000, 25000),
+    16: ('part02/16-ecommerce-order-fulfillment.md', 28000, 35000),
+}
 CHAPTER_LINK_RE = re.compile(
     r"\[第\s*(\d+)\s*章[^\]]*\]\((part0[12]/[^)]+\.md)\)"
 )
@@ -154,6 +171,14 @@ def markdown_blocks(text: str):
             yield "fence", language, "".join(body), first + 1, closed
             if closed:
                 index += 1
+            continue
+        if not comment and re.match(r"^ {0,3}<pre(?:\s|>)", line, re.IGNORECASE):
+            first = index
+            while index < len(lines):
+                index += 1
+                if re.search(r"</pre\s*>", lines[index - 1], re.IGNORECASE):
+                    break
+            yield "html-pre", "", "".join(lines[first:index]), first + 1, True
             continue
         visible = []
         rest = line
@@ -407,6 +432,53 @@ def _has_markdown_table(text: str) -> bool:
 
 def _chapter_warnings(path: Path, text: str) -> List[str]:
     warnings: List[str] = []
+    opening_lines = []
+    headings = []
+    before_section = True
+    for kind, language, content, line, _ in markdown_blocks(text):
+        if kind == "fence" and not language:
+            warnings.append(f"{path}:{line}: 代码围栏缺少语言标识，纯文本可使用 text")
+        if kind != "line":
+            if before_section:
+                opening_lines.append("")
+            continue
+        if H2_RE.match(content):
+            before_section = False
+        if before_section:
+            opening_lines.append(content.rstrip("\n"))
+        heading = re.match(r"^ {0,3}#{2,6}[ \t]+(.+)", content)
+        if heading:
+            headings.append(heading.group(1))
+
+    label = re.compile(r"^(?:\*\*)?(?:本章结论|一页结论)(?:\*\*)?[ \t]*[：:]")
+    in_conclusion = False
+    has_conclusion = False
+    for row in opening_lines:
+        quote = re.match(r"^ {0,3}>[ \t]*(.*)$", row)
+        if not quote:
+            in_conclusion = False
+            continue
+        body = quote.group(1)
+        start = label.match(body)
+        if start:
+            in_conclusion = True
+            body = body[start.end():].lstrip()
+        if not in_conclusion:
+            continue
+        if re.match(r"^#{1,6}(?:\s|$)", body):
+            in_conclusion = False
+            continue
+        body = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", body)
+        body = re.sub(r"</?[A-Za-z][^>]*>|https?://[^\s<>]+", "", body)
+        if re.search(r"[^\W_]", body):
+            has_conclusion = True
+            break
+    if not has_conclusion:
+        warnings.append(f"{path}: 首个二级标题前缺少含正文的开篇结论引用块")
+    if not any("清单" in title for title in headings):
+        warnings.append(f"{path}: 未发现检查清单标题，请确认读者可执行的检查项")
+    if not any("反模式" in title for title in headings):
+        warnings.append(f"{path}: 未发现反模式标题，请确认失败条件和替代方案")
     if not _has_markdown_table(text):
         warnings.append(f"{path}: 未发现明显的约束表或方案选型表，请人工确认")
     if not re.search(r"\bADR\b|决策记录|架构决策", text, re.IGNORECASE):
@@ -458,6 +530,8 @@ def validate_book(root: Path) -> Tuple[List[str], List[str], Dict[str, int]]:
         relative_path = path.relative_to(root).as_posix()
         counts[relative_path] = count
         minimum, maximum = _length_limits(chapter_number)
+        if minimum is not None and count < minimum + 500:
+            warnings.append(f"{path}: 核心正文为 {count} 字，距下限 {minimum} 的余量不足 500 字")
         if minimum is not None and count < minimum:
             errors.append(f"{path}: 核心正文中文汉字数为 {count}，低于下限 {minimum}")
         if maximum is not None and count > maximum:

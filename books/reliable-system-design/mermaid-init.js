@@ -4,36 +4,18 @@
 
 (() => {
     const darkThemes = ['ayu', 'navy', 'coal'];
-    const lightThemes = ['light', 'rust'];
-
-    const classList = document.getElementsByTagName('html')[0].classList;
-
-    let lastThemeWasLight = true;
-    for (const cssClass of classList) {
-        if (darkThemes.includes(cssClass)) {
-            lastThemeWasLight = false;
-            break;
-        }
-    }
+    const root = document.documentElement;
+    const isLightTheme = () => !darkThemes.some(theme => root.classList.contains(theme));
+    const lastThemeWasLight = isLightTheme();
 
     const theme = lastThemeWasLight ? 'default' : 'dark';
     mermaid.initialize({ startOnLoad: true, theme });
 
-    // Simplest way to make mermaid re-render the diagrams in the new theme is via refreshing the page
-
-    for (const darkTheme of darkThemes) {
-        document.getElementById(darkTheme).addEventListener('click', () => {
-            if (lastThemeWasLight) {
-                window.location.reload();
-            }
-        });
-    }
-
-    for (const lightTheme of lightThemes) {
-        document.getElementById(lightTheme).addEventListener('click', () => {
-            if (!lastThemeWasLight) {
-                window.location.reload();
-            }
-        });
-    }
+    // Observe the applied theme, including Auto, rather than version-specific button IDs.
+    // Reload so Mermaid reparses its source with the new color family.
+    new MutationObserver(() => {
+        if (isLightTheme() !== lastThemeWasLight) {
+            window.location.reload();
+        }
+    }).observe(root, { attributes: true, attributeFilter: ['class'] });
 })();

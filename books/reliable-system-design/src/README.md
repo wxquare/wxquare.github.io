@@ -59,6 +59,10 @@ flowchart LR
 
 技术负责人可按[设计判断](part01/01-system-design-guide-methodology.md) → [生产治理](part01/03-production-resilience-safeguards.md) → [电商全景](part02/11-ecommerce-overview.md)阅读，再根据当前风险进入[建模演进](part01/04-data-modeling-evolution.md)、[流程与任务](part01/07-long-lifecycle-business-process.md)或[容量治理](part01/10-high-concurrency-hotspot-governance.md)。
 
+新人入门可按[设计问题与约束（1.1–1.2）](part01/01-system-design-guide-methodology.md) → [全景中的事实交接（11.3–11.6）](part02/11-ecommerce-overview.md) → [字段、快照与发布（4.2、4.5）](part01/04-data-modeling-evolution.md) → [本地可靠写（5.3–5.5）](part01/05-reliable-write-invariants.md)阅读，再进入跨域协调。最低阅读任务是标出一笔下单的权威记录、受理与成功的区别，以及超时之后的查询身份；不必先读完所有选型表。若还不能解释事务提交和唯一约束，应先补充数据库基础。
+
+面试准备可按[设计推演（1.6）](part01/01-system-design-guide-methodology.md) → [并发写与跨域失败（5.7、6.6）](part01/05-reliable-write-invariants.md) → [热点取舍（10.6）](part01/10-high-concurrency-hotspot-governance.md) → [库存与订单案例（13.6、16.7）](part02/13-inventory-system.md)练习；其中[跨域案例](part01/06-cross-domain-transaction-orchestration.md)和[订单案例](part02/16-ecommerce-order-fulfillment.md)分别检验部分成功与资金终态。先在纸上写出假设、三种方案和失败分支，再用章末自测检验回答依据。能复述组件名不算完成练习；至少要说明一个方案主动牺牲的能力和重新评审条件。归档题库继续作为历史材料保存，不进入本路线。
+
 ## 使用方法与参考入口
 
 ```mermaid

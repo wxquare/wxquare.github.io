@@ -2,8 +2,11 @@
 
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const { spawnSync } = require('node:child_process');
 const path = require('node:path');
+const os = require('node:os');
 const { test } = require('node:test');
+const yaml = require('js-yaml');
 
 const repoRoot = path.resolve(__dirname, '..');
 const packageJson = JSON.parse(
@@ -42,25 +45,126 @@ test('one GitHub Actions workflow builds and publishes all site areas', () => {
 
   assert.deepEqual(workflowFiles, ['deploy-site.yml']);
 
-  const workflow = fs.readFileSync(path.join(workflowDir, 'deploy-site.yml'), 'utf8');
-  assert.match(workflow, /mdbook-version:\s*'0\.5\.2'/);
-  assert.match(workflow, /npm run build\s*$/m);
-  assert.match(workflow, /npm run build:books/);
-  assert.match(workflow, /npm run stage:books/);
-  assert.doesNotMatch(workflow, /\bmdbook build\b/);
-  assert.match(workflow, /publish_dir:\s*\.\/public/);
-  assert.doesNotMatch(workflow, /destination_dir:/);
-  assert.doesNotMatch(workflow, /keep_files:/);
-  assert.doesNotMatch(workflow, /cp\s+-R|cp\s+-r/);
-  assert.match(workflow, /'scripts\/\*\*'/);
-  assert.match(workflow, /'tools\/\*\*'/);
+});
 
-  const buildIndex = workflow.indexOf('run: npm run clean && npm run build');
-  const booksIndex = workflow.indexOf('run: npm run build:books');
-  const stageIndex = workflow.indexOf('run: npm run stage:books');
-  const publishIndex = workflow.indexOf('uses: peaceiris/actions-gh-pages@v3');
-  assert.ok(buildIndex < booksIndex, 'Hexo must build before the books');
-  assert.ok(booksIndex < stageIndex, 'books must build before staging');
-  assert.ok(stageIndex < publishIndex, 'staging must happen before publishing');
-  assert.equal((workflow.match(/peaceiris\/actions-gh-pages@v3/g) || []).length, 1);
+const workflow = yaml.load(fs.readFileSync(path.join(workflowDir, 'deploy-site.yml'), 'utf8'));
+const publishCondition = "github.event_name == 'push' && github.ref == 'refs/heads/hexo'";
+
+test('every hexo push can publish its full tree; PRs validate relevant paths', () => {
+  assert.deepEqual(Object.keys(workflow.on).sort(), ['pull_request', 'push', 'workflow_dispatch']);
+  assert.deepEqual(workflow.on.push, { branches: ['hexo'] },
+    'a README-only follow-up must still validate a preceding unpublished site change');
+  assert.deepEqual(workflow.on.pull_request.branches, ['hexo']);
+  for (const input of [
+    '.nvmrc', 'test/**', 'AGENTS.md', 'docs/review-checklist.md', '_config.yml',
+    'source/**', 'themes/**', 'books/**', 'scripts/**', 'tools/**',
+    'package.json', 'package-lock.json', '.github/workflows/deploy-site.yml'
+  ]) {
+    assert.ok(workflow.on.pull_request.paths.includes(input), `missing PR trigger for ${input}`);
+  }
+  assert.deepEqual(workflow.permissions, { contents: 'read' });
+  assert.deepEqual(Object.keys(workflow.jobs).sort(), ['deploy', 'validate']);
+  const { validate, deploy } = workflow.jobs;
+  assert.equal(validate.if, undefined);
+  assert.deepEqual(validate.permissions ?? workflow.permissions, { contents: 'read' });
+  assert.deepEqual(deploy.permissions, { contents: 'write' });
+  assert.equal(deploy.if, publishCondition);
+  assert.equal(deploy.needs, 'validate');
+  assert.equal(workflow.concurrency, undefined);
+  assert.equal(deploy.concurrency.group, 'publish-master');
+  assert.equal(deploy.concurrency['cancel-in-progress'], false);
+});
+
+test('late validation cannot evict the verified head behind a running publication', () => {
+  const policy = workflow.jobs.deploy.concurrency;
+  assert.equal(policy['cancel-in-progress'], false, 'A keeps the publishing lock');
+  // GitHub.com keeps one replaceable waiter by default. With queue: max it
+  // retains up to 100 waiters and cancels additional arrivals at capacity.
+  function waitingAfter(validations) {
+    if (policy.queue === undefined || policy.queue === 'single') {
+      return validations.slice(-1);
+    }
+    assert.equal(policy.queue, 'max', 'use a documented GitHub concurrency policy');
+    return validations.slice(0, 100);
+  }
+
+  // C is the current source head; the older B finishes validation after C.
+  // Once A releases the lock, the existing SHA gate may publish only C.
+  assert.deepEqual(waitingAfter(['C', 'B']), ['C', 'B']);
+  const atCapacity = Array.from({ length: 100 }, (_, i) => `candidate-${i}`);
+  assert.deepEqual(waitingAfter([...atCapacity, 'overflow']), atCapacity);
+});
+
+test('validation checks the complete public artifact before handing it to the publishing job', () => {
+  const { validate, deploy } = workflow.jobs;
+  const steps = validate.steps;
+  const setup = steps.find(step => step.uses === 'actions/setup-node@v4');
+  assert.equal(setup.with['node-version-file'], '.nvmrc');
+  assert.equal(steps.find(step => step.uses === 'peaceiris/actions-mdbook@v1').with['mdbook-version'], '0.5.2');
+  const commands = steps.filter(step => step.run).map(step => step.run);
+  assert.deepEqual(commands, [
+    'npm ci', 'npm test', "python3 -I -m unittest discover -s tools -p 'test_check_reliable_system_design.py'",
+    'npm run check:reliable-system-design', 'npm run clean && npm run build', 'npm run build:books',
+    'npm run stage:books', 'npm run check:links'
+  ]);
+  for (const step of steps.filter(step => step.run)) {
+    assert.equal(step.if, undefined, `all validation events must run ${step.run}`);
+    assert.equal(step['continue-on-error'], undefined);
+  }
+  const upload = steps.at(-1);
+  assert.equal(upload.uses, 'actions/upload-artifact@v4');
+  assert.equal(upload.if, publishCondition);
+  assert.equal(upload.with.path, './public');
+  assert.equal(upload.with['include-hidden-files'], true);
+  assert.equal(upload.with['if-no-files-found'], 'error');
+  const downloadIndex = deploy.steps.findIndex(step => step.uses === 'actions/download-artifact@v4');
+  assert.ok(downloadIndex >= 0);
+  const download = deploy.steps[downloadIndex];
+  assert.equal(download.with.name, upload.with.name);
+  assert.equal(download.with.path, './public');
+  const gateIndex = deploy.steps.findIndex(step => step.id === 'source_head');
+  assert.ok(gateIndex >= 0 && gateIndex < downloadIndex, 'check freshness under the publishing lock');
+  assert.deepEqual(deploy.steps.filter(step => step.run), [deploy.steps[gateIndex]]);
+  assert.equal(download.if, "steps.source_head.outputs.current == 'true'");
+  const publish = deploy.steps.at(-1);
+  assert.equal(publish.if, download.if);
+  assert.equal(publish.uses, 'peaceiris/actions-gh-pages@v4');
+  assert.ok(downloadIndex < deploy.steps.length - 1);
+  assert.equal(publish.with.publish_dir, './public');
+  assert.equal(publish.with.publish_branch, 'master');
+  assert.equal(publish.with.destination_dir, undefined);
+  assert.equal(publish.with.keep_files, undefined);
+  assert.ok(!steps.some(step => step.uses?.includes('actions-gh-pages')));
+});
+
+test('publish gate accepts only the current source head and fails closed on lookup errors', (t) => {
+  const gate = workflow.jobs.deploy.steps.find(step => step.id === 'source_head');
+  assert.ok(gate, 'publishing needs a fresh source ref after acquiring the lock');
+  assert.equal(gate['continue-on-error'], undefined);
+  assert.equal(gate.env.GH_TOKEN, '${{ github.token }}');
+  const sha = '1'.repeat(40);
+  const remote = `gh() {
+    [[ "$1" == api && "$2" == repos/acme/site/git/ref/heads/hexo ]] || return 23
+    [[ "$REMOTE_HEAD" != unavailable ]] || return 17
+    echo "$REMOTE_HEAD"
+  }`;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'publish-gate-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const outputFile = path.join(dir, 'output');
+  for (const [head, expected] of [[sha, 'true'], ['2'.repeat(40), 'false'], ['unavailable', null]]) {
+    fs.writeFileSync(outputFile, '');
+    const result = spawnSync('/bin/bash', ['--noprofile', '--norc', '-euo', 'pipefail', '-c', remote + '\n' + gate.run], {
+      encoding: 'utf8',
+      env: { PATH: process.env.PATH, GITHUB_REPOSITORY: 'acme/site', GITHUB_SHA: sha,
+        GITHUB_OUTPUT: outputFile, REMOTE_HEAD: head }
+    });
+    const output = fs.readFileSync(outputFile, 'utf8').trim();
+    if (expected === null) {
+      assert.notEqual(result.status, 0);
+      assert.equal(output, '');
+    } else {
+      assert.equal(result.status, 0, result.stderr);
+      assert.equal(output, `current=${expected}`);
+    }
+  }
 });
