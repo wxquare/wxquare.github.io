@@ -37,12 +37,28 @@ jobs:
           node-version-file: '.nvmrc'
           cache: npm
 
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.3'
+
       - uses: peaceiris/actions-mdbook@v1
         with:
           mdbook-version: '0.5.2'
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Check AI book editorial integrity
+        run: npm run check:ai-book
+
+      - name: Run AI book checker regression tests
+        run: ruby books/ai-book/scripts/test_verify_editorial_integrity.rb
+
+      - name: Run AI book editorial contracts
+        run: ruby books/ai-book/scripts/test_agent_editorial_contracts.rb
+
+      - name: Run AI governance examples
+        run: python3 -I books/ai-book/scripts/test_governance_examples.py
 
       - name: Run site tests
         run: npm test

@@ -63,13 +63,13 @@ Coding Agent、企业知识助手、真实开源项目分析、训练故障、�
 
 | 章 | 章节 | 一句话概述 |
 | --- | --- | --- |
-| 第1章 | [模型结构：一次前向计算的能力边界](part1/01-llm-foundations-transformer.md) | 从 token、Embedding 和 Transformer 出发，建立理解大模型算法与能力边界的基础。 |
-| 第2章 | [预训练：能力的来源](part1/02-pretraining-data-scaling.md) | 解释预训练数据、目标函数、规模定律和模型能力形成之间的关系。 |
-| 第3章 | [后训练：行为的塑形](part1/03-post-training-alignment.md) | 介绍 SFT、RLHF、DPO、RLAIF 和安全对齐如何改变模型行为。 |
-| 第4章 | [推理期扩展](part1/04-reasoning-generation-algorithms.md) | 讨论采样、推理预算、验证和生成算法如何影响模型输出。 |
-| 第5章 | [从零训练一个 LLM：一条可复现的工程路径](part1/05-train-llm-from-scratch.md) | 把参数、数据、训练、恢复和评估连接成可复算、可验收的训练路径，并配套最小字符级 GPT 实验。 |
-| 第6章 | [模型适配与能力扩展](part1/06-finetuning-compression-multimodal.md) | 介绍参数高效微调、模型压缩和多模态模型算法。 |
-| 第7章 | [具身智能与 Physical AI](part1/07-world-models-embodied-ai.md) | 介绍世界模型与具身智能的关系，理解“会说”如何走向“会做”。 |
+| 第 1 章 | [模型结构：一次前向计算的能力边界](part1/01-llm-foundations-transformer.md) | 从 token、Embedding 和 Transformer 出发，建立理解大模型算法与能力边界的基础。 |
+| 第 2 章 | [预训练：能力的来源](part1/02-pretraining-data-scaling.md) | 解释预训练数据、目标函数、规模定律和模型能力形成之间的关系。 |
+| 第 3 章 | [后训练：行为的塑形](part1/03-post-training-alignment.md) | 介绍 SFT、RLHF、DPO、RLAIF 和安全对齐如何改变模型行为。 |
+| 第 4 章 | [推理期扩展](part1/04-reasoning-generation-algorithms.md) | 讨论采样、推理预算、验证和生成算法如何影响模型输出。 |
+| 第 5 章 | [从零训练一个 LLM：一条可复现的工程路径](part1/05-train-llm-from-scratch.md) | 把参数、数据、训练、恢复和评估连接成可复算、可验收的训练路径，并配套最小字符级 GPT 实验。 |
+| 第 6 章 | [模型适配与能力扩展](part1/06-finetuning-compression-multimodal.md) | 介绍参数高效微调、模型压缩和多模态模型算法。 |
+| 第 7 章 | [具身智能与 Physical AI](part1/07-world-models-embodied-ai.md) | 介绍世界模型与具身智能的关系，理解“会说”如何走向“会做”。 |
 
 ### 第二部分：大模型基础设施
 
@@ -77,11 +77,11 @@ Coding Agent、企业知识助手、真实开源项目分析、训练故障、�
 
 | 章 | 章节 | 一句话概述 |
 | --- | --- | --- |
-| 第8章 | [AI Infra 全景](part2/01-ai-infra-overview.md) | 建立从算法结果到可运行平台的资源、生命周期和验收边界。 |
-| 第9章 | [训练平台与数据管线](part2/02-training.md) | 说明数据供给、并行训练、通信、恢复和训练制品如何形成闭环。 |
-| 第10章 | [推理服务与资源调度](part2/03-inference.md) | 解释在线推理的请求调度、KV 管理、模型并行、容量和发布。 |
-| 第11章 | [评估与反馈闭环](part2/04-data-eval.md) | 建立数据版本、评估、线上反馈和质量门禁的证据链。 |
-| 第12章 | [生产运营与治理控制](part2/05-production-operations-governance.md) | 连接 SLO、观测、成本、安全、供应链、发布和灾备。 |
+| 第 8 章 | [AI Infra 全景](part2/01-ai-infra-overview.md) | 建立从算法结果到可运行平台的资源、生命周期和验收边界。 |
+| 第 9 章 | [训练平台与数据管线](part2/02-training.md) | 说明数据供给、并行训练、通信、恢复和训练制品如何形成闭环。 |
+| 第 10 章 | [推理服务：架构组成、领域模型与推理执行过程](part2/03-inference.md) | 解释在线推理的请求调度、KV 管理、模型并行、容量和发布。 |
+| 第 11 章 | [评估与反馈闭环](part2/04-data-eval.md) | 建立数据版本、评估、线上反馈和质量门禁的证据链。 |
+| 第 12 章 | [生产运营与治理控制](part2/05-production-operations-governance.md) | 连接 SLO、观测、成本、安全、供应链、发布和灾备。 |
 
 ### 第三部分：Agent 系统工程
 
@@ -89,12 +89,12 @@ Coding Agent、企业知识助手、真实开源项目分析、训练故障、�
 
 | 章 | 章节 | 一句话概述 |
 | --- | --- | --- |
-| 第13章 | [LLM API 协议：模型能力如何被系统消费](part3/01-llm-api-protocol.md) | 把模型接口当成系统契约来设计，而不是只看一次调用是否成功。 |
-| 第14章 | [Agent 的上下文工程：从任务协议到知识与记忆](part3/02-context-engineering.md) | 定义任务契约、证据与记忆的使用规则，以及本轮上下文的装配、压缩和评估。 |
-| 第15章 | [外部知识系统：知识检索与 RAG](part3/03-knowledge-retrieval.md) | 摄取、表示、索引、混合召回、多跳检索、证据与评估。 |
-| 第16章 | [外部工具系统：Skills、Tools、MCP 与 Connectors](part3/05-skills-tools-mcp-connectors.md) | 从能力提供方构建工具契约与注册、Skills、MCP、Connectors、授权和沙箱。 |
-| 第17章 | [Agent Runtime：架构、执行编排与可靠性工程](part3/04-agent-runtime.md) | 消费模型、知识与工具契约，逐轮推进任务，并处理等待、审批、恢复与交付。 |
-| 第18章 | [Agent 治理与调优：从质量闭环到分层落地](part3/06-agent-governance-optimization.md) | 把评估、护栏、观测与发布连成闭环，分层调优 Runtime、Skill、MCP、上下文与成本。 |
+| 第 13 章 | [LLM API 协议：模型能力如何被系统消费](part3/01-llm-api-protocol.md) | 把模型接口当成系统契约来设计，而不是只看一次调用是否成功。 |
+| 第 14 章 | [Agent 的上下文工程：从任务协议到知识与记忆](part3/02-context-engineering.md) | 定义任务契约、证据与记忆的使用规则，以及本轮上下文的装配、压缩和评估。 |
+| 第 15 章 | [外部知识系统：知识检索与 RAG](part3/03-knowledge-retrieval.md) | 摄取、表示、索引、混合召回、多跳检索、证据与评估。 |
+| 第 16 章 | [外部工具系统：Skills、Tools、MCP 与 Connectors](part3/05-skills-tools-mcp-connectors.md) | 从能力提供方构建工具契约与注册、Skills、MCP、Connectors、授权和沙箱。 |
+| 第 17 章 | [Agent Runtime：架构、执行编排与可靠性工程](part3/04-agent-runtime.md) | 消费模型、知识与工具契约，逐轮推进任务，并处理等待、审批、恢复与交付。 |
+| 第 18 章 | [Agent 治理与调优：从质量闭环到分层落地](part3/06-agent-governance-optimization.md) | 把评估、护栏、观测与发布连成闭环，分层调优 Runtime、Skill、MCP、上下文与成本。 |
 
 ### 第四部分：Agent 应用与实战
 
@@ -102,14 +102,14 @@ Coding Agent、企业知识助手、真实开源项目分析、训练故障、�
 
 | 章 | 章节 | 一句话概述 |
 | --- | --- | --- |
-| 第19章 | [成熟 Coding Agent 内部实现：Codex CLI、Claude Code 与 OpenCode](part4/01-coding-agent-systems.md) | 先建立共通执行闭环，再从公开源码和官方文档比较三种产品的实现边界。 |
-| 第20章 | [Pi Agent 架构解析：终端原生 Coding Agent Runtime、扩展系统与上下文工程](part4/02-pi-agent-architecture.md) | 分析一个终端原生 Coding Agent 如何组织运行时、扩展和上下文。 |
-| 第21章 | [OpenClaw 架构解析：个人 AI 助手的 Gateway、Runtime 与工具生态](part4/03-openclaw-architecture.md) | 讲述个人 AI 助手如何通过 Gateway、Runtime 和工具生态协同工作。 |
-| 第22章 | [Hermes Agent 架构解析：长期运行、自我进化与多入口 Agent Runtime](part4/04-hermes-agent-architecture.md) | 通过记忆、Skill、多入口和版本化源码理解长期运行；教学扩展与已核验能力分别说明。 |
+| 第 19 章 | [Coding Agent 系统](part4/01-coding-agent-systems.md) | 先建立共通执行闭环，再从公开源码和官方文档比较三种产品的实现边界。 |
+| 第 20 章 | [Pi Agent 系统：终端原生 Coding Agent Runtime 的实现、使用与调优](part4/02-pi-agent-architecture.md) | 分析一个终端原生 Coding Agent 如何组织运行时、扩展和上下文。 |
+| 第 21 章 | [OpenClaw 系统：个人 AI 助手的 Gateway 实现、使用与调优](part4/03-openclaw-architecture.md) | 讲述个人 AI 助手如何通过 Gateway、Runtime 和工具生态协同工作。 |
+| 第 22 章 | [Hermes Agent 系统：长期运行 Agent Runtime 的实现、使用与调优](part4/04-hermes-agent-architecture.md) | 通过记忆、Skill、多入口和版本化源码理解长期运行；教学扩展与已核验能力分别说明。 |
 
-| 第23章 | [DeepSeek Super-agent：面向自主协作的事件驱动架构](part4/05-deepseek-superagent.md) | 分析事件驱动、多任务调度、授权与执行边界。 |
-| 第24章 | [DeepSeek Harness：一切皆插件的智能体运行时](part4/06-deepseek-harness.md) | 分析插件化运行时、会话、工具、安全边界与扩展生态。 |
-| 第25章 | [Agent 构建中的开源组件调研报告](part4/07-open-source-agent-components.md) | 构建 agent 时有哪些开源组件可用，它们分别提供什么、机制如何、边界在哪里。 |
+| 第 23 章 | [DeepSeek Super-agent：面向自主协作的事件驱动架构](part4/05-deepseek-superagent.md) | 分析事件驱动、多任务调度、授权与执行边界。 |
+| 第 24 章 | [DeepSeek Harness：一切皆插件的智能体运行时](part4/06-deepseek-harness.md) | 分析插件化运行时、会话、工具、安全边界与扩展生态。 |
+| 第 25 章 | [Agent 构建中的开源组件调研报告](part4/07-open-source-agent-components.md) | 构建 agent 时有哪些开源组件可用，它们分别提供什么、机制如何、边界在哪里。 |
 
 ### 第五部分：前沿研究与工程展望
 
@@ -117,7 +117,7 @@ Coding Agent、企业知识助手、真实开源项目分析、训练故障、�
 
 | 章 | 章节 | 一句话概述 |
 | --- | --- | --- |
-| 第26章 | [AI 智能体研究现状、工程瓶颈与未来理想能力架构报告](part5/01-agent-frontier-research.md) | 从研究和工程两条线梳理智能体的现状、瓶颈与未来方向。 |
+| 第 26 章 | [AI 智能体研究现状、工程瓶颈与未来理想能力架构报告](part5/01-agent-frontier-research.md) | 从研究和工程两条线梳理智能体的现状、瓶颈与未来方向。 |
 
 ### 附录
 

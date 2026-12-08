@@ -17,6 +17,7 @@ const workflowDir = path.join(repoRoot, '.github/workflows');
 test('package exposes canonical Hexo and mdBook build entrypoints', () => {
   assert.equal(packageJson.scripts.build, 'hexo generate');
   assert.equal(packageJson.scripts['build:ai-book'], 'mdbook build books/ai-book');
+  assert.equal(packageJson.scripts['check:ai-book'], 'ruby books/ai-book/scripts/verify-editorial-integrity.rb');
   assert.equal(
     packageJson.scripts['build:reliable-system-design'],
     'mdbook build books/reliable-system-design'
@@ -100,10 +101,18 @@ test('validation checks the complete public artifact before handing it to the pu
   const steps = validate.steps;
   const setup = steps.find(step => step.uses === 'actions/setup-node@v4');
   assert.equal(setup.with['node-version-file'], '.nvmrc');
+  const rubyIndex = steps.findIndex(step => step.uses === 'ruby/setup-ruby@v1');
+  const bookCheckIndex = steps.findIndex(step => step.run === 'npm run check:ai-book');
+  assert.ok(rubyIndex >= 0 && rubyIndex < bookCheckIndex, 'Ruby must be installed before the mandatory AI book gate');
+  assert.equal(steps[rubyIndex].with['ruby-version'], '3.3');
   assert.equal(steps.find(step => step.uses === 'peaceiris/actions-mdbook@v1').with['mdbook-version'], '0.5.2');
   const commands = steps.filter(step => step.run).map(step => step.run);
   assert.deepEqual(commands, [
-    'npm ci', 'npm test', "python3 -I -m unittest discover -s tools -p 'test_check_reliable_system_design.py'",
+    'npm ci', 'npm run check:ai-book',
+    'ruby books/ai-book/scripts/test_verify_editorial_integrity.rb',
+    'ruby books/ai-book/scripts/test_agent_editorial_contracts.rb',
+    'python3 -I books/ai-book/scripts/test_governance_examples.py',
+    'npm test', "python3 -I -m unittest discover -s tools -p 'test_check_reliable_system_design.py'",
     'npm run check:reliable-system-design', 'npm run clean && npm run build', 'npm run build:books',
     'npm run stage:books', 'npm run check:links'
   ]);

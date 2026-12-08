@@ -690,7 +690,7 @@ Server 仅请求当前缺少的输入，不在 `form` 中索取密码、API Key 
 
 [![MCP 旧版握手与 2026-07-28 逐请求版本声明对照](../images/mcp-protocol-version-flow.svg)](../images/mcp-protocol-version-flow.svg)
 
-*图 16-12：MCP 旧版握手与 2026-07-28 逐请求版本声明对照。*
+*图 16-7：MCP 旧版握手与 2026-07-28 逐请求版本声明对照。*
 
 旧传输的兼容细节分别参照对应规范，不能把多个版本的会话、通知与恢复字段混在同一条路径。[[18]](#ref-18)[[19]](#ref-19)[[20]](#ref-20) Tasks 扩展的版本独立演进，发布时需固定兼容范围，不把它当作所有 Server 的必需功能。[[21]](#ref-21)
 
@@ -702,7 +702,7 @@ Server 仅请求当前缺少的输入，不在 `form` 中索取密码、API Key 
 
 [![stdio 本地工具、本地桥接与 Streamable HTTP 的部署边界](../images/mcp-transport-deployment-boundaries.svg)](../images/mcp-transport-deployment-boundaries.svg)
 
-*图 16-13：stdio 本地工具、本地桥接与 Streamable HTTP 的部署边界。*
+*图 16-8：stdio 本地工具、本地桥接与 Streamable HTTP 的部署边界。*
 
 stdio 与 HTTP 各自遵循协议与认证边界，不能给 stdio 套用 HTTP OAuth 流程。Server 所需环境与凭证引用应明确交付，Host 的实际注入、子进程启动与隔离见[17.3.5](04-agent-runtime.md#runtime-bootstrap-mcp)。HTTP 响应流与订阅的具体契约见传输规范。[[22]](#ref-22)[[23]](#ref-23) API Gateway 继续承担原有入口的认证、配额与审计，增加 MCP 接口不能绕过业务网关或默认取得数据库超级权限。
 
@@ -738,7 +738,7 @@ HTTP 第一跳授权按 OAuth 2.1 draft-ietf-oauth-v2-1-13 及规范引用执行
 
 [![共享 MCP 服务的权限隔离架构](../images/mcp-tenant-authorization.svg)](../images/mcp-tenant-authorization.svg)
 
-*图 16-7：共享 MCP 服务的权限隔离架构（本书通用设计）*
+*图 16-9：共享 MCP 服务的权限隔离架构（本书通用设计）*
 
 多个团队可以共用服务部署和工具定义，权限边界由每次请求的可信身份与当前授权建立。图中 `tools/list` 和 `tools/call` 是两类独立请求，每次都先认证；两条路径读取同一策略来源，分别控制工具可见范围和本次资源访问。拒绝发生在业务内容读取或写入之前，Connector 只执行授权范围内的访问。
 
@@ -851,7 +851,7 @@ Server 负责可验证的能力和业务结果，Runtime 负责任务等待、�
 
 [![Connector 把业务 API 变为能力](../images/review-skills-tools-mcp-connectors-06.svg)](../images/review-skills-tools-mcp-connectors-06.svg)
 
-*图 16-8：Connector 把业务 API 变为能力*
+*图 16-10：Connector 把业务 API 变为能力*
 
 
 [MCP 接入](#mcp)讲如何向 Host 暴露能力；把业务系统真正接进来，还需要一层集成实现，即 Connector。MCP 是可选的暴露协议，Connector 是集成实现。
@@ -1155,7 +1155,7 @@ ALR 契约测试固定只读调查、有效批准建单和撤销连接三组输�
 
 [![授权与沙箱是独立防线](../images/review-skills-tools-mcp-connectors-07.svg)](../images/review-skills-tools-mcp-connectors-07.svg)
 
-*图 16-9：授权与沙箱是独立防线*
+*图 16-11：授权与沙箱是独立防线*
 
 
 工具契约描述能力与风险，Policy 裁决具体调用，但实际读取、写入和外发发生在底层进程、浏览器和网络请求中。本节定义工具侧的隔离实现、网络出口与回归测试；这些控制怎样与任务授权、组织上限和下游鉴权协同，统一见[17.5 安全与授权](04-agent-runtime.md#runtime-security)。
@@ -1393,7 +1393,7 @@ MCP 测试：
 
 [![告警案例的能力提供方产物](../images/review-skills-tools-mcp-connectors-08.svg)](../images/review-skills-tools-mcp-connectors-08.svg)
 
-*图 16-10：告警案例的能力提供方产物*
+*图 16-12：告警案例的能力提供方产物*
 
 
 下面将契约、Skill、MCP、Connector 和沙箱组装成同一次 ALR 调查的能力配置，检验交付物能否被 Runtime 消费。
@@ -1524,7 +1524,7 @@ capability_profile:
 
 [![外部工具系统的构建验收](../images/review-skills-tools-mcp-connectors-09.svg)](../images/review-skills-tools-mcp-connectors-09.svg)
 
-*图 16-11：外部工具系统的构建验收*
+*图 16-13：外部工具系统的构建验收*
 
 
 | 构建面 | 必须交付的证据 |

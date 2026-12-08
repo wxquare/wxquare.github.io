@@ -6,34 +6,34 @@
 
 # 第一部分：大模型算法
 
-- [第1章 模型结构：一次前向计算的能力边界](part1/01-llm-foundations-transformer.md)
-- [第2章 预训练：能力的来源](part1/02-pretraining-data-scaling.md)
-- [第3章 后训练：行为的塑形](part1/03-post-training-alignment.md)
-- [第4章 推理期扩展](part1/04-reasoning-generation-algorithms.md)
-- [第5章 从零训练一个 LLM：一条可复现的工程路径](part1/05-train-llm-from-scratch.md)
-- [第6章 模型适配与能力扩展](part1/06-finetuning-compression-multimodal.md)
-- [第7章 具身智能与 Physical AI](part1/07-world-models-embodied-ai.md)
+- [第 1 章 模型结构：一次前向计算的能力边界](part1/01-llm-foundations-transformer.md)
+- [第 2 章 预训练：能力的来源](part1/02-pretraining-data-scaling.md)
+- [第 3 章 后训练：行为的塑形](part1/03-post-training-alignment.md)
+- [第 4 章 推理期扩展](part1/04-reasoning-generation-algorithms.md)
+- [第 5 章 从零训练一个 LLM：一条可复现的工程路径](part1/05-train-llm-from-scratch.md)
+- [第 6 章 模型适配与能力扩展](part1/06-finetuning-compression-multimodal.md)
+- [第 7 章 具身智能与 Physical AI](part1/07-world-models-embodied-ai.md)
 
 ---
 
 # 第二部分：大模型 Infra
 
-- [第8章 AI Infra 全景](part2/01-ai-infra-overview.md)
-- [第9章 训练平台与数据管线](part2/02-training.md)
-- [第10章 推理服务与资源调度](part2/03-inference.md)
-- [第11章 评估与反馈闭环](part2/04-data-eval.md)
-- [第12章 生产运营与治理控制](part2/05-production-operations-governance.md)
+- [第 8 章 AI Infra 全景](part2/01-ai-infra-overview.md)
+- [第 9 章 训练平台与数据管线](part2/02-training.md)
+- [第 10 章 推理服务：架构组成、领域模型与推理执行过程](part2/03-inference.md)
+- [第 11 章 评估与反馈闭环](part2/04-data-eval.md)
+- [第 12 章 生产运营与治理控制](part2/05-production-operations-governance.md)
 
 ---
 
 # 第三部分：Agent 工程
 
-- [第13章 LLM API 协议：模型能力如何被系统消费](part3/01-llm-api-protocol.md)
-- [第14章 Agent 的上下文工程：从任务协议到知识与记忆](part3/02-context-engineering.md)
-- [第15章 外部知识系统：知识检索与 RAG](part3/03-knowledge-retrieval.md)
-- [第16章 外部工具系统：Skills、Tools、MCP 与 Connectors](part3/05-skills-tools-mcp-connectors.md)
-- [第17章 Agent Runtime：架构、执行编排与可靠性工程](part3/04-agent-runtime.md)
-- [第18章 Agent 治理与调优：从质量闭环到分层落地](part3/06-agent-governance-optimization.md)
+- [第 13 章 LLM API 协议：模型能力如何被系统消费](part3/01-llm-api-protocol.md)
+- [第 14 章 Agent 的上下文工程：从任务协议到知识与记忆](part3/02-context-engineering.md)
+- [第 15 章 外部知识系统：知识检索与 RAG](part3/03-knowledge-retrieval.md)
+- [第 16 章 外部工具系统：Skills、Tools、MCP 与 Connectors](part3/05-skills-tools-mcp-connectors.md)
+- [第 17 章 Agent Runtime：架构、执行编排与可靠性工程](part3/04-agent-runtime.md)
+- [第 18 章 Agent 治理与调优：从质量闭环到分层落地](part3/06-agent-governance-optimization.md)
 
 ---
 
@@ -51,7 +51,7 @@
 
 # 第五部分：前沿与研究
 
-- [第26章 AI 智能体研究现状、工程瓶颈与未来理想能力架构报告](part5/01-agent-frontier-research.md)
+- [第 26 章 AI 智能体研究现状、工程瓶颈与未来理想能力架构报告](part5/01-agent-frontier-research.md)
 
 ---
 

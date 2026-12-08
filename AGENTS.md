@@ -43,7 +43,7 @@ http://localhost:4000
 - `source/about/`：最小联系页，仅允许邮箱；不得存放简历、电话或工作资料
 - `source/diagrams/`：图表源文件
 - `source/library/`：公开且适合公开保存的参考资料与来源目录；其中 `slides/` 为第三方演示，`presentations/` 为第一方演示
-- `books/ai-book/src/`：AI Agent 书稿源码
+- `books/ai-book/src/`：AI Agent 书稿源码；文件名序号不代表章号，以 `books/ai-book/src/SUMMARY.md` 为准
 - `books/reliable-system-design/src/`：系统设计方法论、生产治理、电商实战及术语、参考资料和构建说明的书稿源码；`README.md` 与 `SUMMARY.md` 是读者入口和活动章节导航
 - `books/reliable-system-design/book.toml`：mdBook 配置和历史 URL 重定向
 - `books/reliable-system-design/images/`：书稿图表与配套图片源
