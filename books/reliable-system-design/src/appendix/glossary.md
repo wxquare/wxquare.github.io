@@ -4,12 +4,6 @@
 
 ## 架构与建模
 
-```mermaid
-flowchart LR
- A1["业务边界"] --> B1["模型与契约"]
- B1 --> C1["独立演进"]
-```
-
 | 术语 | 英文 | 说明 | 首次出现章 |
 | --- | --- | --- | --- |
 | 系统设计 | System design | 围绕业务目标、容量、数据、边界、依赖、失败处理和演进路径做出的整体工程设计。 | [第 1 章](../part01/01-system-design-guide-methodology.md) |
@@ -22,12 +16,6 @@ flowchart LR
 | ADR | Architecture Decision Record | Architecture Decision Record，架构决策记录，用于记录关键取舍、备选方案和后续影响。 | [第 1 章](../part01/01-system-design-guide-methodology.md) |
 
 ## 数据与一致性
-
-```mermaid
-flowchart LR
- A2["权威事实"] --> B2["提交与可见性"]
- B2 --> C2["对账修复"]
-```
 
 | 术语 | 英文 | 说明 | 首次出现章 |
 | --- | --- | --- | --- |
@@ -43,12 +31,6 @@ flowchart LR
 | DLQ | Dead Letter Queue | Dead Letter Queue，死信队列。承载无法继续自动处理的失败消息，并进入可观测、可重放、可审计的恢复流程。 | [第 3 章](../part01/03-production-resilience-safeguards.md) |
 
 ## 可靠性与治理
-
-```mermaid
-flowchart LR
- A3["服务目标"] --> B3["保护与观测"]
- B3 --> C3["恢复与复盘"]
-```
 
 | 术语 | 英文 | 说明 | 首次出现章 |
 | --- | --- | --- | --- |
@@ -116,12 +98,6 @@ flowchart LR
 | 报价分摊 | Price allocation | 将成交优惠按约定规则分配到订单行和单位，退款沿历史分摊解释，不能重新试算替代。 | [第 11 章](../part02/11-ecommerce-overview.md) | [第 14 章](../part02/14-marketing-pricing-system.md) |
 
 ## 参考资料
-
-```mermaid
-flowchart LR
- A5["术语结论"] --> B5["原始来源"]
- B5 --> C5["版本核验"]
-```
 
 <a id="ref-1"></a>[1] Werner Vogels，[Eventually Consistent - Revisited](https://www.allthingsdistributed.com/2008/12/eventually_consistent.html)，2008。用于最终一致性与不一致窗口的概念边界；本书的告警、修复和人工接管要求是工程推导。
 
