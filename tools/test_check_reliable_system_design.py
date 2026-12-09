@@ -18,6 +18,32 @@ SPEC.loader.exec_module(MODULE)
 
 
 class SystemDesignPrimerCheckerTest(unittest.TestCase):
+    def test_missing_opening_or_fence_language_is_a_cli_error(self):
+        relative = "part01/01-example.md"
+        with tempfile.TemporaryDirectory() as tmp, patch.object(MODULE, "EXPECTED_CHAPTERS", (1,)), patch.dict(
+                MODULE.CHAPTER_SPEC, {1: (relative, 100, 2000)}):
+            root = Path(tmp)
+            src = root / MODULE.SOURCE_RELATIVE_ROOT
+            chapter = src / relative
+            chapter.parent.mkdir(parents=True)
+            for nav in ("README.md", "SUMMARY.md"):
+                (src / nav).write_text(f"- [第 1 章]({relative})", encoding="utf-8")
+            for opening, fence, expected_error in [
+                ("", "```text\n示例\n```", "开篇结论"),
+                ("> **本章结论**：先保存意图。", "```\n示例\n```", "语言标识"),
+                ("> **一页结论**：\n> 先保存意图。", "~~~text\n示例\n~~~", None),
+            ]:
+                with self.subTest(expected_error=expected_error):
+                    text = "# 1 示例\n" + opening + "\n## 1.1 正文\n" + "字" * 600 + "\n" + fence
+                    chapter.write_text(text, encoding="utf-8")
+                    with redirect_stdout(io.StringIO()) as output:
+                        status = MODULE.main(["--root", str(root), "--json"])
+                    result = json.loads(output.getvalue())
+                    self.assertEqual(status, 1 if expected_error else 0, result)
+                    if expected_error:
+                        self.assertTrue(any(expected_error in e for e in result["errors"]))
+                    self.assertTrue(any("清单" in w for w in result["warnings"]))
+
     def test_opening_conclusion_requires_visible_content_before_first_section(self):
         for opening, missing in [
             ("> **本章结论**：持久化后才能确认。", False),
@@ -33,18 +59,20 @@ class SystemDesignPrimerCheckerTest(unittest.TestCase):
             ("## 1.1 起点\n> **本章结论**：出现太晚。", True),
         ]:
             with self.subTest(opening=opening):
-                warnings = MODULE._chapter_warnings(Path("example.md"), opening)
-                self.assertEqual(any("开篇结论" in w for w in warnings), missing)
+                errors = MODULE._chapter_format_errors(Path("example.md"), opening)
+                self.assertEqual(any("开篇结论" in e for e in errors), missing)
 
     def test_editorial_headings_and_fence_languages_use_visible_blocks(self):
         text = ("正文提及检查清单和反模式。\n<!-- ### 反模式 -->\n"
                 "```md\n### 检查清单\n```\n~~~\n示例\n~~~\n")
         warnings = MODULE._chapter_warnings(Path("example.md"), text)
-        for expected in ("检查清单", "反模式", "example.md:6"):
+        for expected in ("检查清单", "反模式"):
             self.assertTrue(any(expected in w for w in warnings), expected)
+        self.assertTrue(any("example.md:6" in e for e in MODULE._chapter_format_errors(Path("example.md"), text)))
         fixed = text.replace("~~~\n示例", "~~~text\n示例") + "### 评审清单\n### 常见反模式\n"
         warnings = MODULE._chapter_warnings(Path("example.md"), fixed)
         self.assertFalse(any(any(key in w for key in ("清单", "反模式", "围栏")) for w in warnings))
+        self.assertFalse(any("围栏" in e for e in MODULE._chapter_format_errors(Path("example.md"), fixed)))
 
     def test_preformatted_headings_do_not_satisfy_editorial_warnings(self):
         text = "<pre>\n### 检查清单\n### 反模式\n</pre>\n"
@@ -52,7 +80,7 @@ class SystemDesignPrimerCheckerTest(unittest.TestCase):
         for expected in ("检查清单", "反模式"):
             self.assertTrue(any(expected in warning for warning in warnings), expected)
 
-    def test_margin_and_missing_conclusion_remain_cli_warnings(self):
+    def test_margin_remains_cli_warning_at_499_and_not_500(self):
         relative = "part01/01-example.md"
         with tempfile.TemporaryDirectory() as tmp, patch.object(MODULE, "EXPECTED_CHAPTERS", (1,)), patch.dict(
                 MODULE.CHAPTER_SPEC, {1: (relative, 100, 1000)}):
@@ -63,13 +91,17 @@ class SystemDesignPrimerCheckerTest(unittest.TestCase):
             for nav in ("README.md", "SUMMARY.md"):
                 (src / nav).write_text(f"- [第 1 章]({relative})", encoding="utf-8")
             for margin in (499, 500):
-                chapter.write_text("# 1\n## 1.1 S\n" + "字" * (100 + margin), encoding="utf-8")
+                text = "# 1\n> **本章结论**：先保存意图。\n## 1.1 S\n### 检查清单\n### 常见反模式\n| 约束 | 选择 |\n| --- | --- |\n| 场景 | ADR |\n"
+                text += "字" * (100 + margin - MODULE.count_core_chinese_chars(text))
+                self.assertEqual(MODULE.count_core_chinese_chars(text), 100 + margin)
+                chapter.write_text(text, encoding="utf-8")
                 with redirect_stdout(io.StringIO()) as output:
                     status = MODULE.main(["--root", str(root), "--json"])
                 result = json.loads(output.getvalue())
                 self.assertEqual(status, 0, result["errors"])
                 self.assertEqual(set(result), {"errors", "warnings", "counts", "reference_counts"})
-                self.assertTrue(any("开篇结论" in w for w in result["warnings"]))
+                self.assertEqual(result["errors"], [])
+                self.assertEqual(len(result["warnings"]), int(margin < 500))
                 self.assertEqual(any("余量" in w for w in result["warnings"]), margin < 500)
 
     def test_parse_navigation_and_match_chapter_paths(self):

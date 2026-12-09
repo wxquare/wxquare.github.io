@@ -430,14 +430,13 @@ def _has_markdown_table(text: str) -> bool:
     )
 
 
-def _chapter_warnings(path: Path, text: str) -> List[str]:
-    warnings: List[str] = []
+def _chapter_format_errors(path: Path, text: str) -> List[str]:
+    errors: List[str] = []
     opening_lines = []
-    headings = []
     before_section = True
     for kind, language, content, line, _ in markdown_blocks(text):
         if kind == "fence" and not language:
-            warnings.append(f"{path}:{line}: 代码围栏缺少语言标识，纯文本可使用 text")
+            errors.append(f"{path}:{line}: 代码围栏缺少语言标识，纯文本可使用 text")
         if kind != "line":
             if before_section:
                 opening_lines.append("")
@@ -446,9 +445,6 @@ def _chapter_warnings(path: Path, text: str) -> List[str]:
             before_section = False
         if before_section:
             opening_lines.append(content.rstrip("\n"))
-        heading = re.match(r"^ {0,3}#{2,6}[ \t]+(.+)", content)
-        if heading:
-            headings.append(heading.group(1))
 
     label = re.compile(r"^(?:\*\*)?(?:本章结论|一页结论)(?:\*\*)?[ \t]*[：:]")
     in_conclusion = False
@@ -474,7 +470,18 @@ def _chapter_warnings(path: Path, text: str) -> List[str]:
             has_conclusion = True
             break
     if not has_conclusion:
-        warnings.append(f"{path}: 首个二级标题前缺少含正文的开篇结论引用块")
+        errors.append(f"{path}: 首个二级标题前缺少含正文的开篇结论引用块")
+    return errors
+
+
+def _chapter_warnings(path: Path, text: str) -> List[str]:
+    warnings: List[str] = []
+    headings = []
+    for kind, language, content, line, _ in markdown_blocks(text):
+        if kind == "line":
+            heading = re.match(r"^ {0,3}#{2,6}[ \t]+(.+)", content)
+            if heading:
+                headings.append(heading.group(1))
     if not any("清单" in title for title in headings):
         warnings.append(f"{path}: 未发现检查清单标题，请确认读者可执行的检查项")
     if not any("反模式" in title for title in headings):
@@ -524,6 +531,7 @@ def validate_book(root: Path) -> Tuple[List[str], List[str], Dict[str, int]]:
         warnings.extend(h3_warnings)
         errors.extend(validate_diagram_coverage(path))
         errors.extend(validate_citation_numbers(path))
+        errors.extend(_chapter_format_errors(path, text))
         warnings.extend(_chapter_warnings(path, text))
 
         count = count_core_chinese_chars(text)

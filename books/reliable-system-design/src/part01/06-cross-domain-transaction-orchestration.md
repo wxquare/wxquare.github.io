@@ -860,12 +860,12 @@ Outbox 将发布交给独立 Relay。[[8]](#ref-8) 由此推导本章协调器�
 
 7. <a id="ref-7"></a> AWS Prescriptive Guidance, [“Transactional outbox pattern”](https://docs.aws.amazon.com/en_en/prescriptive-guidance/latest/cloud-design-patterns/transactional-outbox.html)。
 
-8. <a id="ref-8"></a> Chris Richardson, [“Transactional Outbox”](https://microservices.io/patterns/data/transactional-outbox), Microservices Patterns。
+8. <a id="ref-8"></a> Chris Richardson, [“Transactional Outbox”](https://microservices.io/patterns/data/transactional-outbox)（核验日期：2026-12-09；业务与Outbox同事务、Relay重复投递及消费幂等）, Microservices Patterns。
 
 9. <a id="ref-9"></a> Chris Richardson, [“Idempotent Consumer”](https://microservices.io/patterns/communication-style/idempotent-consumer.html), Microservices Patterns。
 
 10. <a id="ref-10"></a> Apache RocketMQ, [“事务消息”](https://rocketmq.apache.org/zh/docs/featureBehavior/04transactionmessage/), Apache RocketMQ 官方文档。
 
-11. <a id="ref-11"></a> Chris Richardson, [“Saga Pattern”](https://microservices.io/patterns/data/saga.html), Microservices Patterns。
+11. <a id="ref-11"></a> Chris Richardson, [“Saga Pattern”](https://microservices.io/patterns/data/saga.html)（核验日期：2026-12-09；本地事务序列及失败后的补偿）, Microservices Patterns。
 
-12. <a id="ref-12"></a> Malcolm Featonby, [“Making retries safe with idempotent APIs”](https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/), Amazon Builders’ Library, 2021。
+12. <a id="ref-12"></a> Malcolm Featonby, [“Making retries safe with idempotent APIs”](https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/)（核验日期：2026-12-09；调用方稳定请求标识与重复请求语义）, Amazon Builders’ Library, 2021。

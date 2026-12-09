@@ -2,6 +2,8 @@
 
 > **本章结论**：订单保存合同，支付保存收退款事实，履约证明交付。任何一方超时都要按原操作核查；关单、退款、资源恢复和用户进度分别由能证明该结果的领域推进。
 
+阅读提示：建立交易模型时依次阅读[合同与生命周期](#162-订单模型快照与生命周期)、[创单承诺](#163-创单编排与资源承诺)和[支付裁决](#164-支付确认查单与超时取消)。处理支付未知或重复退款时，可先从[故障案例与对账](#167-完整案例与故障对账治理)定位原操作，再回查支付、[履约](#165-履约拆分物流与交付确认)或[售后](#166-售后退款与权益资源恢复)的守卫；实施前仍需核对这些前置模型。
+
 ## 16.1 问题定义与事实、职责边界
 
 ### 16.1.1 场景画像
@@ -1803,7 +1805,7 @@ CREATE TABLE `outbox` (
 
 1. <a id="ref-1"></a> Apache Kafka, “Design: Message Delivery Semantics / Using Transactions”, 4.1 版本文档, [原始资料](https://kafka.apache.org/41/design/design/)，核验日期：2026-10-09。
 
-2. <a id="ref-2"></a> Chris Richardson, “Pattern: Transactional outbox”, microservices.io, [原始资料](https://microservices.io/patterns/data/transactional-outbox)
+2. <a id="ref-2"></a> Chris Richardson, “Pattern: Transactional outbox”, microservices.io, [原始资料](https://microservices.io/patterns/data/transactional-outbox)（核验日期：2026-12-09；业务与Outbox同事务、Relay重复投递及消费幂等）
 
 3. <a id="ref-3"></a> Oracle, “InnoDB Transaction Model”, MySQL 8.4 Reference Manual, [原始资料](https://dev.mysql.com/doc/refman/8.4/en/innodb-transaction-model.html)，核验日期：2026-10-09。
 
@@ -1817,9 +1819,9 @@ CREATE TABLE `outbox` (
 
 8. <a id="ref-8"></a> Apache Seata, “Seata TCC Mode”, v2.6 官方文档, [原始资料](https://seata.apache.org/docs/user/mode/tcc/)，核验日期：2026-10-09。
 
-9. <a id="ref-9"></a> Amazon Web Services, “Making Retries Safe with Idempotent APIs”, Builders’ Library, [原始资料](https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/)
+9. <a id="ref-9"></a> Amazon Web Services, “Making Retries Safe with Idempotent APIs”, Builders’ Library, [原始资料](https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/)（核验日期：2026-12-09；调用方稳定请求标识与重复请求语义）
 
-10. <a id="ref-10"></a> Stripe, “Idempotent requests”, official API documentation, [原始资料](https://docs.stripe.com/api/idempotent_requests)
+10. <a id="ref-10"></a> Stripe, “Idempotent requests”, official API documentation, [原始资料](https://docs.stripe.com/api/idempotent_requests)（核验日期：2026-12-09；滚动API文档；同键请求的参数一致性）
 
 11. <a id="ref-11"></a> [PCI Security Standards Council，FAQ 1280，授权后卡验证码的保留限制](https://www.pcisecuritystandards.org/faq/articles/Frequently_Asked_Question/Can-card-verification-codes-values-be-stored-for-card-on-file-or-recurring-transactions/)。
 

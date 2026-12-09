@@ -706,15 +706,15 @@ Cloudflare 的后续安排包括恢复处理器保护、检查既有规则、更
 
 11. <a id="ref-11"></a> 周志明. [《凤凰架构：构建可靠的大型分布式系统》：分布式事务](https://icyfenix.cn/architect-perspective/general-architecture/transaction/distributed.html). 凤凰架构，2022。
 
-12. <a id="ref-12"></a> Richardson C. [Pattern: Transactional outbox](https://microservices.io/patterns/data/transactional-outbox). *Microservices Patterns* companion site.
+12. <a id="ref-12"></a> Richardson C. [Pattern: Transactional outbox](https://microservices.io/patterns/data/transactional-outbox)（核验日期：2026-12-09；业务与Outbox同事务、Relay重复投递及消费幂等）. *Microservices Patterns* companion site.
 
 13. <a id="ref-13"></a> Amazon Web Services. [事务性发件箱模式](https://docs.aws.amazon.com/zh_cn/prescriptive-guidance/latest/cloud-design-patterns/transactional-outbox.html). AWS Prescriptive Guidance 中文文档。
 
 14. <a id="ref-14"></a> [Principles of Chaos Engineering，实验步骤与 Minimize Blast Radius](https://principlesofchaos.org/)。
 
-15. <a id="ref-15"></a> Google SRE，[Postmortem Culture: Learning from Failure](https://sre.google/sre-book/postmortem-culture/)；John Graham-Cumming，[Details of the Cloudflare outage on July 2, 2019](https://blog.cloudflare.com/details-of-the-cloudflare-outage-on-july-2-2019/)，2019-07-12。
+15. <a id="ref-15"></a> Google SRE，[Postmortem Culture: Learning from Failure](https://sre.google/sre-book/postmortem-culture/)；John Graham-Cumming，[Details of the Cloudflare outage on July 2, 2019](https://blog.cloudflare.com/details-of-the-cloudflare-outage-on-july-2-2019/)（核验日期：2026-12-09；UTC时间线、27分钟中断与防护恢复的区别），2019-07-12。
 
-16. <a id="ref-16"></a> Richardson C. [Pattern: Saga](https://microservices.io/patterns/data/saga.html). *Microservices Patterns* companion site.
+16. <a id="ref-16"></a> Richardson C. [Pattern: Saga](https://microservices.io/patterns/data/saga.html)（核验日期：2026-12-09；本地事务序列及失败后的补偿）. *Microservices Patterns* companion site.
 
 17. <a id="ref-17"></a> 美团技术团队. [美团配送资金安全治理之对账体系建设](https://tech.meituan.com/2018/03/21/balance-accounts.html). 美团技术团队，2018。
 

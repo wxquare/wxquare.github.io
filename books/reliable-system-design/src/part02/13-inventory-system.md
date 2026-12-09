@@ -2,6 +2,8 @@
 
 > **本章结论**：库存预占要绑定资源、数量、意图和期限。权威操作记录、余额与流水共同解释承诺；缓存或供应商响应丢失时沿原操作查询，必要时冻结有争议的资源。
 
+阅读提示：首次设计库存时，先读[库存账与权威事实](#132-库存账余额与权威事实)和[预占协议](#133-预占确认释放与过期)，再选择[并发控制路径](#134-并发控制热点与吞吐边界)。排障可从[日期库存案例](#136-完整案例日期库存的交易闭环)进入[对账恢复](#137-对账调账与故障恢复)，涉及供应商未知结果时再核对[外部库存协作](#135-外部库存与供应商协作)；查询与补偿仍须遵守原操作身份及世代边界。
+
 ## 13.1 问题定义与资源约束
 
 <a id="1211-库存不是一个数字而是一项承诺"></a>
@@ -59,7 +61,7 @@
 6. 如果请求超时但操作可能已经成功，系统如何查明结果？
 7. 如果缓存、消息或外部供应商返回旧数据，哪些操作必须拒绝？
 
-如果这些问题没有先被写入模型，工程实现通常会把差异堆积为 if category == xxx，再用不同表名、不同缓存 key 和不同定时任务掩盖概念重复。统一模型不是让所有品类共用一个表，而是让它们共用一套判断语言。
+如果这些问题没有先被写入模型，工程实现通常会把差异堆积为 if category == xxx，再用不同表名、不同缓存 key 和不同定时任务掩盖概念重复。统一模型先约定描述资源、承诺与恢复责任的判断语言；各品类仍可采用符合自身约束的表结构。
 
 <a id="1213-库存系统的职责边界"></a>
 
@@ -90,7 +92,7 @@
 <a id="1214-设计目标与非目标"></a>
 
 <a id="1314-设计目标与非目标"></a>
-本章的目标不是承诺“永不超时、绝不失败”，而是让失败变得可分类、可重试、可观测和可修复。
+本章按失败类型说明可重试条件、观测证据与修复入口。超时和部分失败仍会发生，系统需要保留沿原操作身份继续裁决的能力。
 
 | 目标 | 可验证含义 | 非目标 |
 |---|---|---|
@@ -796,7 +798,7 @@ FROZEN 不是失败的同义词，而是系统拒绝继续扩大风险的保护�
 <a id="1234-批次有效期和券码状态"></a>
 
 <a id="1337-状态迁移的前置条件与后置不变量"></a>
-状态机真正有价值的部分不是状态名称，而是每条边上的前置条件、写入事实和后置不变量。以数量库存为例，Reserve 的前置条件不仅是 available_qty >= quantity，还包括库存单元处于 ACTIVE、epoch 一致、调用方具备资格、operation_id 未被其他参数占用、预占数量不超过单次上限。后置条件则是 available 减少、booking 增加、Reservation 进入 RESERVED、版本递增、Outbox 已生成。
+状态机应为每条迁移列出前置条件、需要提交的事实与后置不变量，评审者据此判断命令能否执行以及结果是否完整。以数量库存为例，Reserve 的前置条件不仅是 available_qty >= quantity，还包括库存单元处于 ACTIVE、epoch 一致、调用方具备资格、operation_id 未被其他参数占用、预占数量不超过单次上限。后置条件则是 available 减少、booking 增加、Reservation 进入 RESERVED、版本递增、Outbox 已生成。
 
 可以为每个命令写出三元组：
 
@@ -812,7 +814,7 @@ FROZEN 不是失败的同义词，而是系统拒绝继续扩大风险的保护�
 
 跨库存单元的组合操作需要额外的不变量。例如套餐包含 1 个券码和 1 个服务名额，系统可能允许一段时间内只有券码已预占，但最终进入 CONFIRMED 前两者必须都绑定同一 order_id。Saga 的中间状态要能被查询；如果在超时后只看到一个子 Reservation，没有编排记录就无法知道应当释放它还是等待另一个步骤。
 
-状态机应禁止“万能更新接口”。允许任意状态互相转换的管理脚本会让所有线上证明失效。即使为了应急，也应提供有限的人工命令，例如 ForceRelease、FreezeUnit、RebuildProjection，并在命令中保存理由、审批和前置版本。人工命令不是绕过模型，而是模型中显式定义的高权限分支。
+状态机应禁止“万能更新接口”。允许任意状态互相转换的管理脚本会让所有线上证明失效。即使为了应急，也应提供有限的人工命令，例如 ForceRelease、FreezeUnit、RebuildProjection，并在命令中保存理由、审批和前置版本。这些人工命令属于模型中显式定义的高权限分支，仍须遵守各自的状态守卫与审计要求。
 
 <a id="1251-端到端架构"></a>
 
@@ -1753,7 +1755,7 @@ Unmesh Joshi 的分布式系统模式目录列有 Idempotent Receiver。[[25]](#
 <a id="1294-本章小结八条可迁移判断"></a>
 ### 13.8.3 本章小结：八条可迁移判断
 
-第一，库存不是一个数字，而是一组带有范围、状态、时间和责任主体的业务承诺。只要请求可能改变用户能否购买、兑换或履约，就应当把它纳入库存语义。
+第一，库存表示一组带有范围、状态、时间和责任主体的业务承诺，数量需要与这些约束一并解释。只要请求可能改变用户能否购买、兑换或履约，就应当把它纳入库存语义。
 
 第二，先定义事实和不变量，再选择数据库、缓存和消息系统。组件只能提供局部能力，不能替代业务边界。
 
@@ -1849,31 +1851,31 @@ Unmesh Joshi 的分布式系统模式目录列有 Idempotent Receiver。[[25]](#
 
 10. <a id="ref-10"></a> Apache Kafka, “Kafka Design: Message Delivery Guarantees”, Kafka Documentation, [原始资料](https://kafka.apache.org/40/design/design/).
 
-11. <a id="ref-11"></a> Oracle, “InnoDB Locking Reads”, MySQL 8.4 Reference Manual, [原始资料](https://dev.mysql.com/doc/refman/8.4/en/innodb-locking-reads.html).
+11. <a id="ref-11"></a> Oracle, “InnoDB Locking Reads”, MySQL 8.4 Reference Manual, [原始资料](https://dev.mysql.com/doc/refman/8.4/en/innodb-locking-reads.html)（核验日期：2026-12-09；按[Oracle 官方同版手册](https://docs.oracle.com/cd/E17952_01/mysql-8.4-en/innodb-locking-reads.html)核对）.
 
-12. <a id="ref-12"></a> Oracle, “InnoDB Transaction Isolation Levels”, MySQL 8.4 Reference Manual, [原始资料](https://dev.mysql.com/doc/refman/8.4/en/innodb-transaction-isolation-levels.html).
+12. <a id="ref-12"></a> Oracle, “InnoDB Transaction Isolation Levels”, MySQL 8.4 Reference Manual, [原始资料](https://dev.mysql.com/doc/refman/8.4/en/innodb-transaction-isolation-levels.html)（核验日期：2026-12-09；按[Oracle 官方同版手册](https://docs.oracle.com/cd/E17952_01/mysql-8.4-en/innodb-transaction-isolation-levels.html)核对）.
 
-13. <a id="ref-13"></a> Redis, “Introduction to Redis programmability with Lua”, Redis Documentation, [原始资料](https://redis.io/docs/latest/develop/programmability/eval-intro/).
+13. <a id="ref-13"></a> Redis, “Introduction to Redis programmability with Lua”, Redis Documentation, [原始资料](https://redis.io/docs/latest/develop/programmability/eval-intro/)（核验日期：2026-12-09；滚动文档；脚本执行隔离，运行期错误边界另见本书实验）.
 
-14. <a id="ref-14"></a> [Redis，Redis Cluster specification，Hash tags](https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/)。
+14. <a id="ref-14"></a> [Redis，Redis Cluster specification，Hash tags](https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/)（核验日期：2026-12-09；滚动文档；多键同槽与hash tag）。
 
 15. <a id="ref-15"></a> [Redis，Redis pipelining](https://redis.io/docs/latest/develop/using-commands/pipelining/)。
 
-16. <a id="ref-16"></a> [Redis，HINCRBY](https://redis.io/docs/latest/commands/hincrby/)。
+16. <a id="ref-16"></a> [Redis，HINCRBY](https://redis.io/docs/latest/commands/hincrby/)（核验日期：2026-12-09；滚动文档；有符号64位整数范围）。
 
 17. <a id="ref-17"></a> Apache Seata, “Saga 模式”, Apache Seata 中文文档, [原始资料](https://seata.apache.org/zh-cn/docs/user/mode/saga/).
 
-18. <a id="ref-18"></a> AWS Builders’ Library, “Making retries safe with idempotent APIs”, Amazon Web Services, [原始资料](https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/).
+18. <a id="ref-18"></a> AWS Builders’ Library, “Making retries safe with idempotent APIs”, Amazon Web Services, [原始资料](https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/)（核验日期：2026-12-09；调用方稳定请求标识与重复请求语义）.
 
 19. <a id="ref-19"></a> Microsoft, “Retry pattern”, Azure Architecture Center, [原始资料](https://learn.microsoft.com/en-us/azure/architecture/patterns/retry).
 
 20. <a id="ref-20"></a> Microsoft, “Retry Storm antipattern”, Azure Architecture Center, [原始资料](https://learn.microsoft.com/en-us/azure/architecture/antipatterns/retry-storm/).
 
-21. <a id="ref-21"></a> Stripe, “Idempotent requests”, Stripe API Documentation, [原始资料](https://docs.stripe.com/api/idempotent_requests).
+21. <a id="ref-21"></a> Stripe, “Idempotent requests”, Stripe API Documentation, [原始资料](https://docs.stripe.com/api/idempotent_requests)（核验日期：2026-12-09；滚动API文档；同键请求的参数一致性）.
 
 22. <a id="ref-22"></a> Apache Seata, “Seata 是什么”, Apache Seata 中文文档, [原始资料](https://seata.apache.org/zh-cn/docs/overview/what-is-seata/).
 
-23. <a id="ref-23"></a> [Redis，Transactions，Errors inside a transaction 与 What about rollbacks?](https://redis.io/docs/latest/develop/using-commands/transactions/)。
+23. <a id="ref-23"></a> [Redis，Transactions，Errors inside a transaction 与 What about rollbacks?](https://redis.io/docs/latest/develop/using-commands/transactions/)（核验日期：2026-12-09；滚动文档；执行期错误与不提供回滚）。
 
 24. <a id="ref-24"></a> Betsy Beyer, Jennifer Petoff, Chris Jones, Niall Richard Murphy, eds., “Addressing Cascading Failures”, *Site Reliability Engineering*, Google, [原始资料](https://sre.google/sre-book/addressing-cascading-failures/).
 

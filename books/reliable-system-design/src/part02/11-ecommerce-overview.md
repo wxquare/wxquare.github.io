@@ -861,7 +861,7 @@ flowchart LR
 
 1. <a id="ref-1"></a> [Eric Evans，Domain-Driven Design Reference: Definitions and Pattern Summaries，2015-03，Bounded Context、Ubiquitous Language 与 Aggregates](https://www.domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf)。
 
-2. <a id="ref-2"></a> Martin Fowler, “BoundedContext”, martinfowler.com, [原始资料](https://martinfowler.com/bliki/BoundedContext.html)。
+2. <a id="ref-2"></a> Martin Fowler, “BoundedContext”, martinfowler.com, [原始资料](https://martinfowler.com/bliki/BoundedContext.html)（核验日期：2026-12-09；模型适用边界与上下文关系）。
 
 3. <a id="ref-3"></a> [Robert C. Martin，The Clean Architecture，2012，The Dependency Rule](https://blog.cleancoder.com/uncle-bob/2012/08/13/the-clean-architecture.html)。
 

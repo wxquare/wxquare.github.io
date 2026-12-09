@@ -67,6 +67,8 @@ test('every hexo push can publish its full tree; PRs validate relevant paths', (
   assert.deepEqual(Object.keys(workflow.jobs).sort(), ['deploy', 'validate']);
   const { validate, deploy } = workflow.jobs;
   assert.equal(validate.if, undefined);
+  assert.equal(validate.services.mysql.image, 'mysql:8.0.44');
+  assert.equal(validate.services.redis.image, 'redis:7.0.8');
   assert.deepEqual(validate.permissions ?? workflow.permissions, { contents: 'read' });
   assert.deepEqual(deploy.permissions, { contents: 'write' });
   assert.equal(deploy.if, publishCondition);
@@ -113,7 +115,11 @@ test('validation checks the complete public artifact before handing it to the pu
     'ruby books/ai-book/scripts/test_agent_editorial_contracts.rb',
     'python3 -I books/ai-book/scripts/test_governance_examples.py',
     'npm test', "python3 -I -m unittest discover -s tools -p 'test_check_reliable_system_design.py'",
-    'npm run check:reliable-system-design', 'npm run clean && npm run build', 'npm run build:books',
+    'npm run check:reliable-system-design',
+    'sudo apt-get update && sudo apt-get install -y default-mysql-client redis-tools',
+    'python3 -I books/reliable-system-design/scripts/test_verify_examples.py',
+    'npm run check:reliable-system-design:examples -- --integration',
+    'npm run clean && npm run build', 'npm run build:books',
     'npm run stage:books', 'npm run check:links'
   ]);
   for (const step of steps.filter(step => step.run)) {
@@ -121,6 +127,8 @@ test('validation checks the complete public artifact before handing it to the pu
     assert.equal(step['continue-on-error'], undefined);
   }
   const upload = steps.at(-1);
+  const examples = steps.find(step => step.run === 'npm run check:reliable-system-design:examples -- --integration');
+  assert.equal(examples.env.RSD_EXAMPLE_SERVICES, 'isolated');
   assert.equal(upload.uses, 'actions/upload-artifact@v4');
   assert.equal(upload.if, publishCondition);
   assert.equal(upload.with.path, './public');

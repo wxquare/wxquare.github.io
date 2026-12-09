@@ -739,7 +739,7 @@ process_definition_version
 
 5. <a id="ref-5"></a> 中国信息通信研究院云计算与大数据研究所，《分布式系统稳定性建设指南（2022年）》，2022。[中国信通院官方 PDF](https://www.caict.ac.cn/kxyj/qwfb/ztbg/202206/P020220621683623705917.pdf)。
 
-6. <a id="ref-6"></a> Malcolm Featonby, “Making retries safe with idempotent APIs”, *Amazon Builders’ Library*, 2021. [Amazon Builders’ Library](https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/)。
+6. <a id="ref-6"></a> Malcolm Featonby, “Making retries safe with idempotent APIs”, *Amazon Builders’ Library*, 2021. [Amazon Builders’ Library](https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/)（核验日期：2026-12-09；调用方稳定请求标识与重复请求语义）。
 
 7. <a id="ref-7"></a> Martin Fowler, “Event Sourcing”, 2005. [martinfowler.com](https://martinfowler.com/eaaDev/EventSourcing.html).
 
@@ -747,9 +747,9 @@ process_definition_version
 
 9. <a id="ref-9"></a> Apache RocketMQ，〈基本最佳实践〉，[Apache RocketMQ 中文文档](https://rocketmq.apache.org/zh/docs/4.x/bestPractice/01bestpractice/)，访问日期：2026-09-21。
 
-10. <a id="ref-10"></a> AWS Prescriptive Guidance, “Transactional outbox pattern”, [AWS Prescriptive Guidance](https://docs.aws.amazon.com/prescriptive-guidance/latest/cloud-design-patterns/transactional-outbox.html)，访问日期：2026-09-21。
+10. <a id="ref-10"></a> AWS Prescriptive Guidance, “Transactional outbox pattern”, [AWS Prescriptive Guidance](https://docs.aws.amazon.com/prescriptive-guidance/latest/cloud-design-patterns/transactional-outbox.html)（核验日期：2026-12-09；滚动文档；数据库与消息双写边界），访问日期：2026-09-21。
 
-11. <a id="ref-11"></a> Chris Richardson, “Pattern: Transactional outbox”, *Microservices Patterns*, [microservices.io](https://microservices.io/patterns/data/transactional-outbox)，访问日期：2026-09-21。
+11. <a id="ref-11"></a> Chris Richardson, “Pattern: Transactional outbox”, *Microservices Patterns*, [microservices.io](https://microservices.io/patterns/data/transactional-outbox)（核验日期：2026-12-09；业务与Outbox同事务、Relay重复投递及消费幂等），访问日期：2026-09-21。
 
 12. <a id="ref-12"></a> Apache RocketMQ，〈事务消息〉，[Apache RocketMQ 中文文档](https://rocketmq.apache.org/zh/docs/featureBehavior/04transactionmessage/)，访问日期：2026-09-21。
 

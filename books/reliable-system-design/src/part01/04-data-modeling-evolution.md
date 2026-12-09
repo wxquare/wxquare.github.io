@@ -601,12 +601,12 @@ flowchart TD
 
 ## 4.9 参考资料
 
-1. <a id="ref-1"></a> JSON Schema Organization, *JSON Schema Specification*, Draft 2020-12, [原始资料](https://json-schema.org/specification).
+1. <a id="ref-1"></a> JSON Schema Organization, *JSON Schema Specification*, Draft 2020-12, [原始资料](https://json-schema.org/specification)（核验日期：2026-12-09；Draft 2020-12；required另按该版Validation规范核对）.
 
-2. <a id="ref-2"></a> OpenAPI Initiative, *OpenAPI Specification 3.1.0*, [原始资料](https://spec.openapis.org/oas/v3.1.0.html).
+2. <a id="ref-2"></a> OpenAPI Initiative, *OpenAPI Specification 3.1.0*, [原始资料](https://spec.openapis.org/oas/v3.1.0.html)（核验日期：2026-12-09；3.1.0固定版；响应对象与状态码定义）.
 
-3. <a id="ref-3"></a> Oracle, *MySQL 8.4 Reference Manual*, “How to Minimize and Handle Deadlocks”, [原始资料](https://dev.mysql.com/doc/refman/8.4/en/innodb-deadlocks-handling.html)。
+3. <a id="ref-3"></a> Oracle, *MySQL 8.4 Reference Manual*, “How to Minimize and Handle Deadlocks”, [原始资料](https://dev.mysql.com/doc/refman/8.4/en/innodb-deadlocks-handling.html)（核验日期：2026-12-09；按[Oracle 官方同版手册](https://docs.oracle.com/cd/E17952_01/mysql-8.4-en/innodb-deadlocks-handling.html)核对）。
 
-4. <a id="ref-4"></a> [Oracle，MySQL 8.4 Reference Manual，Transaction Isolation Levels](https://dev.mysql.com/doc/refman/8.4/en/innodb-transaction-isolation-levels.html)。
+4. <a id="ref-4"></a> [Oracle，MySQL 8.4 Reference Manual，Transaction Isolation Levels](https://dev.mysql.com/doc/refman/8.4/en/innodb-transaction-isolation-levels.html)（核验日期：2026-12-09；按[Oracle 官方同版手册](https://docs.oracle.com/cd/E17952_01/mysql-8.4-en/innodb-transaction-isolation-levels.html)核对）。
 
 5. <a id="ref-5"></a> Apache Software Foundation, *Apache Kafka Documentation 4.0*, “Design” and “Producer Configs”, [原始资料](https://kafka.apache.org/40/design/design/)；[原始资料](https://kafka.apache.org/40/configuration/producer-configs/)。

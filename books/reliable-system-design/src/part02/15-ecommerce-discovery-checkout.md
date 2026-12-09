@@ -10,7 +10,7 @@
 
 <a id="1411-搜索与导购找商品"></a>
 <a id="1511-搜索与导购找商品"></a>
-用户进入平台后的第一步，通常不是直接下单，而是先找到“值得交易的候选集”。
+用户通常先发现和比较商品，形成值得继续查看的候选集，再逐步确认交易条件。搜索、详情与购物车分别保留这一过程所需的上下文。
 
 | 场景 | 用户动作 | 典型特征 | 系统重点 |
 | --- | --- | --- | --- |
@@ -36,7 +36,7 @@
 | 活动、优惠券、赠品、满减露出 | 营销中心 |
 | 发货时效、门店核销、预约规则、退款规则 | 商品中心 / 履约规则域 |
 
-这意味着详情页本质上不是“查一张表”，而是一个 **多域聚合页**。它天然带来两个工程问题：
+详情页需要组合商品资料、价格、权益和资源状态，形成一个 **多域聚合页**。设计时先回答两个工程问题：
 
 1. 详情页为什么不能直接等于下单事实。
 2. 商品、价格、库存、营销版本不一致时，到底以谁为准。
@@ -222,7 +222,7 @@ flowchart LR
 
 <a id="1429-统一业务模型意愿凭证承诺与事实"></a>
 <a id="15115-统一业务模型意愿凭证承诺与事实"></a>
-把搜索、购物车、结算、订单、支付、履约和售后放在同一张图里观察，可以发现它们并不是七个互相独立的 CRUD 系统，而是在推动四类业务对象依次变形：
+从完整链路观察，搜索、购物车、结算、订单、支付、履约和售后共同推动四类业务对象演进。各环节维护的身份、版本与事实需要能够关联：
 
 | 业务对象 | 产生位置 | 生命周期 | 允许被什么覆盖 | 不能被什么替代 |
 | --- | --- | --- | --- | --- |
@@ -331,7 +331,7 @@ flowchart LR
 
 **哪些字段来自 ES，哪些字段来自商品中心**
 
-这条链路里最关键的设计点，不是”多调了几个下游”，而是：**搜索结果页到底哪些数据应该直接来自搜索中心，哪些数据应该回商品中心 / 计价 / 库存实时补齐**。
+这条链路需要明确数据的组装边界：**搜索结果页哪些字段直接取自搜索中心，哪些字段回商品中心、计价或库存实时补齐**。每种选择都要说明新鲜度、依赖预算与失败后的显示方式。
 
 决策原则只有三条：
 
@@ -908,7 +908,7 @@ flowchart LR
 - 某些商品规格变了、价格变了，需要提示刷新；
 - 不同端（H5、App、小程序）带来的本地购物车格式可能不同。
 
-所以购物车合并的正确语义不是“简单拼数组”，而是：
+购物车合并需要按身份、版本和当前可用性处理选择项，具体规则如下：
 
 > **以用户账号购物车为权威桶，对匿名购物车做一次规则化并入。**
 
@@ -1462,9 +1462,9 @@ flowchart TD
 
 13. <a id="ref-13"></a> Redis, “EXPIRE command”, official documentation, [原始资料](https://redis.io/docs/latest/commands/expire/)
 
-14. <a id="ref-14"></a> Stripe, “Idempotent requests”, official API documentation, [原始资料](https://docs.stripe.com/api/idempotent_requests)
+14. <a id="ref-14"></a> Stripe, “Idempotent requests”, official API documentation, [原始资料](https://docs.stripe.com/api/idempotent_requests)（核验日期：2026-12-09；滚动API文档；同键请求的参数一致性）
 
-15. <a id="ref-15"></a> Chris Richardson, “Pattern: Transactional outbox”, microservices.io, [原始资料](https://microservices.io/patterns/data/transactional-outbox)
+15. <a id="ref-15"></a> Chris Richardson, “Pattern: Transactional outbox”, microservices.io, [原始资料](https://microservices.io/patterns/data/transactional-outbox)（核验日期：2026-12-09；业务与Outbox同事务、Relay重复投递及消费幂等）
 
 16. <a id="ref-16"></a> Chris Richardson, “Pattern: Polling publisher”, microservices.io, [原始资料](https://microservices.io/patterns/data/polling-publisher.html)
 

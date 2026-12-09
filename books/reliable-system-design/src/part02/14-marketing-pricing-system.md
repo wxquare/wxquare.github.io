@@ -2,6 +2,8 @@
 
 > **本章结论**：营销确认权益资格与预算，计价解释每项费用，订单保存顾客接受的报价。冻结、核销与退款沿原意图和分摊查询，才能在重复提交或部分退款时守住资金上限。
 
+阅读提示：建模时先对齐[权益与预算](#142-权益模型资格与预算)、[金额计算](#143-价格模型叠加与金额计算)，再读[锁定与核销](#144-试算锁定核销与释放)。处理部分退款可先复算[完整案例](#146-完整案例结算到部分退款)，再按[价格快照](#145-价格快照解释与可复算)核对原版本及分摊；大促期间的降级、对账和资金风险进入[生产治理](#147-大促降级对账与资损治理)查阅。
+
 ## 14.1 问题定义与金额、权益约束
 
 <a id="1311-先定义交易事实再定义服务"></a>
@@ -1387,7 +1389,7 @@ Redis 脚本适合短小的条件更新；长脚本会阻塞单线程执行，�
 
 2. <a id="ref-2"></a> Vaughn Vernon, *Implementing Domain-Driven Design*, Addison-Wesley Professional / Pearson, 2013, [原始资料](https://www.pearson.com/en-us/subject-catalog/p/implementing-domain-driven-design/P200000009616/9780321834577)
 
-3. <a id="ref-3"></a> [Martin Fowler，Domain Model，Patterns of Enterprise Application Architecture](https://martinfowler.com/eaaCatalog/domainModel.html)；[Martin Fowler，Service Layer，Patterns of Enterprise Application Architecture](https://martinfowler.com/eaaCatalog/serviceLayer.html)。
+3. <a id="ref-3"></a> [Martin Fowler，Domain Model，Patterns of Enterprise Application Architecture](https://martinfowler.com/eaaCatalog/domainModel.html)（核验日期：2026-12-09；领域对象同时包含数据与行为）；[Martin Fowler，Service Layer，Patterns of Enterprise Application Architecture](https://martinfowler.com/eaaCatalog/serviceLayer.html)（核验日期：2026-12-09；应用边界与操作协调职责）。
 
 4. <a id="ref-4"></a> Nathan Kallus and Angela Zhou, “Fairness, Welfare, and Equity in Personalized Pricing”, arXiv, 2020, [原始资料](https://arxiv.org/abs/2012.11066)
 
@@ -1403,15 +1405,15 @@ Redis 脚本适合短小的条件更新；长脚本会阻塞单线程执行，�
 
 10. <a id="ref-10"></a> 美团外卖营销技术团队，《设计模式在外卖营销业务中的实践》，美团技术团队，2020，[原始资料](https://tech.meituan.com/2020/03/19/Software-design-pattern-practice-in-marketing.html)
 
-11. <a id="ref-11"></a> Redis Ltd., “Scripting with Lua”, Redis Documentation, [原始资料](https://redis.io/docs/latest/develop/programmability/eval-intro/)
+11. <a id="ref-11"></a> Redis Ltd., “Scripting with Lua”, Redis Documentation, [原始资料](https://redis.io/docs/latest/develop/programmability/eval-intro/)（核验日期：2026-12-09；滚动文档；脚本执行隔离，运行期错误边界另见本书实验）
 
 12. <a id="ref-12"></a> [Martin Kleppmann，Turning the database inside-out with Apache Samza，事务日志与物化视图](https://www.confluent.io/blog/turning-the-database-inside-out-with-apache-samza/)；[Martin Fowler，Event Sourcing，External Updates，2005](https://martinfowler.com/eaaDev/EventSourcing.html)。
 
-13. <a id="ref-13"></a> [Oracle，MySQL 8.0 Reference Manual §17.7.2.1 Transaction Isolation Levels](https://dev.mysql.com/doc/refman/8.0/en/innodb-transaction-isolation-levels.html)。
+13. <a id="ref-13"></a> [Oracle，MySQL 8.0 Reference Manual §17.7.2.1 Transaction Isolation Levels](https://dev.mysql.com/doc/refman/8.0/en/innodb-transaction-isolation-levels.html)（核验日期：2026-12-09；按[Oracle 官方同版手册](https://docs.oracle.com/cd/E17952_01/mysql-8.0-en/innodb-transaction-isolation-levels.html)核对）。
 
-14. <a id="ref-14"></a> Chris Richardson, “Pattern: Saga”, microservices.io, 2017, [原始资料](https://microservices.io/patterns/data/saga.html)
+14. <a id="ref-14"></a> Chris Richardson, “Pattern: Saga”, microservices.io, 2017, [原始资料](https://microservices.io/patterns/data/saga.html)（核验日期：2026-12-09；本地事务序列及失败后的补偿）
 
-15. <a id="ref-15"></a> Stripe, “Idempotent requests”, Stripe API Reference, [原始资料](https://docs.stripe.com/api/idempotent_requests)
+15. <a id="ref-15"></a> Stripe, “Idempotent requests”, Stripe API Reference, [原始资料](https://docs.stripe.com/api/idempotent_requests)（核验日期：2026-12-09；滚动API文档；同键请求的参数一致性）
 
 16. <a id="ref-16"></a> [He (Michael) Jia、Yunhui Huang、Qiang Zhang、Zhengyu Shi、Ke Zhang，Final Price Neglect in Multi-Product Promotions，JCR 50(6)，2024，DOI 10.1093/jcr/ucad045（出版方摘要）](https://doi.org/10.1093/jcr/ucad045)。
 

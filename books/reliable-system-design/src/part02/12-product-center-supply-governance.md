@@ -2,6 +2,8 @@
 
 > **本章结论**：多来源输入先成为可审核的草稿，正式商品由商品域按基线版本发布。库存就绪、搜索可见和既有订单合同各有独立证据；下架保护新交易时，历史合同仍按原快照履行。
 
+阅读提示：设计模型时先读[字段归属与版本](#122-商品模型字段归属与版本)，再读[审核治理](#124-审核驳回与变更治理)和[正式发布](#125-正式发布库存协同与下游投影)。排查线上问题可先沿[完整案例](#126-完整案例供应商输入到正式可售)定位事实交接，再按[异常修复](#127-下线保护异常修复与生产治理)核对恢复证据；入口适配细节可在确认失败阶段后查阅。
+
 ## 12.1 问题定义、边界与规模约束
 
 ### 12.1.1 业务对象与典型场景
@@ -9,7 +11,7 @@
 <a id="1111-先定义平台真正要交付的对象"></a>
 <a id="1211-先定义平台真正要交付的对象"></a>
 
-商品平台最终交付的不是“商品编辑页面”，而是一组可以被其他业务可靠消费的事实和契约。至少要区分以下四类对象：
+商品平台通过编辑、审核和发布形成可被其他业务可靠消费的事实与契约。页面只是其中一个操作入口；判断模型是否完整，还需区分以下四类对象：
 
 | 对象 | 解决的问题 | 典型事实 | 主要消费者 | 是否允许直接修改 |
 | --- | --- | --- | --- | --- |
@@ -294,7 +296,7 @@ stateDiagram-v2
 <a id="1138-对象关系边界上下文与契约"></a>
 <a id="1227-对象关系边界上下文与契约"></a>
 
-商品供给领域中最容易被忽略的不是对象数量，而是对象之间的关系语义。`Resource` 表示可被售卖或履约的资源，`Item` 表示平台面向用户展示和交易的商品对象，`SKU` 表示可区分的规格或权益单元，`Offer` 表示在某个渠道、时间或销售规则下的售卖条件。它们可以在数据库中有关联，但不能因为关系紧密就合并成一个对象。
+商品供给建模需要明确对象之间的关系语义，分别检查资源身份、展示对象、规格单元与售卖条件如何关联。`Resource` 表示可被售卖或履约的资源，`Item` 表示平台面向用户展示和交易的商品对象，`SKU` 表示可区分的规格或权益单元，`Offer` 表示在某个渠道、时间或销售规则下的售卖条件。它们可以在数据库中有关联，但不能因为关系紧密就合并成一个对象。
 
 例如，一个酒店房型可以对应多个销售计划；同一个销售计划可以在不同日期使用不同库存策略；一个门票商品可以有多个场次；同一个课程可以有多个班次和价格计划。如果把这些关系压缩成 `product_id + price`，系统短期内看似简单，长期却无法表达价格生效窗口、库存资源、退改规则和订单快照。对象模型应优先解释业务事实，再决定关系表、文档或事件中的表示方式。
 
@@ -539,7 +541,7 @@ publish(staging_id=S7, content_version=42, base_publish_version=8)
 
 自动化适合处理重复、明确、可验证的动作：超时重试、Outbox 扫描、旧版本过滤、索引重建、无副作用的格式转换。人工适合处理语义不确定、影响范围大或需要业务判断的动作：供应商对象映射冲突、大批量下架、退改规则变更、跨版本合并和合规风险解除。
 
-一个健康的平台不是把所有异常都自动化，而是让自动化在不确定时停下来，并把足够的信息交给人工。自动化越强，审计、模拟、回滚和权限边界越重要。
+自动化遇到无法裁决的异常时应停止推进，保留原操作身份、当前结果和待确认事项，交给具备权限的人员处理。扩大自动化范围时，还需同步完善审计、模拟、回滚与权限边界。
 
 ### 12.4.4 规则灰度、回滚与版本恢复
 
@@ -593,7 +595,7 @@ publish(staging_id=S7, content_version=42, base_publish_version=8)
 
 商品供给平台的测试不能只验证“接口返回 200”。它需要覆盖模型不变量、状态迁移、异步投递、版本冲突、部分成功和恢复路径。测试对象可以分为五层。
 
-第五层是故障演练。主动注入 Worker 宕机、租约过期、数据库死锁、消息重复、消息乱序、供应商分页缺失、对象存储不可用、搜索 mapping 冲突、库存资源创建未知结果和 DLQ 堆积。演练目标不是证明系统永远不失败，而是测量发现、隔离、恢复和人工接管分别需要多长时间。
+第五层是故障演练。主动注入 Worker 宕机、租约过期、数据库死锁、消息重复、消息乱序、供应商分页缺失、对象存储不可用、搜索 mapping 冲突、库存资源创建未知结果和 DLQ 堆积。演练分别测量发现、隔离、恢复和人工接管的耗时，并检查每个阶段是否保留足够的结果证据。
 
 | 测试类型 | 示例输入 | 期待结果 |
 | --- | --- | --- |
@@ -866,7 +868,7 @@ COMMIT;
 <a id="1169-核心表模型与数据完整性"></a>
 <a id="12516-核心表模型与数据完整性"></a>
 
-表模型的目标不是把所有对象都画成表，而是让关键不变量可以被数据库约束和应用逻辑共同保护。建议将表分为身份表、内容表、流程表、版本表、事件表、资源表和审计表。
+表模型应让关键不变量同时获得数据库约束和应用逻辑的保护，按需要保留身份、版本及操作证据。建议将表分为身份表、内容表、流程表、版本表、事件表、资源表和审计表。
 
 身份表保存 `resource_tab`、`product_item_tab`、`product_spu_tab`、`product_sku_tab` 和 `product_offer_tab` 的稳定关系。身份表中的外部 ID、平台 ID 和租户键需要有明确的唯一约束；如果同一个供应商可以在不同渠道重复使用外部编码，唯一键就不能只放 `external_id`，而应放在 `supplier_id + external_id + namespace` 上。
 
@@ -1390,7 +1392,7 @@ flowchart LR
 
 1. <a id="ref-1"></a> [Eric Evans，Domain-Driven Design Reference: Definitions and Pattern Summaries，2015-03，Bounded Context、Ubiquitous Language 与 Aggregates](https://www.domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf)。
 
-2. <a id="ref-2"></a> [Martin Fowler，Service Layer，Patterns of Enterprise Application Architecture](https://martinfowler.com/eaaCatalog/serviceLayer.html)。
+2. <a id="ref-2"></a> [Martin Fowler，Service Layer，Patterns of Enterprise Application Architecture](https://martinfowler.com/eaaCatalog/serviceLayer.html)（核验日期：2026-12-09；应用边界与操作协调职责）。
 
 3. <a id="ref-3"></a> [Martin Kleppmann，Turning the database inside-out with Apache Samza，事务日志与物化视图](https://www.confluent.io/blog/turning-the-database-inside-out-with-apache-samza/)。
 
@@ -1402,11 +1404,11 @@ flowchart LR
 
 7. <a id="ref-7"></a> 阿里巴巴，《阿里巴巴 Java 开发手册》，Alibaba P3C，[原始资料](https://github.com/alibaba/p3c)。
 
-8. <a id="ref-8"></a> JSON Schema Organization, *JSON Schema Specification*, Draft 2020-12, [原始资料](https://json-schema.org/specification).
+8. <a id="ref-8"></a> JSON Schema Organization, *JSON Schema Specification*, Draft 2020-12, [原始资料](https://json-schema.org/specification)（核验日期：2026-12-09；Draft 2020-12；required另按该版Validation规范核对）.
 
-9. <a id="ref-9"></a> OpenAPI Initiative, *OpenAPI Specification 3.1.0*, [原始资料](https://spec.openapis.org/oas/v3.1.0).
+9. <a id="ref-9"></a> OpenAPI Initiative, *OpenAPI Specification 3.1.0*, [原始资料](https://spec.openapis.org/oas/v3.1.0)（核验日期：2026-12-09；按[3.1.0固定版页面](https://spec.openapis.org/oas/v3.1.0.html)核对响应对象与状态码定义）。
 
-10. <a id="ref-10"></a> Kubernetes Authors, “Jobs”, Kubernetes Documentation, [原始资料](https://kubernetes.io/docs/concepts/workloads/controllers/job/)。
+10. <a id="ref-10"></a> Kubernetes Authors, “Jobs”, Kubernetes Documentation, [原始资料](https://kubernetes.io/docs/concepts/workloads/controllers/job/)（核验日期：2026-12-09；滚动文档；同一程序可能重复启动）。
 
 11. <a id="ref-11"></a> Kubernetes 中文社区，《Job》，Kubernetes 中文文档，[原始资料](https://kubernetes.io/zh-cn/docs/concepts/workloads/controllers/job/)。
 
@@ -1418,12 +1420,12 @@ flowchart LR
 
 15. <a id="ref-15"></a> [Gregor Hohpe、Bobby Woolf，Idempotent Receiver](https://www.enterpriseintegrationpatterns.com/patterns/messaging/IdempotentReceiver.html)。
 
-16. <a id="ref-16"></a> Stripe, “Idempotent requests”, Stripe API Reference, [原始资料](https://docs.stripe.com/api/idempotent_requests)。
+16. <a id="ref-16"></a> Stripe, “Idempotent requests”, Stripe API Reference, [原始资料](https://docs.stripe.com/api/idempotent_requests)（核验日期：2026-12-09；滚动API文档；同键请求的参数一致性）。
 
-17. <a id="ref-17"></a> [Chris Richardson，Transactional Outbox](https://microservices.io/patterns/data/transactional-outbox)；[Debezium，Outbox Event Router，事件 ID 与消息去重](https://debezium.io/documentation/reference/transformations/outbox-event-router.html)。
+17. <a id="ref-17"></a> [Chris Richardson，Transactional Outbox](https://microservices.io/patterns/data/transactional-outbox)（核验日期：2026-12-09；业务与Outbox同事务、Relay重复投递及消费幂等）；[Debezium，Outbox Event Router，事件 ID 与消息去重](https://debezium.io/documentation/reference/transformations/outbox-event-router.html)。
 
-18. <a id="ref-18"></a> Oracle, *MySQL 8.4 Reference Manual*, “How to Minimize and Handle Deadlocks”, [原始资料](https://dev.mysql.com/doc/refman/8.4/en/innodb-deadlocks-handling.html)。
+18. <a id="ref-18"></a> Oracle, *MySQL 8.4 Reference Manual*, “How to Minimize and Handle Deadlocks”, [原始资料](https://dev.mysql.com/doc/refman/8.4/en/innodb-deadlocks-handling.html)（核验日期：2026-12-09；按[Oracle 官方同版手册](https://docs.oracle.com/cd/E17952_01/mysql-8.4-en/innodb-deadlocks-handling.html)核对）。
 
-19. <a id="ref-19"></a> [Oracle，MySQL 8.4 Reference Manual §17.7.2.4 Locking Reads](https://dev.mysql.com/doc/refman/8.4/en/innodb-locking-reads.html)。
+19. <a id="ref-19"></a> [Oracle，MySQL 8.4 Reference Manual §17.7.2.4 Locking Reads](https://dev.mysql.com/doc/refman/8.4/en/innodb-locking-reads.html)（核验日期：2026-12-09；按[Oracle 官方同版手册](https://docs.oracle.com/cd/E17952_01/mysql-8.4-en/innodb-locking-reads.html)核对）。
 
-20. <a id="ref-20"></a> Amazon Web Services, AWS Builders’ Library, “Making retries safe with idempotent APIs”, [原始资料](https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/)。
+20. <a id="ref-20"></a> Amazon Web Services, AWS Builders’ Library, “Making retries safe with idempotent APIs”, [原始资料](https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/)（核验日期：2026-12-09；调用方稳定请求标识与重复请求语义）。

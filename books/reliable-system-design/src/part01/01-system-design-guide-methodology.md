@@ -680,7 +680,7 @@ Transactional Outbox 将业务更新和待发布消息写入同一事务；独�
 
 ### 领域建模、内部结构与读写分离
 
-10. <a id="ref-10"></a> Brown S. [The C4 Model for Visualising Software Architecture](https://c4model.com/)[EB/OL]. 重点参考 [diagram levels](https://c4model.com/diagrams) 与 [review checklist](https://c4model.com/diagrams/checklist)，按受众选择必要视图。
+10. <a id="ref-10"></a> Brown S. [The C4 Model for Visualising Software Architecture](https://c4model.com/)[EB/OL]. 重点参考 [diagram levels](https://c4model.com/diagrams)（核验日期：2026-12-09；按受众选择有价值的视图层次） 与 [review checklist](https://c4model.com/diagrams/checklist)，按受众选择必要视图。
 
 11. <a id="ref-11"></a> Clements P, Bachmann F, Bass L, et al. [*Documenting Software Architectures: Views and Beyond*](https://www.informit.com/store/documenting-software-architectures-views-and-beyond-9780132488594)[M]. 2nd ed. Addison-Wesley Professional, 2010（出版社标注版权年为 2011）. 适合系统学习架构文档的视图、受众与记录方式。
 
@@ -696,8 +696,8 @@ Transactional Outbox 将业务更新和待发布消息写入同一事务；独�
 
 16. <a id="ref-16"></a> Carnegie Mellon Software Engineering Institute. [Architecture Tradeoff Analysis Method Collection](https://www.sei.cmu.edu/library/architecture-tradeoff-analysis-method-collection/)[EB/OL]. SEI. 用于质量属性场景、敏感点、权衡点和风险分析。
 
-17. <a id="ref-17"></a> Google. [Engineering Practices: Code Review Guide](https://google.github.io/eng-practices/review/)[EB/OL]. 重点参考 [What to look for in a code review](https://google.github.io/eng-practices/review/reviewer/looking-for.html)，将设计、正确性、测试和可维护性纳入日常评审。
+17. <a id="ref-17"></a> Google. [Engineering Practices: Code Review Guide](https://google.github.io/eng-practices/review/)[EB/OL]. 重点参考 [What to look for in a code review](https://google.github.io/eng-practices/review/reviewer/looking-for.html)（核验日期：2026-12-09；设计、正确性与测试评审项），将设计、正确性、测试和可维护性纳入日常评审。
 
 18. <a id="ref-18"></a> Fowler M. [CQRS](https://martinfowler.com/bliki/CQRS.html)[EB/OL]. 2011. 说明读写模型分离的价值与额外复杂度，适合作为 CQRS 选型的反过度设计提醒。
 
-19. <a id="ref-19"></a> Richardson C. [Saga](https://microservices.io/patterns/data/saga.html)；[Transactional Outbox](https://microservices.io/patterns/data/transactional-outbox)[EB/OL]. *Microservices Patterns*. 用于理解跨服务本地事务、补偿、可靠发布和幂等消费的关系。 另见[Chris Richardson，Idempotent Consumer](https://microservices.io/patterns/communication-style/idempotent-consumer.html)。
+19. <a id="ref-19"></a> Richardson C. [Saga](https://microservices.io/patterns/data/saga.html)（核验日期：2026-12-09；本地事务序列及失败后的补偿）；[Transactional Outbox](https://microservices.io/patterns/data/transactional-outbox)（核验日期：2026-12-09；业务与Outbox同事务、Relay重复投递及消费幂等）[EB/OL]. *Microservices Patterns*. 用于理解跨服务本地事务、补偿、可靠发布和幂等消费的关系。 另见[Chris Richardson，Idempotent Consumer](https://microservices.io/patterns/communication-style/idempotent-consumer.html)。

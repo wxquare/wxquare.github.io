@@ -780,7 +780,7 @@ Agent 可以根据观察选择下一步，但调用工具的事实、权限和�
 
 9. <a id="ref-9"></a> Richardson C. [Idempotent Consumer](https://microservices.io/patterns/communication-style/idempotent-consumer.html)[EB/OL]. Microservices Patterns. 用于说明至少一次投递下的重复消费处理。
 
-10. <a id="ref-10"></a> Richardson C. [Saga Pattern](https://microservices.io/patterns/data/saga.html)[EB/OL]. Microservices Patterns. 用于区分跨服务流程协调、补偿和全局原子提交。
+10. <a id="ref-10"></a> Richardson C. [Saga Pattern](https://microservices.io/patterns/data/saga.html)（核验日期：2026-12-09；本地事务序列及失败后的补偿）[EB/OL]. Microservices Patterns. 用于区分跨服务流程协调、补偿和全局原子提交。
 
 11. <a id="ref-11"></a> Kubernetes. [Job 中文文档](https://kubernetes.io/zh-cn/docs/concepts/workloads/controllers/job/)[EB/OL]. Cloud Native Computing Foundation, 2026. 中文官方资料，用于说明一次性任务、并行 Job、工作队列和挂起恢复。
 

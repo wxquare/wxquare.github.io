@@ -702,7 +702,7 @@ Google SRE 建议使用真实负载测试验证系统的过载点，因为服务
 
 5. <a id="ref-5"></a> Alibaba，[“Sentinel 介绍”](https://sentinelguard.io/zh-cn/docs/introduction.html)，Sentinel 中文文档，访问：2026-09-21。
 
-6. <a id="ref-6"></a> Redis，[“Scripting with Lua”](https://redis.io/docs/latest/develop/programmability/eval-intro/)，Redis Documentation，访问：2026-09-21。
+6. <a id="ref-6"></a> Redis，[“Scripting with Lua”](https://redis.io/docs/latest/develop/programmability/eval-intro/)（核验日期：2026-12-09；滚动文档；脚本执行隔离，运行期错误边界另见本书实验），Redis Documentation，访问：2026-09-21。
 
 7. <a id="ref-7"></a> Redis，[“Redis Streams”](https://redis.io/docs/latest/develop/data-types/streams/)，Redis Documentation，访问：2026-09-21。
 
@@ -710,17 +710,17 @@ Google SRE 建议使用真实负载测试验证系统的过载点，因为服务
 
 9. <a id="ref-9"></a> Chris Richardson，[“Idempotent Consumer”](https://microservices.io/patterns/communication-style/idempotent-consumer.html)，Microservices.io，访问：2026-09-21。
 
-10. <a id="ref-10"></a> Chris Richardson，[“Transactional Outbox”](https://microservices.io/patterns/data/transactional-outbox)，Microservices.io，访问：2026-09-21。
+10. <a id="ref-10"></a> Chris Richardson，[“Transactional Outbox”](https://microservices.io/patterns/data/transactional-outbox)（核验日期：2026-12-09；业务与Outbox同事务、Relay重复投递及消费幂等），Microservices.io，访问：2026-09-21。
 
 11. <a id="ref-11"></a> Apache RocketMQ，[“顺序消息”](https://rocketmq.apache.org/zh/docs/featureBehavior/03fifomessage/)，Apache RocketMQ 中文文档，访问：2026-09-21。
 
-12. <a id="ref-12"></a> [Redis，Redis Cluster specification，Hash tags](https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/)。
+12. <a id="ref-12"></a> [Redis，Redis Cluster specification，Hash tags](https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/)（核验日期：2026-12-09；滚动文档；多键同槽与hash tag）。
 
 13. <a id="ref-13"></a> Google SRE，[“Addressing Cascading Failures”](https://sre.google/sre-book/addressing-cascading-failures/)，*Site Reliability Engineering*，Google，2017。
 
 14. <a id="ref-14"></a> [周志明，《凤凰架构·分布式事务》，可靠事件队列与补偿事务](https://icyfenix.cn/architect-perspective/general-architecture/transaction/distributed.html)。
 
-15. <a id="ref-15"></a> Malcolm Featonby，[“Making Retries Safe with Idempotent APIs”](https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/)，Amazon Builders’ Library，访问：2026-09-21。
+15. <a id="ref-15"></a> Malcolm Featonby，[“Making Retries Safe with Idempotent APIs”](https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/)（核验日期：2026-12-09；调用方稳定请求标识与重复请求语义），Amazon Builders’ Library，访问：2026-09-21。
 
 16. <a id="ref-16"></a> Unmesh Joshi，[“Idempotent Receiver”](https://martinfowler.com/articles/patterns-of-distributed-systems/idempotent-receiver.html)，*Patterns of Distributed Systems*，Martin Fowler，2023。
 

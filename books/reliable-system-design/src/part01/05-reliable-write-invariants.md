@@ -573,9 +573,9 @@ flowchart TB
 
 6. <a id="ref-6"></a> Pat Helland, [“Life beyond Distributed Transactions: an Apostate’s Opinion”](https://www.cidrdb.org/cidr2007/papers/cidr07p15.pdf), *CIDR*, 2007。
 
-7. <a id="ref-7"></a> Stripe, [“Idempotent requests”](https://docs.stripe.com/api/idempotent_requests), Stripe API Reference。
+7. <a id="ref-7"></a> Stripe, [“Idempotent requests”](https://docs.stripe.com/api/idempotent_requests)（核验日期：2026-12-09；滚动API文档；同键请求的参数一致性）, Stripe API Reference。
 
-8. <a id="ref-8"></a> Oracle, [“InnoDB Transaction Isolation Levels”](https://dev.mysql.com/doc/refman/8.4/en/innodb-transaction-isolation-levels.html), *MySQL 8.4 Reference Manual*。
+8. <a id="ref-8"></a> Oracle, [“InnoDB Transaction Isolation Levels”](https://dev.mysql.com/doc/refman/8.4/en/innodb-transaction-isolation-levels.html)（核验日期：2026-12-09；按[Oracle 官方同版手册](https://docs.oracle.com/cd/E17952_01/mysql-8.4-en/innodb-transaction-isolation-levels.html)核对）, *MySQL 8.4 Reference Manual*。
 
 9. <a id="ref-9"></a> PingCAP, [“TiDB 事务隔离级别”](https://docs.pingcap.com/zh/tidbcloud/transaction-isolation-levels/), TiDB 文档中心。
 
@@ -587,6 +587,6 @@ flowchart TB
 
 13. <a id="ref-13"></a> Google SRE, [“Handling Overload”](https://sre.google/sre-book/handling-overload/), *Site Reliability Engineering*。
 
-14. <a id="ref-14"></a> Malcolm Featonby, [“Making retries safe with idempotent APIs”](https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/), Amazon Builders’ Library, 2021。
+14. <a id="ref-14"></a> Malcolm Featonby, [“Making retries safe with idempotent APIs”](https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/)（核验日期：2026-12-09；调用方稳定请求标识与重复请求语义）, Amazon Builders’ Library, 2021。
 
 15. <a id="ref-15"></a> [OpenTelemetry，Context propagation](https://opentelemetry.io/docs/concepts/context-propagation/)。
