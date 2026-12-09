@@ -35,7 +35,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-c437070a.js";
+            window.path_to_searchindex_js = "../searchindex-c7d61222.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-cb078a04.js"></script>
@@ -232,7 +232,7 @@
 <tr><td>创单峰值</td><td style="text-align: right">5,000 QPS</td><td>快照与权益冻结必须有明确幂等语义</td></tr>
 <tr><td>购物车行数</td><td style="text-align: right">P95 8 行，极端 50 行</td><td>组合优惠搜索要设上限，不能无限枚举</td></tr>
 <tr><td>规则数量</td><td style="text-align: right">单活动数百条，用户可见活动数十个</td><td>规则需预编译、分层过滤和版本化</td></tr>
-<tr><td>价格有效期</td><td style="text-align: right">固定价 30 分钟，供应商报价 1–5 分钟</td><td>支付前必须校验报价过期时间</td></tr>
+<tr><td>报价准入有效期</td><td style="text-align: right">固定价报价 30 秒，供应商报价 1–5 分钟</td><td>创单前校验；合同成立后的金额按订单快照校验</td></tr>
 <tr><td>资金误差</td><td style="text-align: right">不允许出现负价、超预算、分摊不闭合</td><td>金额整数化、组件审计和对账是硬约束</td></tr>
 <tr><td>用户体验</td><td style="text-align: right">结算页 P99 目标由业务设定，例如 300 ms</td><td>预算必须按依赖拆分，不能只给总超时</td></tr>
 </tbody>
@@ -648,6 +648,7 @@ Payable           = LineBase - PromotionDiscount - DeductionDiscount + Charges
 </table>
 </div>
 <p>券按活动后小计 <code>8,000:4,500</code> 分摊：先用整数乘除向下取整，再按余数从大到小分配剩余最小货币单位，同余数按稳定订单行 ID 决定。这个例子恰好得到 640 和 360。若在同一门槛下把券减免改成 1,001，初始分摊仍为 640 和 360，A 的余数较大，因此尾差 1 分分给 A，最终为 641 和 360；商品行应付为 7,359 和 4,140，加运费后为 11,999。分摊总和必须严格等于减免总额，计算中间乘积要检查整数溢出，不能用浮点舍入碰运气。</p>
+<p>退款额度把商品行与费用组件分开建预算：A=7,360、B=4,140、运费组件=500，原支付共12,000分。允许退运费的未履约整单退款分别占用三份额度，可退12,000；仅商品可退时上限11,500，不能因商品额度不足而漏掉合法费用，也不能把运费伪装成商品。每笔成功及在途退款同时占用原支付和对应商品/费用预算，费用可退条件随合同规则版本保存。</p>
 <p>本案例另假设单独退 B 且无需重评券门槛，原订单运费不退，则退款商品金额读取原分摊后的 4,140，而不是按当前活动重新计算。若业务要求部分退款重新评估资格，应产生有依据的逆向调整组件，不覆盖原始快照。所有规则都要阻止优惠超过适用范围，确保行与订单金额守恒且应付不为非法负数。</p>
 <h3 id="1432-计算管线分摊与退款"><a class="header" href="#1432-计算管线分摊与退款">14.3.2 计算管线、分摊与退款</a></h3>
 <p>计算管线需要输出可解释结果，分摊还要保证逆向可执行。某行退款以原支付分摊为上限，超过上限的业务补偿另立凭证。若重评门槛引入追补，应先明确用户确认和资金路径，不能直接篡改原行金额。</p>
@@ -678,6 +679,8 @@ tail = D - Σallocated_i
 按余数降序、稳定行 ID 打破平局，给前 tail 个仍有容量的适用行各加一单位
 </code></pre>
 <p>分配算法和稳定行身份应随快照保存。例如四行各一分、抵扣三分时，三行各承担一分，第四行不抵扣。多币种、零金额赠品、负向组件和跨店铺券都要覆盖测试。分摊结果应满足：所有行分摊之和等于订单优惠；每行分摊不超过适用金额；平台和商家出资分摊之和等于总优惠；退款按原组件和原分摊恢复，而不是重新按当前行金额计算。</p>
+<p><strong>二维分摊先固定边际，再求满足约束的整数流。</strong> 订单行优惠总额是行边际，出资方承诺是列边际，两者合计必须相等。将允许承担某行的出资方连边，容量取该组合剩余额度；源到各行容量为行边际，各出资方到汇容量为列边际。按稳定行 ID、出资方 ID 的顺序逐次寻找增广路，沿路推送整数瓶颈量，并保留反向边以纠正先前选择，直到全部需求流满足或找不到路。整数容量保证结果为整数，成功时行列边际都严格满足；有多解时使用固定邻接顺序得到可重放结果。若还要求最接近比例权重，应另定义有理数代价和确定性最小费用流规则，不把任意可行解称为比例最优。无路而需求未满足则明确拒绝当前组合并请求重选，不能给禁止组合分摊来凑数。</p>
+<p>例如两行各承担 1 分、平台和商家各出 1 分，四格独立四舍五入会破坏边际。固定按 A/B 行、平台/商家排序，可行结果为 A→平台1、B→商家1；若平台只可承担 A、商家也只可承担 A，B 没有合法入流，组合不可行。算法版本、边际、资格边和最终整数矩阵一起写快照，退款读取原矩阵而非重新取整。</p>
 <p>常见错误包括：先四舍五入每一行导致总额多一分；把运费按商品金额分摊却没有记录配送维度；商品数量减少后重新算历史优惠；合并订单行后丢失原 <code>component_id</code>。这些问题看起来是金额细节，实际会扩散到发票、结算、退款、客服和财务对账。</p>
 <h3 id="1433-领域代码与场景计算器"><a class="header" href="#1433-领域代码与场景计算器">14.3.3 领域代码与场景计算器</a></h3>
 <p>场景计算器共享金额组件和不变量，但可以选择不同依赖及失败策略。展示场景可返回标记为部分的结果，交易计算器必须对缺少基础价、币种或资格证据明确失败；共享代码不能抹平这一区别。</p>
@@ -864,6 +867,7 @@ CreateSnapshot(quote, reservations, idempotency_key) -&gt; snapshot_id
 ConfirmBenefits(order_id, reservation_ids, idempotency_key) -&gt; consumed
 ReleaseBenefits(order_intent_id, bound_order_id?, reservation_ids, idempotency_key) -&gt; released
 </code></pre>
+<p>本书统一 <code>quote_id</code> 为计价域生成的报价身份，<code>snapshot_id</code> 为计价域生成的不可变价格快照身份；<code>price_snapshot_id</code> 是订单侧对该快照的引用。<code>price_token</code> 是带身份、摘要、作用域和有效期的签名表示，不能与规则版本 <code>price_version_id</code> 混为一物。结算负责组合凭证和编排，不重新计算另一份权威价格；订单在本地事务接受并保存合同金额及快照摘要。报价在首次创单时校验有效期，合同成立后按约定支付窗口核对合同金额，不因预览报价过期而重算已接受订单。供应商限时报价是否延长到支付仍须单独约定，不能把其拒绝规则套给全部固定价合同。</p>
 <p><code>EvaluateBenefits</code> 不修改券和预算，适合 PDP、购物车和结算预览；<code>ReserveBenefits</code> 才产生冻结记录，以稳定的 <code>order_intent_id</code> 标识原始交易意图；正式 <code>order_id</code> 在创单成功后绑定。<code>CalculateQuote</code> 需要把营销返回的拒绝原因结构化，例如 <code>expired</code>、<code>threshold_not_met</code>、<code>scope_mismatch</code>、<code>quota_exhausted</code>、<code>risk_rejected</code>，不能只返回“优惠不可用”。结构化原因可以用于页面提示、运营分析和客服解释。</p>
 <p><a id="resource-handoff"></a>
 <strong>预占归属交接契约。</strong> 本章的营销参与方按 <code>reservation_id</code> 保存不可变的原始 <code>order_intent_id</code>，并单独保存可为空的 <code>bound_order_id</code>。原始意图贯穿冻结、查单和失败恢复，绑定只增加正式订单引用。签名校验可证明凭证来源与内容完整性，资源是否仍有效必须由参与方查询和条件迁移裁决。</p>
@@ -1011,7 +1015,7 @@ flowchart LR
 <li>获取各行基础报价并检查报价有效期；</li>
 <li>评估营销候选，过滤资格不满足和预算不足的权益；</li>
 <li>选择合法优惠组合，生成组件和初步分摊；</li>
-<li>冻结券、积分、营销预算和必要的商品库存；</li>
+<li>先按原意图预占商品库存，再冻结券、积分和营销预算；</li>
 <li>在冻结结果和价格组件都成功后写入价格快照；</li>
 <li>创建资源准备中的订单，保存快照与预占引用，可靠推进参与方绑定；</li>
 <li>必要绑定已确认且资源仍有效时条件推进可支付，再由支付域生成支付单，金额来自快照。</li>
@@ -1038,19 +1042,19 @@ sequenceDiagram
   M--&gt;&gt;P: 合法权益、组合候选、拒绝原因
   P--&gt;&gt;C: quote + components + request_fingerprint
   C-&gt;&gt;C: 保存确认意图、输入指纹与待执行步骤
-  C-&gt;&gt;M: ReserveBenefits(order_intent_id, idempotency_key)
-  M--&gt;&gt;C: reservation_ids
   C-&gt;&gt;I: ReserveStock(order_intent_id)
   I--&gt;&gt;C: stock_reservation_id
+  C-&gt;&gt;M: ReserveBenefits(order_intent_id, idempotency_key)
+  M--&gt;&gt;C: reservation_ids
   C-&gt;&gt;P: CreateSnapshot(quote, reservations)
   P--&gt;&gt;C: snapshot_id, payable
   C-&gt;&gt;O: CreateOrder(order_intent_id, snapshot_id, payable)
   O--&gt;&gt;C: order_id(RESOURCE_PREPARING)
-  C-&gt;&gt;M: BindBenefits(order_intent_id, order_id, reservation_ids)
-  M--&gt;&gt;C: 已绑定且仍有效
-  C-&gt;&gt;I: BindStock(order_intent_id, order_id, stock_reservation_id)
-  I--&gt;&gt;C: 已绑定且仍有效
-  C-&gt;&gt;O: 请求确认资源就绪
+  O-&gt;&gt;M: BindBenefits(order_intent_id, order_id, reservation_ids)
+  M--&gt;&gt;O: 已绑定且仍有效
+  O-&gt;&gt;I: BindStock(order_intent_id, order_id, stock_reservation_id)
+  I--&gt;&gt;O: 已绑定且仍有效
+  Note over O: 订单事务持久保存绑定Outbox并接管恢复
   O-&gt;&gt;O: 核验必要绑定及有效期，CAS推进PENDING_PAYMENT
   alt 资源就绪且订单仍可支付
     O--&gt;&gt;C: 支付资格
@@ -1088,7 +1092,7 @@ sequenceDiagram
 </tbody>
 </table>
 </div>
-<p>幂等键应该绑定业务动作，而不是只绑定 HTTP 请求。比如 <code>reserve_coupon:{order_intent_id}</code>、<code>confirm_points:{order_id}</code>、<code>payment_callback:{payment_event_id}</code>。Stripe API v1 会校验同一有效幂等键关联的请求参数，参数不一致时报错。<a href="#ref-15">[15]</a> 本例也核对动作、金额、币种与权益身份，避免另一次预占被旧请求的成功结果掩盖。</p>
+<p>幂等键应该绑定业务动作，而不是只绑定 HTTP 请求。比如 <code>reserve_coupon:{order_intent_id}:{demand_line_id}:{business_generation}</code>、<code>BENEFIT_CONFIRM:{reservation_id}</code>、<code>payment_callback:{payment_event_id}</code>。Stripe API v1 会校验同一有效幂等键关联的请求参数，参数不一致时报错。<a href="#ref-15">[15]</a> 本例也核对动作、金额、币种与权益身份，避免另一次预占被旧请求的成功结果掩盖。</p>
 <p><a id="1366-支付校验与用户确认"></a>
 <a id="1466-支付校验与用户确认"></a>
 支付校验至少比较四项：订单快照应付金额、支付单创建金额、渠道回调金额、币种。对于多支付方式、部分支付和合并支付，要定义快照粒度：是整单快照，还是每个支付子单一份快照。支付成功并不自动代表所有权益都已经消费，订单状态推进和营销确认可以异步，但订单对用户必须有明确的“支付处理中”状态，避免前端重复提交。</p>

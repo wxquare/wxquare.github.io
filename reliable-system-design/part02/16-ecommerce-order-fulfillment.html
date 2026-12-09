@@ -35,7 +35,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-c437070a.js";
+            window.path_to_searchindex_js = "../searchindex-c7d61222.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-cb078a04.js"></script>
@@ -271,15 +271,33 @@ erDiagram
 <p><a id="1514-订单状态机与不变量"></a></p>
 <h3 id="1622-订单状态机与不变量"><a class="header" href="#1622-订单状态机与不变量">16.2.2 订单状态机与不变量</a></h3>
 <p>订单状态机要先区分“用户可见主状态”和“内部协作状态”。例如库存预占失败、支付渠道处理中、物流回调重复等情况，未必都需要新增一个用户可见状态，但必须在内部事件和诊断字段中留下痕迹。</p>
+<p><a id="transaction-contract"></a>
+<strong>跨章交易协议与身份边界。</strong> 本书默认讨论预付交易：先持久受理意图，再准备报价、按库存后营销的顺序预占，结算向订单域提交创单命令；订单事务保存唯一订单、合同快照与绑定 Outbox，订单域接管 Bind 和后续恢复。只有全部必要绑定确认且资源有效，才开放支付。预分配 <code>order_no</code> 可以作为 <code>order_intent_id</code> 的稳定表示，但候选号存在不表示订单已经提交；二者映射在首次受理时固化。资源预占身份由原意图、需求行、资源及授权业务轮次确定，重试、Worker 接管和执行 Run 变化都不产生新轮次。库存与营销可以采用其他顺序，但必须另列依赖、部分成功和补偿顺序，不能把变体混入本章默认时序。 <code>submit_token</code> 是提交凭证，可直接表示原意图或通过唯一映射引用它；数据库最终约束是租户/动作作用域内的 order_intent_id 唯一。后文 token 与预分配订单号是两种适配表示，不能各自分配第二个可独立创单身份。</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>对象 / 决策</th><th>权威所有者与提交证据</th><th>允许推进与禁止行为</th></tr>
+</thead>
+<tbody>
+<tr><td>提交意图</td><td>订单域受理记录；租户、动作、意图唯一，绑定参数指纹</td><td>结算发起；同键同参返回原进度，同键异参拒绝；Redis 资格只是减压，丢失不解除数据库唯一约束</td></tr>
+<tr><td>资源准备</td><td>库存/营销各自预占事实；订单保存资源引用、绑定结果与恢复入口</td><td>创单前由结算持久编排接管，订单提交后按交接证据转给订单；任一时刻均有接手者</td></tr>
+<tr><td>订单 <code>RESOURCE_PREPARING</code></td><td>已提交订单与绑定 Outbox；尚未取得全部资源绑定证据</td><td>订单推进 Bind/查询/关闭，不支付、不履约</td></tr>
+<tr><td>订单 <code>CLOSING</code></td><td>不可逆的停止成交决定、版本与补偿 Outbox</td><td>禁止新支付和履约，重试/查询必要资源释放；全部必要清理得到证据后进 <code>CLOSED</code></td></tr>
+<tr><td>支付意图 / 渠道尝试</td><td>支付域的意图、独立尝试和追加式渠道资金观察</td><td>意图停止不证明未扣款；迟到扣款转退款或待核查，不能重新取得已释放资源</td></tr>
+<tr><td>支付后动作</td><td>已支付合同、资源 Confirm 结果与履约命令</td><td>先满足履约必需的确认事实，再发货/发码；通知传输成功不代替事实提交</td></tr>
+</tbody>
+</table>
+</div>
+<p><code>PAYMENT_SUCCEEDED_ORDER_PENDING</code> 是资金事实已到、订单投影待推进的异常查询分类，不是覆盖订单主状态的新枚举；履约、支付、退款进度分别查询。状态机、事件和 API 结果也不混用：例如 <code>InventoryReleased</code> 表示库存域已提交释放事实的事件，<code>RECONCILE_REQUIRED</code> 表示仍待核查的预占状态，后者不能冒充前者。</p>
 <p>标准实物订单可以抽象为：</p>
-<pre><code class="language-text">CREATED -&gt; PENDING_PAYMENT -&gt; PAID -&gt; FULFILLING -&gt; SHIPPED
-    |            |             |          |             |
-    |            |             |          |             +--&gt; DELIVERED
-    |            |             |          +----------------&gt; FULFILLMENT_FAILED
-    |            |             +---------------------------&gt; REFUNDING
-    |            +------------------------------------------&gt; CLOSED
-    +-------------------------------------------------------&gt; CANCELED
+<pre><code class="language-text">CREATED -&gt; RESOURCE_PREPARING -&gt; PENDING_PAYMENT -&gt; PAID -&gt; FULFILLING -&gt; SHIPPED -&gt; DELIVERED
+   |                |                 |              |
+   +-&gt; CANCELED     +-&gt; CLOSING &lt;------+              +-&gt; REFUNDING
+                            |
+                            +-&gt; CLOSED
+FULFILLING -&gt; FULFILLMENT_FAILED
 </code></pre>
+<p><code>CANCELED</code> 仅表示尚无需清理资源的早期撤销；已持有预占的取消统一经 CLOSING。DELIVERED 是本例交付完成态，售后通过独立单据推进，不把售后完结混成一个重复的 COMPLETED 订单态。</p>
 <p>不同商品类型可以复用 <code>CREATED</code>、<code>PENDING_PAYMENT</code>、<code>PAID</code>、<code>REFUNDING</code> 等公共状态，再由履约子状态表达“待发码、已发码、已核销、已预约、已入住”等差异。状态迁移必须由事件和前置条件驱动，而不是由任意接口直接写字符串。建议为每条迁移记录：<code>from_state</code>、<code>event_id</code>、<code>event_type</code>、<code>actor</code>、<code>occurred_at</code>、<code>reason_code</code> 和 <code>to_state</code>。</p>
 <p>至少要维护以下不变量：</p>
 <ol>
@@ -792,7 +810,7 @@ reconciler -&gt; query status and compensate
 </li>
 <li><strong>方案 C：由结算服务构建快照，订单中心只负责落库</strong>
 <ul>
-<li>结算服务在提交订单前，本来就已经拿到了：</li>
+<li>结算服务在提交订单前，本来就已经拿到了商品证据、计价域不可变价格快照与履约引用；它组合的是订单 SnapshotDTO，不另造权威价格：</li>
 <li>商品静态信息</li>
 <li>价格明细和优惠分摊结果</li>
 <li>履约承诺与交付上下文</li>
@@ -1057,13 +1075,14 @@ sequenceDiagram
 <p><a id="1522-支付状态机渠道通知与验签"></a></p>
 <p><a id="1642-支付状态机渠道通知与验签"></a>
 支付单可以使用独立于订单主状态的状态机：</p>
-<pre><code class="language-text">INIT -&gt; REQUIRES_ACTION -&gt; PROCESSING -&gt; SUCCEEDED
-  |          |                 |             |
-  |          |                 |             +--&gt; REFUNDING -&gt; REFUNDED
-  |          |                 +----------------&gt; FAILED
-  |          +----------------------------------&gt; CANCELED
-  +---------------------------------------------&gt; EXPIRED
+<pre><code class="language-text">支付意图: INIT -&gt; REQUIRES_ACTION -&gt; PROCESSING -&gt; SUCCEEDED
+           |          |                |
+           +----------+----------------+-&gt; TERMINATED (reason=EXPIRED/CANCELED)
+渠道尝试: INIT -&gt; PROCESSING -&gt; SUCCEEDED / FAILED
+资金观察: 追加扣款/退款事实，不因意图TERMINATED而丢弃迟到扣款
+退款进度: NONE -&gt; PARTIAL -&gt; FULL；在途金额另计 pending_refund_amount
 </code></pre>
+<p>EXPIRED/CANCELED 是停止新尝试的意图原因，不是“渠道永远不会扣款”的资金终态。已终止意图下仍可登记迟到成功的原渠道尝试，并产生退款/核查责任；不把意图重新开放支付。PROCESSING 的终止必须保存对各在途尝试的处置依据。单笔退款有独立状态机，支付成功事实不因第一笔部分退款而变成“全额已退”。</p>
 <p>Adyen 建议验证通知真实性，将事件持久化至数据库或队列，及时返回成功响应，再异步处理业务逻辑。<a href="#ref-12">[12]</a> 本例在异步处理中检查商户、环境、订单、金额以及渠道约定的时间条件，按渠道通知身份去重，再依据渠道流水、订单状态和版本推进，将回调摘要关联到标准事件。通知接收成功与资金状态已推进可以分别查询。</p>
 <p>回调可能重复、乱序或迟到，因此状态迁移需要定义优先级。例如 <code>SUCCEEDED</code> 已经成立后，迟到的 <code>PROCESSING</code> 只能记录为过时事件，不能把支付单退回处理中；已退款的支付单收到重复退款通知，只能幂等确认。每个渠道适配器负责将渠道状态翻译为内部语义，订单中心不应感知支付宝、微信、银行卡或钱包渠道的原始枚举。</p>
 <p><strong>渠道路由不是简单的支付方式映射</strong></p>
@@ -1151,7 +1170,7 @@ sequenceDiagram
 <h3 id="1643-失败超时关闭与资源确认"><a class="header" href="#1643-失败超时关闭与资源确认">16.4.3 失败、超时关闭与资源确认</a></h3>
 <p>关闭订单、确认库存和处理支付失败可能并发发生。以下分支共同接受支付事实和资源状态约束，超时先进入核查，确认无法履约的已支付订单再进入退款或人工处置。</p>
 <p>本章将三个事件分开处理。<code>PaymentAttemptFailed</code> 只终结一次渠道尝试，支付意图仍可在有效期内继续，订单不能据此立即释放资源。<code>PaymentResultUnknown</code> 表示支付域尚未取得可信结果，禁止通过新尝试绕过原尝试核查。<code>PaymentIntentTerminated</code> 表示支付域已停止该意图下新增尝试，并记录既有尝试的处理依据；它可以来自明确未付款的终止，也可以来自业务约定的到期裁决，后者仍须持续查明渠道资金事实。</p>
-<p>关闭订单与消费支付成功事件使用订单同一版本守卫：成功先提交时，关闭命令不得覆盖已支付合同；关闭先提交时，迟到成功转入退款或人工收敛，不重新夺回已释放资源。资源所有者还需以预占状态裁决 Confirm 与 Release，订单事件不能绕过该守卫。支付意图到期也不能证明渠道未扣款；无法确认时，按约定续占或停止成交并保留待查记录，订单负责人对最终处置负责。只有未确认的预占可以释放，已确认资源按售后规则逆向处理。</p>
+<p>关闭订单与消费支付成功事件使用订单同一版本守卫：成功先提交时，关闭命令不得覆盖已支付合同；关闭先提交进入 CLOSING 并禁止成交时，迟到成功转入退款或人工收敛，不重新夺回已释放资源。资源所有者还需以预占状态裁决 Confirm 与 Release，订单事件不能绕过该守卫。支付意图到期也不能证明渠道未扣款；无法确认时，按约定续占或停止成交并保留待查记录，订单负责人对最终处置负责。只有未确认的预占可以释放，已确认资源按售后规则逆向处理。</p>
 <p><a id="1645-场景四支付失败与超时回滚时序图"></a></p>
 <p>图 16-7：支付尝试失败且意图仍有效时，订单继续待支付。结果未知时支付服务按原尝试查单，意图终止后订单才条件关单并申请释放资源。</p>
 <pre class="mermaid">
@@ -1174,7 +1193,8 @@ sequenceDiagram
         O-&gt;&gt;O: 等待或启动约定的到期裁决
     else PaymentIntentTerminated
         PAY--&gt;&gt;O: 意图终止及终止依据
-        O-&gt;&gt;O: 条件关闭订单并写补偿Outbox
+        O-&gt;&gt;O: CAS进入CLOSING，写关闭决定与补偿Outbox
+        Note over O,IV: 必要资源清理确认后才进入CLOSED
         O-&gt;&gt;IV: 按预占身份申请释放
         O-&gt;&gt;MK: 按权益预占身份申请释放
         O-&gt;&gt;AS: 按冻结身份申请解冻
@@ -1183,7 +1203,7 @@ sequenceDiagram
 
 <p><a id="1526-支付成功后的确认履约和库存确认"></a></p>
 <p><a id="1646-支付成功后的确认履约和库存确认"></a>
-支付成功并不意味着所有下游事实已完成。订单中心收到支付成功后，通常需要依次或并行触发：库存 <code>Confirm</code>、营销权益确认、履约创建、发票或会员权益发放。这个阶段的关键是让每个动作都具备幂等键和可查询结果：</p>
+支付成功并不意味着所有下游事实已完成。订单中心收到支付成功后，可并行推进库存 <code>Confirm</code>、营销权益确认和非交付准备；发货、发码或会员权益实际发放必须等待其所需确认事实，发票另按业务规则推进。这个阶段的关键是让每个动作都具备幂等键和可查询结果：</p>
 <div class="table-wrapper">
 <table>
 <thead>
@@ -1480,9 +1500,9 @@ flowchart LR
 
 <p><a id="1529-退款状态与逆向交易"></a></p>
 <h3 id="1661-退款状态与逆向交易"><a class="header" href="#1661-退款状态与逆向交易">16.6.1 退款状态与逆向交易</a></h3>
-<p>退款需要单独的退款单、退款项和退款状态机。创建退款时先读取订单快照和支付事实，在原支付和订单行两级分别计算剩余额度：原实付分摊减已成功退款、减仍在途的退款占用。受理时按退款身份与请求指纹去重。所有写者在同一事务先锁该支付的额度行，再按订单行标识排序锁定本次涉及的额度行，用锁内当前值检查两级余额；任一上限不足则整体拒绝，不保留部分占用或渠道待发指令。通过后同时占用两级额度并写入退款单与待发指令，提交后才调用渠道。不同退款号也争用同一支付额度行，不能用普通一致性读代替锁内检查。渠道结果未知持续占用，确认成功将占用转为已退，明确终止且不会再执行才释放。例如假设原实付一百元，第一笔七十元仍在途，第二笔最多可占用三十元。一个支付单允许多次部分退款，但每一笔退款都必须有业务原因、申请人、订单项分摊和渠道退款幂等键。</p>
+<p>退款需要单独的退款单、退款项和退款状态机。创建退款时先读取订单快照和支付事实，在原支付和商品行/订单级费用组件两级分别计算剩余额度：原实付分摊减已成功退款、减仍在途的退款占用。受理时按退款身份与请求指纹去重。所有写者在同一事务先锁该支付的额度行，再按商品行/费用组件的稳定标识排序锁定本次涉及的额度行，用锁内当前值检查两级余额；任一上限不足则整体拒绝，不保留部分占用或渠道待发指令。通过后同时占用两级额度并写入退款单与待发指令，提交后才调用渠道。不同退款号也争用同一支付额度行，不能用普通一致性读代替锁内检查。渠道结果未知持续占用，确认成功将占用转为已退，明确终止且不会再执行才释放。例如假设原实付一百元，第一笔七十元仍在途，第二笔最多可占用三十元。一个支付单允许多次部分退款，但每一笔退款都必须有业务原因、申请人、订单项分摊和渠道退款幂等键。</p>
 <p>退款状态可以简化为 <code>REQUESTED -&gt; PROCESSING -&gt; SUCCEEDED / FAILED</code>。成功、终止释放都按退款号与当前仍占用的阶段做条件迁移，同一事务结转支付及行级额度；重复终态通知不再移动余额。可重试异常留在处理中并保留占用，只有确认不可再执行才进入终止失败。释放后如需重新办理，须新申请并重新核验额度。<code>FAILED</code> 不代表原支付失败，而只代表本次逆向动作未完成；渠道未给出终态时，保留原动作身份，进入主动查询和对账队列。退款成功后，支付域发布退款事实，订单售后域再决定是否把库存、优惠、积分、赠品或履约任务回补。支付系统不应因为退款成功就自行把订单改成“已取消”。</p>
-<p>回冲营销资金和平台补贴时，需要依据下单时的分摊快照计算各方金额。规则后来即使有变，也不影响这笔订单原有的分摊。比如用户当时使用平台券、商家券和余额共同支付，部分退款时应先明确退款对象是某个订单项还是整单比例，再根据原始资金来源计算各方应回收或承担的金额。金额分摊、舍入和最小货币单位必须在退款创建时冻结，否则多次部分退款会出现累计误差或补贴被重复退回。</p>
+<p>回冲营销资金和平台补贴时，需要依据下单时的分摊快照计算各方金额。规则后来即使有变，也不影响这笔订单原有的分摊。比如用户当时按平台券、商家券减免后使用余额和渠道资金支付，部分退款时应先明确退款对象是某个订单项还是整单比例，再根据原始资金来源计算各方应回收或承担的金额。金额分摊、舍入和最小货币单位必须在退款创建时冻结，否则多次部分退款会出现累计误差或补贴被重复退回。</p>
 <div class="table-wrapper">
 <table>
 <thead>
@@ -1532,7 +1552,8 @@ sequenceDiagram
 </pre>
 
 <h2 id="167-完整案例与故障对账治理"><a class="header" href="#167-完整案例与故障对账治理">16.7 完整案例与故障、对账治理</a></h2>
-<p>贯穿案例中，订单 <code>order-hotel-1</code> 消费凭证 <code>checkout-hotel-1</code>，保存商品版本 3、两晚预占和报价 <code>quote-hotel-1</code>，支付单 <code>pay-hotel-1</code> 确认人民币 450 元。假设第二晚允许免费单独取消，优惠保持原分摊且不重算门槛，退款单 <code>refund-hotel-1</code> 引用该晚已分摊的 180 元，两晚支付后均已 Confirm，第二晚按独立售后逆向操作进入 REFUNDED 并恢复可售量；第一晚保持 CONFIRMED，净支付和剩余履约金额均为 270 元。支付所有者查询渠道确认退款，订单所有者核对退款状态，库存所有者核对售后回补流水；重复回调按渠道流水与退款单去重，不增加退款额或重复回补。若渠道结果未知，展示退款处理中并查询原退款单，不能另建退款。</p>
+<p>酒店案例另保存售卖方案、逐晚价格和连住资格；这些销售条件不一定对应独立实物库存池。同一房晚被不同 Rate Plan 共用时，仍争用同一物理资源格，不能仅在 key 加方案后各自出售整份数量。供应商须最终确认时，履约子状态使用 PENDING_SUPPLIER / CONFIRMED / REJECTED，界面明确“预订待确认”；支付授权/扣款时机与拒绝后的退款责任在合同中单列，不把支付成功直接显示为酒店已确认。</p>
+<p>贯穿案例中，订单 <code>order-hotel-1</code> 消费凭证 <code>checkout-hotel-1</code>，保存商品版本 3、两晚预占和报价 <code>quote-hotel-1</code>，支付单 <code>pay-hotel-1</code> 确认人民币 450 元。假设第二晚允许免费单独取消，优惠保持原分摊且不重算门槛，退款单 <code>refund-hotel-1</code> 引用该晚已分摊的 180 元，两晚支付后均已 Confirm，第二晚的独立售后回补操作进入 REFUNDED 并按领域规则恢复可售量，原预占仍为 CONFIRMED；第一晚保持 CONFIRMED，净支付和剩余履约金额均为 270 元。支付所有者查询渠道确认退款，订单所有者核对退款状态，库存所有者核对售后回补流水；重复回调按渠道流水与退款单去重，不增加退款额或重复回补。若渠道结果未知，展示退款处理中并查询原退款单，不能另建退款。</p>
 <p>图 16-14：按关联标识查询事实，再选择重试、补偿或人工。</p>
 <pre class="mermaid">
 flowchart LR
@@ -1745,7 +1766,7 @@ paid_orders   = orders × c_p
 <pre><code class="language-sql">CREATE TABLE `outbox` (
     `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
     `message_id` VARCHAR(64) NOT NULL COMMENT '全局唯一消息ID',
-    `biz_type` VARCHAR(32) NOT NULL COMMENT '业务类型：INVENTORY_CONFIRM、MARKETING_CONFIRM 等',
+    `biz_type` VARCHAR(32) NOT NULL COMMENT '业务类型：INVENTORY_CONFIRM、BENEFIT_CONFIRM 等',
     `biz_key` VARCHAR(64) NOT NULL COMMENT '操作唯一键，如本次库存预占号或退款号',
     `payload` JSON NOT NULL COMMENT '消息体',
     `status` VARCHAR(20) NOT NULL DEFAULT 'PENDING' COMMENT 'PENDING/PROCESSING/SUCCESS/FAILED/DEAD',

@@ -35,7 +35,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-c437070a.js";
+            window.path_to_searchindex_js = "../searchindex-c7d61222.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-cb078a04.js"></script>
@@ -182,6 +182,7 @@
 <p><strong>本章结论</strong>：搜索和购物车帮助用户选择，结算把价格、资格与资源逐一验证为有限期凭证。提交超时时按原意图查单，只有订单接管必要资源后才能开放支付。</p>
 </blockquote>
 <h2 id="151-问题定义与展示承诺边界"><a class="header" href="#151-问题定义与展示承诺边界">15.1 问题定义与展示、承诺边界</a></h2>
+<p>本章的场景序号在各业务主题内解释，引用以完整节号为准；购物车、详情与结算的“场景一/二”不表示同一条全局流水线。</p>
 <h3 id="1511-用户旅程与承诺升级"><a class="header" href="#1511-用户旅程与承诺升级">15.1.1 用户旅程与承诺升级</a></h3>
 <p>浏览、加购、结算和创单对应逐步收紧的业务承诺。前一步返回的候选信息不能替后一步裁决，因此应沿用户动作识别需要重新确认的事实和拒绝条件。</p>
 <p><a id="1411-搜索与导购找商品"></a>
@@ -560,7 +561,7 @@ flowchart LR
 </thead>
 <tbody>
 <tr><td>标题、副标题、主图、品牌、类目、属性标签</td><td>搜索中心 / ES</td><td>这些字段参与检索、过滤、聚合或高频展示，适合做索引骨架。</td></tr>
-<tr><td>上下架状态、可搜状态</td><td>搜索中心 / ES 过滤</td><td>必须在搜索阶段先过滤掉不可售对象，避免返回无意义结果。</td></tr>
+<tr><td>上下架状态、可搜状态</td><td>ES 初筛 + 商品域 Hydrate 校验</td><td>索引可能滞后；Hydrate 比较生命周期/内容各自版本，已下架或封禁则过滤/标记，不拿库存版本比较商品版本。</td></tr>
 <tr><td>销量、评分、热度等排序因子</td><td>搜索中心 / ES</td><td>直接用于粗排或综合排序，允许弱一致。</td></tr>
 <tr><td>实时到手价、会员价、促销价</td><td>计价中心 / 商品中心 Hydrate</td><td>高敏感、高频变化，列表允许短暂滞后，但展示时最好用实时结果覆盖。</td></tr>
 <tr><td>绝对库存数、紧张库存文案</td><td>库存中心 Hydrate</td><td>属于高频高并发变化字段，不能让 ES 承担绝对数写入。</td></tr>
@@ -592,6 +593,7 @@ flowchart LR
 <p><strong>搜索结果页的 Hydrate 编排为什么不是纯串行，也不是无脑全并行</strong></p>
 <p>Hydrate 层最容易被低估的一个问题是：<strong>下游依赖到底应该串行调用，还是并行调用</strong>。</p>
 <p>假设商品、库存、营销和计价四次 RPC 串行执行，且各自平均耗时 20 ms，调用耗时之和平均为 80 ms，另需计入本地处理。若某次请求有一段耗时 90 ms、其余三段各耗时 20 ms，该次调用合计 150 ms。超过这一时长的概率和端到端 P99，需用同一批请求的完整链路测量。</p>
+<p>在各次调用均取20ms的教学假设下，下面依赖图为 max(20,20)+20+20=60ms，相比80ms少25%；这不是完整端到端 P99 或实测收益。</p>
 <p>更稳妥的工程实践通常不是”全串行”，也不是”无脑全并行”，而是<strong>带依赖关系的半并行编排</strong>：</p>
 <ol>
 <li><strong>第一阶段并行</strong>
@@ -622,7 +624,7 @@ flowchart LR
 <ul>
 <li><code>max(商品中心, 库存中心) + 营销中心 + 计价中心</code></li>
 </ul>
-<p>而不是四段简单相加。所以它通常仍然明显优于”商品 -&gt; 库存 -&gt; 营销 -&gt; 计价”的纯串行模式，同时又不会像”盲目全并行”那样把前置依赖关系搞乱。</p>
+<p>而不是四段简单相加。在上述20ms假设下节省25%的下游等待时间，相比”商品 -&gt; 库存 -&gt; 营销 -&gt; 计价”的纯串行模式有明确但有限的收益，同时又不会像”盲目全并行”那样把前置依赖关系搞乱。</p>
 <p>如果业务继续追求更低的列表页延迟，还可以进一步演进到<strong>近似全并行</strong>：在计价中心和营销中心内部也冗余一份极简的商品基础信息，例如：</p>
 <ul>
 <li><code>item_id -&gt; 类目</code></li>
@@ -776,8 +778,9 @@ flowchart LR
 <blockquote>
 <p><strong>将展示骨架与动态字段隔离。可选依赖超时后返回仍有依据的字段并标记缺失；商品身份或禁售信息无法核对时可以停止展示或关闭提交入口。</strong></p>
 </blockquote>
+<p>本例展示缓存 TTL 假设为30秒，新鲜度是另行测量的 SLO，不能仅凭 TTL 承诺封禁必在30秒全网生效：已打开页面、CDN与客户端缓存还有传播窗口。封禁/下架提交后发带生命周期版本的失效事件；动态接口核验权威状态，失败则关闭购买入口或停止敏感内容展示。CDN 骨架始终只是可缓存展示，不能授权成交。合规要求立即停止内容曝光时，需要边缘拒售/访问屏障和确认机制，不能沿用本例的陈旧展示模式。</p>
 <p><strong>搜索与详情的一致性边界怎么定</strong></p>
-<p>第 2 节已经给出了整体一致性分层，这里把结论聚焦到搜索和详情内部：</p>
+<p>第 15.1.6 节已经给出了整体一致性分层，这里把结论聚焦到搜索和详情内部：</p>
 <div class="table-wrapper">
 <table>
 <thead>
@@ -825,7 +828,7 @@ flowchart LR
 <li><strong>局部降级</strong>：超时后按字段维度降级（如计价超时不阻断整个卡片，只用基础价兜底），而不是整页失败。</li>
 <li><strong>热点缓存</strong>：热点商品在本地缓存和 Redis 里保护下游不被击穿。</li>
 </ul>
-<p>这些技术和 3.6 的场景三时序图互相呼应，形成”文字说明原则 + 图说明流程”的对照。</p>
+<p>这些技术和 15.2.4 的详情页场景时序图互相呼应，形成”文字说明原则 + 图说明流程”的对照。</p>
 <p><strong>为什么酒店要单独作为特殊场景处理</strong></p>
 <p>普通实物电商商品，信息变更以商品本身为主（价格、库存、活动）。但酒店天然带有 <strong>日期维度</strong> 与 <strong>用户上下文</strong>。同一家酒店，在不同入住日、房型、会员等级和连住天数下，真实价格和真实可售状态都可能完全不同。这意味着：</p>
 <ul>
@@ -908,6 +911,7 @@ sequenceDiagram
     H-&gt;&gt;MK: 基于商品信息批量取活动标签
     Note over H,MK: 营销结果返回后，Hydrate 才能继续向计价中心发起最后一个下游请求
     H-&gt;&gt;PR: 基于商品信息 + 营销结果批量取展示价（最后请求）
+    H-&gt;&gt;H: 按权威商品状态过滤/标记陈旧索引项，保留新鲜度
     H--&gt;&gt;S: 合并卡片 DTO
     S--&gt;&gt;FE: 搜索 / 导购结果
 </pre>
@@ -942,13 +946,14 @@ sequenceDiagram
     Note over D,FL: 第一层：静态骨架（商品正式态 + 履约规则）
     D-&gt;&gt;P: 获取正式商品契约 / 履约规则
     P--&gt;&gt;D: 商品静态契约
-    D-&gt;&gt;FL: 获取配送时效 / 履约摘要
-    FL--&gt;&gt;D: 履约摘要
+    D-&gt;&gt;FL: 获取版本化履约条款模板
+    FL--&gt;&gt;D: 不可变规则模板；时效预测在动态层计算
 
     Note over D,MK: 第二层：动态 Hydrate（价格、库存、营销）
-    D-&gt;&gt;PR: 获取当前价 / 到手价
     D-&gt;&gt;IV: 获取库存与限购摘要
     D-&gt;&gt;MK: 获取活动、券与露出
+    D-&gt;&gt;PR: 基于商品与营销结果获取展示到手价
+    D-&gt;&gt;FL: 按当前地址计算配送时效/可预约摘要
 
     D--&gt;&gt;FE: 详情页 DTO（静态骨架 + 动态数据）
 </pre>
@@ -989,9 +994,9 @@ sequenceDiagram
         alt 缓存命中
             Redis--&gt;&gt;D: 基础价 / 会员价矩阵
         else 缓存未命中
-            D-&gt;&gt;PR: 实时计价
+            D-&gt;&gt;PR: 基础/会员价试算（不含本轮营销）
             alt 计价正常
-                PR--&gt;&gt;D: 到手价
+                PR--&gt;&gt;D: 基准展示价，不冒充最终到手价
             else 计价超时
                 Note over D: 降级：展示基础销售价 / 指导价
             end
@@ -1012,6 +1017,10 @@ sequenceDiagram
         end
     end
 
+    D-&gt;&gt;P: 校验当前生命周期；失效则禁用购买或停止展示
+    opt 营销与计价证据齐备
+        D-&gt;&gt;PR: 基于营销结果计算本轮展示到手价
+    end
     Note over D: 第三步：聚合结果，按字段维度局部降级
     D--&gt;&gt;FE: 完整详情页 DTO（部分字段可见降级兜底值）
 </pre>
@@ -1024,7 +1033,7 @@ sequenceDiagram
 <tr><th>异常场景</th><th>降级策略</th><th>对用户体验的影响</th></tr>
 </thead>
 <tbody>
-<tr><td>计价超时</td><td>展示基础销售价 / 指导价</td><td>到手价可能不够精确，但不影响浏览决策</td></tr>
+<tr><td>计价超时</td><td>展示基础销售价 / 指导价</td><td>明确只显示基础价，隐藏无法证明的到手价</td></tr>
 <tr><td>库存摘要超时</td><td>展示”请以下单时校验为准”</td><td>用户无法在详情页看到库存余量</td></tr>
 <tr><td>营销露出超时</td><td>隐藏活动标签</td><td>用户看不到当前活动权益，但不阻塞页面</td></tr>
 <tr><td>Redis 缓存异常</td><td>走本地缓存 / CDN 兜底</td><td>动态数据可能不够新鲜，但不影响页面打开</td></tr>
@@ -1178,15 +1187,17 @@ flowchart LR
 <li>只有当前版本仍为 <code>v</code> 时才提交为 <code>v+1</code>。</li>
 <li>版本冲突时重新读取并按业务规则重放用户操作。</li>
 </ol>
+<p>跨槽购物车不使用一个 Lua 假装完成全局原子合并。本例先持久登记 merge_id、源/目标及预期源版本，再在匿名桶内 CAS 冻结版本 v 并取快照；冻结前的加购使版本冲突后重读，冻结后的加购被拒绝原桶并以原动作号路由目标，不能写完后被清理删掉。把冻结快照持久保存后，目标桶在自身同槽原子更新中检查 merge_id 收据、数量与目标版本，第一次应用才加数量并登记收据；响应丢失查询/重放原收据。目标提交证据齐备才标记源已合并；源保持冻结直至恢复者核实，不以一次普通 DEL 清理。恢复可能重复传输，目标只能应用一次；若源已改动则重新冻结新版本，不静默吞掉增量。</p>
 <p>合并动作要记录 <code>merge_id</code>，这样同一个登录重试不会将匿名数量重复并入账号购物车。对同一 <code>sku</code> 的数量合并可采用“相加后按限购截断”，但对不同销售主体、不同履约仓或不同促销资格的商品，不能仅凭 <code>sku_id</code> 合并，必须把销售主体和履约约束作为聚合键。这个判断属于本书对常见电商模型的推导，具体聚合键应由商品、库存和营销领域共同定义。</p>
 <p><strong>结算凭证的生命周期与安全边界</strong></p>
 <p>结算凭证不是把金额加密后放进前端的字符串，而是服务端可查询、可撤销、可审计的资源引用。推荐的状态机如下：</p>
 <pre><code class="language-text">CREATED -&gt; VALIDATING -&gt; RESERVED -&gt; CONSUMED
-    |          |           |
-    |          |           +--&gt; RELEASED
-    |          +--------------&gt; EXPIRED
-    +-------------------------&gt; INVALID
+VALIDATING / RESERVED -&gt; EXPIRED
+CREATED / VALIDATING / RESERVED -&gt; INVALID
+RESERVED -&gt; RELEASED
+旧版本 -&gt; INVALID(reason=SUPERSEDED)，仅在新版本安装的同一意图事务中生效
 </code></pre>
+<p>这里只表达单份凭证；多晚资源准备由逐项状态加持久编排汇总，任一 UNKNOWN 不冒充整体 RESERVED。CHECKOUT_EXPIRED 是 API 错误码，映射到当前版本 EXPIRED/INVALID 等事实，并不授权直接释放已被订单接管的资源。</p>
 <p>每个凭证应至少绑定用户、购物车或会话、商品版本、数量、金额摘要、资源 ID、创建时间和过期时间。提交订单时要校验：</p>
 <ul>
 <li>凭证归属的用户与当前认证身份一致；</li>
@@ -1243,14 +1254,17 @@ sequenceDiagram
 
     U-&gt;&gt;FE: 点击加购
     FE-&gt;&gt;C: AddToCart(item_id, sku_id, qty)
-    C-&gt;&gt;R: HSET / HINCRBY
+    C-&gt;&gt;R: CAS版本加购；冻结则重定向
     C--&gt;&gt;FE: 加购成功
     C-&gt;&gt;DB: 异步落库备份
 
     U-&gt;&gt;FE: 登录
     FE-&gt;&gt;C: MergeCart(cart_token, user_id)
-    C-&gt;&gt;R: 读取匿名桶和用户桶
-    C-&gt;&gt;R: 执行合并、限购截断、失效标记
+    C-&gt;&gt;DB: 登记merge_id、源目标与版本
+    C-&gt;&gt;R: CAS冻结源桶，取快照
+    C-&gt;&gt;DB: 保存快照与待应用阶段
+    C-&gt;&gt;R: 目标桶去重合并，写收据
+    C-&gt;&gt;R: 查收据后完成源迁移
     C--&gt;&gt;FE: 返回合并后的购物车
 </pre>
 
@@ -1286,8 +1300,10 @@ sequenceDiagram
     U-&gt;&gt;FE: 进入结算页
     FE-&gt;&gt;CO: CheckoutPreview(selected_items)
     CO-&gt;&gt;P: 批量校验商品正式态与履约规则
-    CO-&gt;&gt;PR: 价格试算
+    CO-&gt;&gt;IV: 只读可用性查询
+    CO-&gt;&gt;MK: 只读权益评估
     CO-&gt;&gt;AD: 地址与运费计算
+    CO-&gt;&gt;PR: 基于商品、权益和费用的价格试算
     CO--&gt;&gt;FE: 预览金额、条件及版本，尚未占用资源
     U-&gt;&gt;FE: 确认本轮选择并准备交易
     FE-&gt;&gt;CO: PrepareCheckout(order_intent_id, 输入指纹与轮次)
@@ -1303,7 +1319,7 @@ sequenceDiagram
 
 <p><a id="1445-场景三结算确认页失效与刷新时序图"></a></p>
 <h3 id="1542-场景三结算确认页失效与刷新时序图"><a class="header" href="#1542-场景三结算确认页失效与刷新时序图">15.4.2 场景三：结算确认页失效与刷新时序图</a></h3>
-<p>图 15-10：结算逐项核验商品版本、价格凭证以及库存和权益预占。任一失效便要求刷新，全部通过才允许创单。</p>
+<p>图 15-10：结算逐项核验商品版本、价格凭证以及库存和权益预占。任一失效便要求刷新，全部通过后由服务端按原意图提交创单，重复请求返回原订单。</p>
 <pre class="mermaid">
 sequenceDiagram
     participant FE as 前端
@@ -1312,6 +1328,7 @@ sequenceDiagram
     participant PR as 计价系统
     participant IV as 库存中心
     participant MK as 营销中心
+    participant O as 订单中心
 
     FE-&gt;&gt;CO: SubmitCheckout(price_token, reserve_ids, coupon_tokens)
     CO-&gt;&gt;P: 校验商品版本
@@ -1321,7 +1338,13 @@ sequenceDiagram
     alt 任一凭证失效
         CO--&gt;&gt;FE: CHECKOUT_EXPIRED / BENEFIT_INVALID，需要刷新
     else 校验全部通过
-        CO--&gt;&gt;FE: ALLOW_CREATE_ORDER
+        CO-&gt;&gt;CO: 以原意图领取提交资格；失效/未知时查原结果
+    CO-&gt;&gt;O: CreateOrder(原意图, 请求指纹, 快照, 资源引用)
+    O-&gt;&gt;O: 唯一订单与绑定Outbox同事务提交
+    O-&gt;&gt;IV: Bind(原意图, order_id, reserve_ids)
+    O-&gt;&gt;MK: Bind(原意图, order_id, reservation_ids)
+    O--&gt;&gt;CO: 原订单身份与资源准备/可支付状态
+    CO--&gt;&gt;FE: 返回原订单及查询入口
     end
 </pre>
 

@@ -35,7 +35,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-c437070a.js";
+            window.path_to_searchindex_js = "../searchindex-c7d61222.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-cb078a04.js"></script>
@@ -382,6 +382,7 @@ flowchart LR
 <h3 id="926-分页候选和排序也属于数据模型"><a class="header" href="#926-分页候选和排序也属于数据模型">9.2.6 分页、候选和排序也属于数据模型</a></h3>
 <p>复杂读的分页不是界面层的小功能。offset 分页需要先跳过前面大量结果，随着页码增加，查询和排序成本可能持续上升；在数据变化时，offset 还可能导致重复或漏项。对稳定排序的搜索结果，可以使用基于排序值和唯一 ID 的游标；Elasticsearch 的 <code>search_after</code> 文档将游标式分页用于深分页场景，并要求调用方维护一致的排序条件和游标语义。<a href="#ref-12">[12]</a></p>
 <p>游标必须绑定查询版本、排序版本、过滤条件摘要和过期时间，否则用户翻到下一页时，前后两次请求可能已经使用了不同的排序逻辑。Feed 还应保存时间线快照或游标生成时间，避免热点内容插入导致一条内容在不同页重复出现。推荐结果则要保存去重和曝光过滤所需的窗口，不能只缓存一个没有上下文的 ID 列表。</p>
+<p>同一 applied_version 只在约定来源、aggregate_type、aggregate_id 和 version_domain 中比较；spu_id、sku_id、item_id 不是可互换的分区键别名，事件须写明实体类型与稳定路由。完整快照明确包含该域全部字段和删除语义；增量携带 prev_version 并校验连续性。多源合成文档分开保存各域水位，规则见<a href="../part02/12-product-center-supply-governance.html#1254-版本驱动的投影">商品版本域</a>，不因某个来源版本更大而覆盖其他域。</p>
 <h2 id="93-数据准备传播版本与进度水位"><a class="header" href="#93-数据准备传播版本与进度水位">9.3 数据准备：传播、版本与进度水位</a></h2>
 <p>图 9-3：对齐快照和日志位置后接续增量并检查缺口。</p>
 <pre class="mermaid">
