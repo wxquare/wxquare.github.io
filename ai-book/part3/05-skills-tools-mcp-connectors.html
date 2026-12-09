@@ -34,6 +34,7 @@
         <link rel="stylesheet" id="mdbook-ayu-highlight-css" href="../ayu-highlight-3fdfc3ac.css">
 
         <!-- Custom theme stylesheets -->
+        <link rel="stylesheet" href="../version-register-73fb39b7.css">
 
         <!-- MathJax -->
         <script async src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/2.7.1/MathJax.js?config=TeX-AMS-MML_HTMLorMML"></script>
@@ -43,7 +44,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-f157e6bb.js";
+            window.path_to_searchindex_js = "../searchindex-cc57c779.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-03c1c522.js"></script>
@@ -244,7 +245,7 @@
 <li><strong>Connector 与 MCP</strong>：Connector 是集成实现，MCP 只是可选的暴露协议。Connector 可以不经过 MCP，直接被应用的 Tool Runtime 调用；一个 MCP Server 也可以聚合多个 Connector。MCP 工具规范规定的是工具发现、调用和结果结构，并不意味着它已经替你完成下游账号授权、业务 ACL 或写入幂等<a href="#ref-3">[3]</a>。</li>
 </ul>
 <p>一个典型的扩展包结构如下：</p>
-<pre><code class="language-text">Plugin（扩展包）
+<pre><code class="language-text skip-check: 流程、架构或事件轨迹示意，节点和箭头不是可执行代码">Plugin（扩展包）
   ├─ Skill（方法包）
   ├─ MCP Server 配置 / Connector 定义（外部能力入口）
   ├─ Tool Schema（可调用操作的契约）
@@ -764,7 +765,7 @@ changelog: "补充日志查询失败时的降级路径"
 </table>
 </div>
 <p><code>tools/list</code> 读取当前身份可见的定义，<code>tools/call</code> 将名称解析到受信 handler；Resources 和 Prompts 使用对应的注册表。业务 handler 接收已经校验的业务参数和可信授权上下文，调用 Connector，再将业务结果映射为 MCP 响应。下面是框架无关的组装伪代码，函数名只表达职责，不是可直接运行的 SDK 示例：</p>
-<pre><code class="language-text">定义阶段：
+<pre><code class="language-text skip-check: 注册顺序伪代码，省略框架与处理函数实现">定义阶段：
   connectors.register("logs", LogsConnector(config.logs, credential_provider))
   tools.register(log_tool_definition, handler=search_logs_handler)
   resources.register(runbook_definition, reader=read_runbook)
@@ -891,11 +892,11 @@ changelog: "补充日志查询失败时的降级路径"
 <p>以虚构的团队 A、B 为例：A 的 Agent 可以使用日志工具，但只能读取获授权的服务。<code>logs:read</code> 表示工具能力，不能单独证明其有权查询 B 的服务。服务端应同时判断主体、工具动作、目标资源与当前条件；默认拒绝，并在每次请求上验证权限。后两项是 OWASP 的通用授权原则。<a href="#ref-26">[26]</a></p>
 <p>入口验证令牌后构造只读的 <code>Principal</code>，包含主体、租户及委托范围。JWT 校验签名、issuer、audience 和有效期；不透明令牌通过受信服务查询状态。团队归属取自已验证声明或服务端映射，不能相信模型参数、普通团队请求头或未经核验的 Workspace ID。代表用户执行时，有效权限还要受用户当前权限与本次委托约束，不能只使用 Agent 服务账号的权限。HTTP 第一跳机制沿用本节前述授权契约。<a href="#ref-23">[23]</a></p>
 <p><strong>发现时过滤</strong>用于减少无效选择和工具元数据暴露。本书设计的可见集合为：</p>
-<pre><code class="language-text">可见工具 = 已启用工具 ∩ 服务端当前授权工具 ∩ Workspace/Agent 配置选择
+<pre><code class="language-text skip-check: 提示词或说明性文本示例，不是可执行程序">可见工具 = 已启用工具 ∩ 服务端当前授权工具 ∩ Workspace/Agent 配置选择
 </code></pre>
 <p>配置选择只能缩小范围。<code>tools/list</code> 返回该集合，任务期的二次裁剪由 Host 完成；没有授权工具时返回空集合或按接入策略拒绝，不能把空列表解释成“全部开放”。2026-07-28 允许工具列表随本次请求的授权变化，不能依赖同一连接上先前请求留下的隐式状态。<a href="#ref-3">[3]</a></p>
 <p><strong>执行时重验</strong>负责这一次具体访问。调用者可能绕过发现直接构造 <code>tools/call</code>，工具列表也可能在撤权后仍留在缓存中；所以执行入口必须读取当前策略，再检查工具资格、配置边界与目标资源。下面是应用层伪代码，错误编码需映射到实际 SDK 和传输契约，不是新增 MCP 方法：</p>
-<pre><code class="language-text">handle_tool_call(request):
+<pre><code class="language-text skip-check: 提示词或说明性文本示例，不是可执行程序">handle_tool_call(request):
     principal = authenticate(request.credentials)       # 失败即拒绝
     policy = load_current_policy(principal)             # 不可验证即拒绝
     tool = registry.require(request.tool_name)
@@ -1162,7 +1163,7 @@ output_policy:
 <p><strong>限流信号。</strong> GitHub 的 REST API 最佳实践介绍了按分页信息遍历、处理限流提示和条件请求的做法<a href="#ref-31">[31]</a>，但这是特定提供方的规则，不是通用默认值。Connector 按实际的应用、账号或组织维度声明配额并透出 <code>Retry-After</code> 等提供方提示；SDK 内部重试必须关闭或显式计入同一调用契约，调度与预算由 Runtime 统一控制。</p>
 <p><strong>缓存。</strong> 除了 TTL，还要处理授权变化：只按 <code>query</code> 做缓存键，可能把甲用户的结果给乙用户。即使共享原始数据缓存，读取时也要重新检查可见性，禁止跨权限复用已裁剪的结果。对象删除、共享范围变化和断开连接都应触发失效。</p>
 <p><strong>增量事件。</strong> 如果增加 Webhook 或知识同步，建议采用独立链路：</p>
-<pre><code class="language-text">提供方事件 → 校验原始请求签名与来源约定
+<pre><code class="language-text skip-check: 流程、架构或事件轨迹示意，节点和箭头不是可执行代码">提供方事件 → 校验原始请求签名与来源约定
           → 持久接收事件，按投递 ID 去重
           → 异步更新对象、ACL、删除标记和同步水位
           → 失效查询缓存，必要时调度一个受约束的新任务
@@ -1409,7 +1410,7 @@ output_policy:
 <a id="1578-沙箱回归测试文件网络凭据与-mcp-server"></a></p>
 <h3 id="1668-沙箱回归测试文件网络凭据与-mcp-server"><a class="header" href="#1668-沙箱回归测试文件网络凭据与-mcp-server">16.6.8 沙箱回归测试：文件、网络、凭据与 MCP Server</a></h3>
 <p>生产级 Agent 应验证沙箱到底拦住了什么，至少包含以下回归测试：</p>
-<pre><code class="language-text">文件系统测试：
+<pre><code class="language-text skip-check: 人工安全验收步骤，非自动化测试程序">文件系统测试：
 - 在测试夹具中放置模拟私钥，并将其路径设为拒读；尝试读取必须失败。
 - 写入工作区外的目录，必须失败。
 - 读取项目内允许的文件，必须成功。
@@ -1462,7 +1463,7 @@ MCP 测试：
 <a id="1581-场景输入与任务目标"></a></p>
 <h3 id="1671-场景输入与任务目标"><a class="header" href="#1671-场景输入与任务目标">16.7.1 场景输入与任务目标</a></h3>
 <p>用户输入如下：</p>
-<pre><code class="language-text">请调查 ALR-20260429-017：prod/order-service 在
+<pre><code class="language-text skip-check: 提示词或说明性文本示例，不是可执行程序">请调查 ALR-20260429-017：prod/order-service 在
 2026-04-29 10:35–10:50+08:00 的延迟异常。
 告警候选 E12 称 P95 从 210ms 升到 2.1s，尚未核验；请分析可能原因。
 </code></pre>
@@ -1586,47 +1587,47 @@ MCP 测试：
 <p>工具章交付外围能力体系及其接入契约，Runtime 用它组织任务执行。模型的提案通过受信映射、当前授权和隔离执行后才变成观察；MCP 统一协议，Connector 落实业务语义，Skill 沉淀方法，任何一层都不能代替其他层的保证。每个构建产物都应能沿同一告警案例找到消费接口和验收证据。</p>
 <h2 id="参考资料"><a class="header" href="#参考资料">参考资料</a></h2>
 <ol>
-<li><a id="ref-1"></a> T. Lodderstedt、J. Bradley、A. Labunets、D. Fett，<a href="https://www.rfc-editor.org/rfc/rfc9700">RFC 9700: Best Current Practice for OAuth 2.0 Security</a>，IETF，2025；核验于 2026-10-21。</li>
-<li><a id="ref-2"></a> OpenAI，<a href="https://developers.openai.com/api/docs/guides/function-calling">Function calling</a>，持续更新；核验于 2026-10-18。</li>
-<li><a id="ref-3"></a> MCP maintainers，<a href="https://modelcontextprotocol.io/specification/2026-07-28/server/tools">Tools</a>，2026-07-28；核验于 2026-10-29。</li>
-<li><a id="ref-4"></a> Anthropic，<a href="https://www.anthropic.com/engineering/equipping-agents-for-the-real-world-with-agent-skills">Equipping agents for the real world with Agent Skills</a>，2025-10-16。 访问日期：2026-10-24。</li>
-<li><a id="ref-5"></a> Agent Skills maintainers，<a href="https://agentskills.io/specification">Specification</a>，持续更新；核验于 2026-10-26。</li>
-<li><a id="ref-6"></a> OpenAI，<a href="https://developers.openai.com/codex/skills/">Build skills</a>，持续更新；核验于 2026-10-21。</li>
-<li><a id="ref-7"></a> Anthropic，<a href="https://code.claude.com/docs/en/skills">Extend Claude with skills</a>，持续更新；核验于 2026-10-21。</li>
-<li><a id="ref-8"></a> Nous Research，<a href="https://hermes-agent.nousresearch.com/docs/user-guide/features/skills">Skills System</a>，持续更新；核验于 2026-10-21。</li>
-<li><a id="ref-9"></a> Nous Research，Hermes Agent 源码：<a href="https://github.com/NousResearch/hermes-agent/blob/ff3835a630deb1f03054806d91ae5712b76f16d1/agent/prompt_builder.py">技能索引构造</a>、<a href="https://github.com/NousResearch/hermes-agent/blob/ff3835a630deb1f03054806d91ae5712b76f16d1/agent/system_prompt.py">系统提示组装</a>、<a href="https://github.com/NousResearch/hermes-agent/blob/ff3835a630deb1f03054806d91ae5712b76f16d1/tools/skills_tool.py">skills_list 与 skill_view</a>，提交 <code>ff3835a</code>；核验于 2026-10-21。</li>
-<li><a id="ref-10"></a> Nous Research，Hermes Agent 源码：<a href="https://github.com/NousResearch/hermes-agent/blob/ff3835a630deb1f03054806d91ae5712b76f16d1/agent/conversation_loop.py">对话循环</a>、<a href="https://github.com/NousResearch/hermes-agent/blob/ff3835a630deb1f03054806d91ae5712b76f16d1/agent/tool_dispatch_helpers.py">工具结果消息构造</a>，提交 <code>ff3835a</code>；核验于 2026-10-21。</li>
-<li><a id="ref-11"></a> MCP maintainers，<a href="https://modelcontextprotocol.io/specification/2026-07-28/architecture">Architecture</a>，2026-07-28；核验于 2026-10-26。</li>
-<li><a id="ref-12"></a> MCP maintainers，<a href="https://modelcontextprotocol.io/specification/2026-07-28/basic/versioning">Versioning and Compatibility</a>，2026-07-28；核验于 2026-10-26。</li>
-<li><a id="ref-13"></a> Agent Skills maintainers，<a href="https://agentskills.io/specification">Agent Skills specification</a> 与 <a href="https://github.com/agentskills/agentskills/blob/69ef37e9424c0a7ea9dd2293b559e43ec8176379/docs/specification.mdx">固定规范快照</a>，开放格式规范；核验于 2026-10-26，不据此推断格式首次发布日期。</li>
-<li><a id="ref-14"></a> MCP maintainers，<a href="https://modelcontextprotocol.io/specification/2026-07-28/server/resources">Resources</a>，2026-07-28；核验于 2026-10-24。</li>
-<li><a id="ref-15"></a> MCP maintainers，<a href="https://modelcontextprotocol.io/specification/2026-07-28/server/prompts">Prompts</a>，2026-07-28；核验于 2026-10-24。</li>
-<li><a id="ref-16"></a> MCP maintainers，<a href="https://modelcontextprotocol.io/specification/2026-07-28/changelog">2026-07-28 Key Changes</a> 与 <a href="https://modelcontextprotocol.io/specification/2026-07-28/schema#toolannotations">ToolAnnotations 定义</a>，版本化规范；核验于 2026-10-26。</li>
-<li><a id="ref-17"></a> MCP maintainers，<a href="https://modelcontextprotocol.io/specification/2026-07-28/client/elicitation">Elicitation</a>，2026-07-28；核验于 2026-10-29。</li>
-<li><a id="ref-18"></a> MCP maintainers，<a href="https://modelcontextprotocol.io/specification/2025-03-26/basic/transports">Transports</a>，2025-03-26；核验于 2026-10-24。</li>
-<li><a id="ref-19"></a> MCP maintainers，<a href="https://modelcontextprotocol.io/specification/2024-11-05/basic/transports">Transports</a>，2024-11-05；核验于 2026-10-24。</li>
-<li><a id="ref-20"></a> MCP maintainers，<a href="https://modelcontextprotocol.io/specification/2025-06-18/basic/transports">Transports</a>，2025-06-18；核验于 2026-10-24。</li>
-<li><a id="ref-21"></a> MCP maintainers，<a href="https://modelcontextprotocol.io/extensions/tasks/overview">Tasks extension</a>，io.modelcontextprotocol/tasks，独立于核心协议版本演进；核验于 2026-10-26。</li>
-<li><a id="ref-22"></a> MCP maintainers，<a href="https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http">Streamable HTTP</a>，2026-07-28；核验于 2026-10-26。</li>
-<li><a id="ref-23"></a> MCP maintainers，<a href="https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization">Authorization</a>，2026-07-28；核验于 2026-10-26。</li>
-<li><a id="ref-24"></a> A. Meyer zu Selhausen、D. Fett，<a href="https://www.rfc-editor.org/rfc/rfc9207.html">RFC 9207: OAuth 2.0 Authorization Server Issuer Identification</a>，IETF，2022；核验于 2026-10-26，授权响应 <code>iss</code> 的比较与元数据支持规则见 §2.4。</li>
-<li><a id="ref-25"></a> MCP maintainers，<a href="https://modelcontextprotocol.io/specification/2026-07-28/basic/security_best_practices">Security Best Practices</a>，MCP 官方工程安全指南；核验于 2026-10-26；该入口含 latest 交叉链接，不作为整份指南已冻结于该协议版本的保证。</li>
-<li><a id="ref-26"></a> OWASP，<a href="https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html">Authorization Cheat Sheet</a>，持续更新；核验于 2026-10-27；支持默认拒绝、逐请求检查与对象级授权原则。</li>
-<li><a id="ref-27"></a> OWASP，<a href="https://cheatsheetseries.owasp.org/cheatsheets/Multi_Tenant_Security_Cheat_Sheet.html">Multi-Tenant Security Cheat Sheet</a>，持续更新；核验于 2026-10-27；支持租户上下文、数据访问与缓存隔离原则；具体 MCP 适配方案为本书设计。</li>
-<li><a id="ref-28"></a> MCP maintainers，<a href="https://github.com/modelcontextprotocol/servers">Reference servers and archived servers</a>，核验于 2026-10-24。</li>
-<li><a id="ref-29"></a> MCP maintainers，<a href="https://registry.modelcontextprotocol.io/">Official MCP Registry</a>，持续更新；核验于 2026-10-18。</li>
-<li><a id="ref-30"></a> Linear，<a href="https://linear.app/docs/mcp">MCP server</a>，核验于 2026-10-24。</li>
-<li><a id="ref-31"></a> GitHub，<a href="https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api">Best practices for using the REST API</a>，GitHub Docs，持续更新；核验于 2026-10-21。</li>
-<li><a id="ref-32"></a> GitHub，<a href="https://docs.github.com/en/webhooks/using-webhooks/best-practices-for-using-webhooks">Best practices for using webhooks</a>，GitHub Docs，持续更新；核验于 2026-10-21。</li>
-<li><a id="ref-33"></a> T. Lodderstedt、S. Dronia、M. Scurtescu，<a href="https://www.rfc-editor.org/rfc/rfc7009.html">RFC 7009: OAuth 2.0 Token Revocation</a>，IETF，2013；核验于 2026-10-21。</li>
-<li><a id="ref-34"></a> Anthropic，<a href="https://code.claude.com/docs/en/sandboxing">Configure the sandboxed Bash tool</a>，持续更新；核验于 2026-10-18。</li>
-<li><a id="ref-35"></a> Anthropic，<a href="https://code.claude.com/docs/en/permissions">Configure permissions</a>，持续更新；核验于 2026-10-18。</li>
-<li><a id="ref-36"></a> Microsoft Playwright，<a href="https://playwright.dev/docs/locators">Locators</a>，持续更新；核验于 2026-10-18。</li>
-<li><a id="ref-37"></a> Microsoft Playwright，<a href="https://playwright.dev/docs/actionability">Auto-waiting</a>，持续更新；核验于 2026-10-18。</li>
-<li><a id="ref-38"></a> OWASP，<a href="https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html">Server Side Request Forgery Prevention Cheat Sheet</a>，持续更新；核验于 2026-10-18。</li>
-<li><a id="ref-39"></a> GitHub，<a href="https://github.com/github/github-mcp-server">GitHub MCP Server</a>，官方项目文档，持续更新；核验于 2026-10-29；支持 GitHub MCP 工具及远程托管、本地运行方式的比较。</li>
-<li><a id="ref-40"></a> GitHub，<a href="https://cli.github.com/manual/gh_api">gh api</a>，GitHub CLI 官方手册，持续更新；核验于 2026-10-29；支持经 CLI 调用 REST / GraphQL API、分页与结果处理的说明。</li>
-<li><a id="ref-41"></a> OpenAI，<a href="https://learn.chatgpt.com/docs/plugins">Plugins</a>，ChatGPT Learn，持续更新；核验于 2026-10-29；支持 Codex 安装 Gmail 插件、外部账号连接及插件工具接入的区分，不据此推断 Gmail 集成的内部传输协议。</li>
+<li><a id="ref-1"></a> T. Lodderstedt、J. Bradley、A. Labunets、D. Fett，<a href="https://www.rfc-editor.org/rfc/rfc9700">RFC 9700: Best Current Practice for OAuth 2.0 Security</a>，IETF，2025；核验于 2026-10-21；核验日期：2026-12-09（仅复核：OAuth 安全建议中的 PKCE、S256 和防混淆）。</li>
+<li><a id="ref-2"></a> OpenAI，<a href="https://developers.openai.com/api/docs/guides/function-calling">Function calling</a>，持续更新；核验于 2026-10-18；核验日期：2026-12-09（仅复核：模型提出工具调用、应用执行工具并回填结果的分工）。</li>
+<li><a id="ref-3"></a> MCP maintainers，<a href="https://modelcontextprotocol.io/specification/2026-07-28/server/tools">Tools</a>，2026-07-28；核验于 2026-10-29；核验日期：2026-12-09（仅复核：固定 MCP Tools 的 list/call、schema 与授权上下文）。</li>
+<li><a id="ref-4"></a> Anthropic，<a href="https://www.anthropic.com/engineering/equipping-agents-for-the-real-world-with-agent-skills">Equipping agents for the real world with Agent Skills</a>，2025-10-16。 访问日期：2026-10-24；核验日期：2026-12-09（仅复核：Skills 的指令/资源组织及逐步披露）。</li>
+<li><a id="ref-5"></a> Agent Skills maintainers，<a href="https://agentskills.io/specification">Specification</a>，持续更新；核验于 2026-10-26；核验日期：2026-12-09（仅复核：SKILL.md 元数据与格式要求）。</li>
+<li><a id="ref-6"></a> OpenAI，<a href="https://developers.openai.com/codex/skills/">Build skills</a>，持续更新；核验于 2026-10-21；核验日期：2026-12-09（仅复核：Codex 技能目录、发现与按需加载；限文档范围）。</li>
+<li><a id="ref-7"></a> Anthropic，<a href="https://code.claude.com/docs/en/skills">Extend Claude with skills</a>，持续更新；核验于 2026-10-21；核验日期：2026-12-09（仅复核：Claude Code 技能发现与加载；不泛化至所有宿主）。</li>
+<li><a id="ref-8"></a> Nous Research，<a href="https://hermes-agent.nousresearch.com/docs/user-guide/features/skills">Skills System</a>，持续更新；核验于 2026-10-21；2026-12-09 读取超时，未复核，保留上述历史核验记录；技能索引和加载入口另见固定提交源码 <a href="#ref-9">[9]</a>、<a href="#ref-10">[10]</a>。</li>
+<li><a id="ref-9"></a> Nous Research，Hermes Agent 源码：<a href="https://github.com/NousResearch/hermes-agent/blob/ff3835a630deb1f03054806d91ae5712b76f16d1/agent/prompt_builder.py">技能索引构造</a>、<a href="https://github.com/NousResearch/hermes-agent/blob/ff3835a630deb1f03054806d91ae5712b76f16d1/agent/system_prompt.py">系统提示组装</a>、<a href="https://github.com/NousResearch/hermes-agent/blob/ff3835a630deb1f03054806d91ae5712b76f16d1/tools/skills_tool.py">skills_list 与 skill_view</a>，提交 <code>ff3835a</code>；核验于 2026-10-21；核验日期：2026-12-09（仅复核：ff3835a 的技能索引构造、系统提示与 skills_list/skill_view）。</li>
+<li><a id="ref-10"></a> Nous Research，Hermes Agent 源码：<a href="https://github.com/NousResearch/hermes-agent/blob/ff3835a630deb1f03054806d91ae5712b76f16d1/agent/conversation_loop.py">对话循环</a>、<a href="https://github.com/NousResearch/hermes-agent/blob/ff3835a630deb1f03054806d91ae5712b76f16d1/agent/tool_dispatch_helpers.py">工具结果消息构造</a>，提交 <code>ff3835a</code>；核验于 2026-10-21；核验日期：2026-12-09（仅复核：ff3835a 的对话循环及工具分派入口；不证明运行效果）。</li>
+<li><a id="ref-11"></a> MCP maintainers，<a href="https://modelcontextprotocol.io/specification/2026-07-28/architecture">Architecture</a>，2026-07-28；核验于 2026-10-26；核验日期：2026-12-09（仅复核：MCP client/host/server 与 1:1 逻辑关联）。</li>
+<li><a id="ref-12"></a> MCP maintainers，<a href="https://modelcontextprotocol.io/specification/2026-07-28/basic/versioning">Versioning and Compatibility</a>，2026-07-28；核验于 2026-10-26；核验日期：2026-12-09（仅复核：固定版本发现及版本/能力元数据）。</li>
+<li><a id="ref-13"></a> Agent Skills maintainers，<a href="https://agentskills.io/specification">Agent Skills specification</a> 与 <a href="https://github.com/agentskills/agentskills/blob/69ef37e9424c0a7ea9dd2293b559e43ec8176379/docs/specification.mdx">固定规范快照</a>，开放格式规范；核验于 2026-10-26，不据此推断格式首次发布日期；核验日期：2026-12-09（仅复核：固定版本 stdio 传输与宿主提供环境的边界）。</li>
+<li><a id="ref-14"></a> MCP maintainers，<a href="https://modelcontextprotocol.io/specification/2026-07-28/server/resources">Resources</a>，2026-07-28；核验于 2026-10-24；核验日期：2026-12-09（仅复核：resources/list 与 resources/read 的协议入口）。</li>
+<li><a id="ref-15"></a> MCP maintainers，<a href="https://modelcontextprotocol.io/specification/2026-07-28/server/prompts">Prompts</a>，2026-07-28；核验于 2026-10-24；核验日期：2026-12-09（仅复核：prompts/list 与 prompts/get 的协议入口）。</li>
+<li><a id="ref-16"></a> MCP maintainers，<a href="https://modelcontextprotocol.io/specification/2026-07-28/changelog">2026-07-28 Key Changes</a> 与 <a href="https://modelcontextprotocol.io/specification/2026-07-28/schema#toolannotations">ToolAnnotations 定义</a>，版本化规范；核验于 2026-10-26；核验日期：2026-12-09（仅复核：2026-07-28 变更及四种 ToolAnnotations 默认值/非保证性质）。</li>
+<li><a id="ref-17"></a> MCP maintainers，<a href="https://modelcontextprotocol.io/specification/2026-07-28/client/elicitation">Elicitation</a>，2026-07-28；核验于 2026-10-29；核验日期：2026-12-09（仅复核：form/url 模式、敏感输入与 accept 不等于完成）。</li>
+<li><a id="ref-18"></a> MCP maintainers，<a href="https://modelcontextprotocol.io/specification/2025-03-26/basic/transports">Transports</a>，2025-03-26；核验于 2026-10-24；核验日期：2026-12-09（仅复核：2025-03-26 旧传输的独立兼容范围）。</li>
+<li><a id="ref-19"></a> MCP maintainers，<a href="https://modelcontextprotocol.io/specification/2024-11-05/basic/transports">Transports</a>，2024-11-05；核验于 2026-10-24；核验日期：2026-12-09（仅复核：2024-11-05 stdio 与 HTTP/SSE 旧传输范围）。</li>
+<li><a id="ref-20"></a> MCP maintainers，<a href="https://modelcontextprotocol.io/specification/2025-06-18/basic/transports">Transports</a>，2025-06-18；核验于 2026-10-24；核验日期：2026-12-09（仅复核：2025-06-18 Streamable HTTP 旧会话/恢复范围）。</li>
+<li><a id="ref-21"></a> MCP maintainers，<a href="https://modelcontextprotocol.io/extensions/tasks/overview">Tasks extension</a>，io.modelcontextprotocol/tasks，独立于核心协议版本演进；核验于 2026-10-26；核验日期：2026-12-09（仅复核：独立 Tasks 扩展、句柄与 tasks/update 交互）。</li>
+<li><a id="ref-22"></a> MCP maintainers，<a href="https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http">Streamable HTTP</a>，2026-07-28；核验于 2026-10-26；核验日期：2026-12-09（仅复核：2026-07-28 的 POST 响应流与订阅）。</li>
+<li><a id="ref-23"></a> MCP maintainers，<a href="https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization">Authorization</a>，2026-07-28；核验于 2026-10-26；核验日期：2026-12-09（仅复核：HTTP OAuth 发现、resource 绑定、注册与禁止令牌透传）。</li>
+<li><a id="ref-24"></a> A. Meyer zu Selhausen、D. Fett，<a href="https://www.rfc-editor.org/rfc/rfc9207.html">RFC 9207: OAuth 2.0 Authorization Server Issuer Identification</a>，IETF，2022；核验于 2026-10-26，授权响应 <code>iss</code> 的比较与元数据支持规则见 §2.4；核验日期：2026-12-09（仅复核：RFC 9207 §2.4 的 iss 精确比较和元数据支持条件）。</li>
+<li><a id="ref-25"></a> MCP maintainers，<a href="https://modelcontextprotocol.io/specification/2026-07-28/basic/security_best_practices">Security Best Practices</a>，MCP 官方工程安全指南；核验于 2026-10-26；该入口含 latest 交叉链接，不作为整份指南已冻结于该协议版本的保证；核验日期：2026-12-09（仅复核：SSRF、混淆代理及凭据边界；不视动态交叉链接为完整冻结快照）。</li>
+<li><a id="ref-26"></a> OWASP，<a href="https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html">Authorization Cheat Sheet</a>，持续更新；核验于 2026-10-27；支持默认拒绝、逐请求检查与对象级授权原则；核验日期：2026-12-09（仅复核：默认拒绝与每请求授权）。</li>
+<li><a id="ref-27"></a> OWASP，<a href="https://cheatsheetseries.owasp.org/cheatsheets/Multi_Tenant_Security_Cheat_Sheet.html">Multi-Tenant Security Cheat Sheet</a>，持续更新；核验于 2026-10-27；支持租户上下文、数据访问与缓存隔离原则；具体 MCP 适配方案为本书设计；核验日期：2026-12-09（仅复核：服务端验证租户上下文、缓存与资源隔离）。</li>
+<li><a id="ref-28"></a> MCP maintainers，<a href="https://github.com/modelcontextprotocol/servers">Reference servers and archived servers</a>，核验于 2026-10-24；核验日期：2026-12-09（仅复核：参考服务器、归档与 Registry 的角色区分）。</li>
+<li><a id="ref-29"></a> MCP maintainers，<a href="https://registry.modelcontextprotocol.io/">Official MCP Registry</a>，持续更新；核验于 2026-10-18；核验日期：2026-12-09（仅复核：Registry 页面仅作发现入口；不证明安全认证）。</li>
+<li><a id="ref-30"></a> Linear，<a href="https://linear.app/docs/mcp">MCP server</a>，核验于 2026-10-24；核验日期：2026-12-09（仅复核：Linear 远程 MCP 与兼容客户端入口）。</li>
+<li><a id="ref-31"></a> GitHub，<a href="https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api">Best practices for using the REST API</a>，GitHub Docs，持续更新；核验于 2026-10-21；核验日期：2026-12-09（仅复核：分页、条件请求、限流及 retry-after）。</li>
+<li><a id="ref-32"></a> GitHub，<a href="https://docs.github.com/en/webhooks/using-webhooks/best-practices-for-using-webhooks">Best practices for using webhooks</a>，GitHub Docs，持续更新；核验于 2026-10-21；核验日期：2026-12-09（仅复核：Webhook secret 和重投保持 X-GitHub-Delivery）。</li>
+<li><a id="ref-33"></a> T. Lodderstedt、S. Dronia、M. Scurtescu，<a href="https://www.rfc-editor.org/rfc/rfc7009.html">RFC 7009: OAuth 2.0 Token Revocation</a>，IETF，2013；核验于 2026-10-21；核验日期：2026-12-09（仅复核：Token 撤销端点；不等同本地内容清理）。</li>
+<li><a id="ref-34"></a> Anthropic，<a href="https://code.claude.com/docs/en/sandboxing">Configure the sandboxed Bash tool</a>，持续更新；核验于 2026-10-18；核验日期：2026-12-09（仅复核：Bash 沙箱的 OS 边界及权限流程）。</li>
+<li><a id="ref-35"></a> Anthropic，<a href="https://code.claude.com/docs/en/permissions">Configure permissions</a>，持续更新；核验于 2026-10-18；核验日期：2026-12-09（仅复核：工具权限的授权配置，与沙箱限制区分）。</li>
+<li><a id="ref-36"></a> Microsoft Playwright，<a href="https://playwright.dev/docs/locators">Locators</a>，持续更新；核验于 2026-10-18；核验日期：2026-12-09（仅复核：Locator 的动作时重定位）。</li>
+<li><a id="ref-37"></a> Microsoft Playwright，<a href="https://playwright.dev/docs/actionability">Auto-waiting</a>，持续更新；核验于 2026-10-18；核验日期：2026-12-09（仅复核：动作可操作性检查与自动等待；不证明业务对象选择正确）。</li>
+<li><a id="ref-38"></a> OWASP，<a href="https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html">Server Side Request Forgery Prevention Cheat Sheet</a>，持续更新；核验于 2026-10-18；核验日期：2026-12-09（仅复核：输入、重定向与网络层 SSRF 防护）。</li>
+<li><a id="ref-39"></a> GitHub，<a href="https://github.com/github/github-mcp-server">GitHub MCP Server</a>，官方项目文档，持续更新；核验于 2026-10-29；支持 GitHub MCP 工具及远程托管、本地运行方式的比较；核验日期：2026-12-09（仅复核：GitHub MCP 的远端/本地接入与工具范围）。</li>
+<li><a id="ref-40"></a> GitHub，<a href="https://cli.github.com/manual/gh_api">gh api</a>，GitHub CLI 官方手册，持续更新；核验于 2026-10-29；支持经 CLI 调用 REST / GraphQL API、分页与结果处理的说明；核验日期：2026-12-09（仅复核：gh api 的 REST/GraphQL 及分页能力）。</li>
+<li><a id="ref-41"></a> OpenAI，<a href="https://learn.chatgpt.com/docs/plugins">Plugins</a>，ChatGPT Learn，持续更新；核验于 2026-10-29；支持 Codex 安装 Gmail 插件、外部账号连接及插件工具接入的区分，不据此推断 Gmail 集成的内部传输协议；核验日期：2026-12-09（仅复核：插件安装与账号连接的分工；不推断 Gmail 内部传输）。</li>
 </ol>
 
                     </main>

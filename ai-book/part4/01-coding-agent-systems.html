@@ -34,6 +34,7 @@
         <link rel="stylesheet" id="mdbook-ayu-highlight-css" href="../ayu-highlight-3fdfc3ac.css">
 
         <!-- Custom theme stylesheets -->
+        <link rel="stylesheet" href="../version-register-73fb39b7.css">
 
         <!-- MathJax -->
         <script async src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/2.7.1/MathJax.js?config=TeX-AMS-MML_HTMLorMML"></script>
@@ -43,7 +44,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-f157e6bb.js";
+            window.path_to_searchindex_js = "../searchindex-cc57c779.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-03c1c522.js"></script>
@@ -225,6 +226,7 @@
 </tbody>
 </table>
 </div>
+<p>版本、历史核验日期与未验证边界汇总见<a href="../appendix/tools.html#case-version-register">附录 C 版本总表</a>；具体论点仍以本章相邻引用及章末原始来源为准。</p>
 <h2 id="191-组成架构组件核心对象存储与状态机"><a class="header" href="#191-组成架构组件核心对象存储与状态机">19.1 组成：架构、组件、核心对象、存储与状态机</a></h2>
 <p>阅读这一节，可以依次回答五个问题：请求进入哪个宿主；哪些组件决定和执行下一步；会话、轮次、工具调用与工作区如何关联；哪些事实能在重启后保留；哪些事件可以改变执行状态。第 17 章提供通用 Runtime 的参考设计，本节解释这些职责在 Coding Agent 中的具体落点及公开证据的边界。</p>
 <h3 id="1911-从代码生成到可审查交付"><a class="header" href="#1911-从代码生成到可审查交付">19.1.1 从代码生成到可审查交付</a></h3>
@@ -790,7 +792,7 @@
 <p>Codex 用 <code>AGENTS.md</code> 承载项目指导、Skill 承载可复用方法；Claude Code 对应项目指令与技能机制，OpenCode 2.x 的指令/技能入口按其自身配置加载，不能直接复制另一产品的目录和优先级。<a href="#ref-6">[6]</a><a href="#ref-11">[11]</a><a href="#ref-40">[40]</a><a href="#ref-43">[43]</a><a href="#ref-61">[61]</a><a href="#ref-65">[65]</a> 调优时比较最终有效材料，而非三个配置文件看起来是否一致。</p>
 <p>模型实验也要记录实际配置：Codex 提供模型、推理与速度相关选项，Claude 的 effort 受模型支持和模式约束，同名强度不能当作同一计算量。<a href="#ref-17">[17]</a><a href="#ref-48">[48]</a></p>
 <p>指令可以从“修好后运行测试”改为下面这份项目规则候选。它是行为要求；范围与发布限制还要由执行环境和 CI 强制检查。</p>
-<pre><code class="language-text">Edit scope: src/auth and tests/auth only.
+<pre><code class="language-text skip-check: 提示词或说明性文本示例，不是可执行程序">Edit scope: src/auth and tests/auth only.
 Do not change public timeout defaults, lockfiles, or test expectations to hide failures.
 Before editing: reproduce the target failure and identify its state transition.
 Before completion: report the final diff and actual results of required checks.
@@ -827,7 +829,7 @@ Do not commit, push, publish, or deploy without separate authorization.
 <li>固定上述证据，再单独比较模型或 effort；若候选漏掉迟到响应，不能因为更快就通过。</li>
 </ol>
 <p>预期轨迹是：</p>
-<pre><code class="language-text">同一快照复现迟到响应失败
+<pre><code class="language-text skip-check: 流程、架构或事件轨迹示意，节点和箭头不是可执行代码">同一快照复现迟到响应失败
   → 读取登录状态转换和测试约定
   → 补取消、超时与迟到结果的反例
   → 修改终态保护与清理逻辑，不延长默认超时掩盖问题

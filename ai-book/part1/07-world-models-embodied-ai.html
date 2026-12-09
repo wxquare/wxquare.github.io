@@ -34,6 +34,7 @@
         <link rel="stylesheet" id="mdbook-ayu-highlight-css" href="../ayu-highlight-3fdfc3ac.css">
 
         <!-- Custom theme stylesheets -->
+        <link rel="stylesheet" href="../version-register-73fb39b7.css">
 
         <!-- MathJax -->
         <script async src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/2.7.1/MathJax.js?config=TeX-AMS-MML_HTMLorMML"></script>
@@ -43,7 +44,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-f157e6bb.js";
+            window.path_to_searchindex_js = "../searchindex-cc57c779.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-03c1c522.js"></script>
@@ -186,6 +187,7 @@
                 <div id="mdbook-content" class="content">
                     <main>
                         <h1 id="第7章-具身智能与-physical-ai"><a class="header" href="#第7章-具身智能与-physical-ai">第7章 具身智能与 Physical AI</a></h1>
+<p>本章涉及具身环境、物理动作与反馈，超出 ALR 只读告警诊断的适用范围，使用环境交互案例说明机制与风险。</p>
 <blockquote>
 <p>资料说明：本轮先核验原始论文、官方研究资料与中文教材并建立来源—论点映射，再展开机制与案例。核验日期为 2026 年 11 月 1 日；正文中的数值手算、状态示例和闭环任务均为教学构造，不代表真机实测。</p>
 </blockquote>
@@ -219,7 +221,7 @@ flowchart TD
 <p>语言模型的很多工程直觉在具身场景里会失效。例如，纯文本生成的候选通常可以低成本重放或丢弃，物理动作的重试却可能撞坏物体；文本模型的置信度也不能直接充当事实或安全保证，机器人上的过度自信还会越过控制边界。文本系统同样需要真实服务路径评估、发布门禁与治理；具身系统除此之外还必须验证动作改变环境后的闭环状态。把这些约束差异讲清楚，比记住几个模型名更有用。</p>
 <p>世界模型可以理解为一个“可用于预测的内部环境模型”。给定当前观察、历史状态和候选动作，它输出未来可能发生的事情。</p>
 <p>最简化的表达是：</p>
-<pre><code class="language-text">current observation + history + action
+<pre><code class="language-text skip-check: 流程、架构或事件轨迹示意，节点和箭头不是可执行代码">current observation + history + action
   -&gt; world model
   -&gt; predicted next state / reward / risk / affordance
 </code></pre>
@@ -355,7 +357,7 @@ flowchart TD
 <p>任务规划层把自然语言目标、场景状态和技能集合转成可执行任务图。例如“把桌上的杯子放进水槽”不能直接变成一个动作，而要拆成找杯子、靠近桌子、选择抓取姿态、抓起杯子、移动到水槽、放下杯子和检查结果。每个节点都需要前置条件、预期结果、失败策略和安全约束。</p>
 <p>LLM 或 embodied reasoning model 适合做高层语义理解和任务分解，但必须接收环境状态、技能可用性、affordance、安全规则和失败反馈。它能提出“语义上合理”的步骤，却不能单独证明步骤在当前身体和环境中可执行。规划层应把候选计划交给规则、仿真、世界模型或技能库验证，再进入控制层。</p>
 <p>以下为本书教学技能图，retry=2仅表示有限重试示例，不是物理操作默认安全次数：</p>
-<pre><code class="language-text">SkillPlan {
+<pre><code class="language-text skip-check: 教学接口伪代码，省略具体语言与类型定义">SkillPlan {
   goal: "cup_to_sink"
   steps: [
     {skill: "locate", target: "cup", precondition: "visible_or_searchable"},
@@ -409,7 +411,7 @@ flowchart TD
 <p>跨身体迁移也不只是修改输出维度：相机外参、夹具形状、可达空间、自由度、载荷和技能语义都可能变化。RT-X 的跨机器人数据和 Octo 的适配结果为跨 embodiment 学习提供了研究证据 <a href="#ref-16">[16]</a><a href="#ref-17">[17]</a>，但不能证明任意新身体无需标定即可执行。部署前仍要核对动作接口，在隔离条件下检查低能量动作，并由设备团队确定合格边界。</p>
 <p>跨身体验收应把“模型能生成合法形状”与“动作在目标设备上具有相同语义”分开。至少要检查静止状态的坐标变换、关节和末端范围、夹具开合方向、速度与力限制、动作延迟，以及传感器时间戳对齐；随后用受控轨迹确认反归一化结果，再逐步增加负载和环境复杂度。若只替换动作头而沿用另一台机器的统计量，输出可能数值合法却在物理上偏离。跨身体数据可以提供初始化和共享表示，设备侧标定与闭环回归仍是独立验收项。</p>
 <p>数据飞轮决定具身智能能否规模化。一个机器人样本通常包含时间戳、摄像头/深度/触觉/本体状态、语言指令、动作轨迹、成功失败标签、环境元数据和操作者元数据。真实机器人昂贵，任务失败可能损坏硬件，不同机器人动作空间不同，人类遥操作质量不稳定，成功率评估还需要环境状态判断。因此数据来源通常是组合的：遥操作、机器人自主执行日志、仿真数据、视频和网页数据、失败恢复样本、人工示范、偏好反馈和跨机器人共享数据集。Bridge Data 等工作也说明，跨任务和跨环境共享数据可以改善其研究范围内的泛化 <a href="#ref-27">[27]</a>。</p>
-<pre><code class="language-text">部署 -&gt; 采集轨迹 -&gt; 标注成功失败 -&gt; 挖掘长尾
+<pre><code class="language-text skip-check: 流程、架构或事件轨迹示意，节点和箭头不是可执行代码">部署 -&gt; 采集轨迹 -&gt; 标注成功失败 -&gt; 挖掘长尾
   -&gt; 仿真扩增 -&gt; 训练 -&gt; 回归评估 -&gt; 再部署
 </code></pre>
 <p>这条飞轮和语言模型的训练迭代很像，只是成本和风险更高。文本生成的一次错误大多可以重试，机械臂撞到人不能简单 revert。物理世界把所有约束放大，所以具身系统更需要仿真、限幅、人工接管、长尾评估和清晰的责任边界。</p>
