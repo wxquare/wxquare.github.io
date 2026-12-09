@@ -18,6 +18,7 @@ test('package exposes canonical Hexo and mdBook build entrypoints', () => {
   assert.equal(packageJson.scripts.build, 'hexo generate');
   assert.equal(packageJson.scripts['build:ai-book'], 'mdbook build books/ai-book');
   assert.equal(packageJson.scripts['check:ai-book'], 'ruby books/ai-book/scripts/verify-editorial-integrity.rb');
+  assert.equal(packageJson.scripts['check:ai-book-snippets'], 'node tools/check-ai-book-snippets.js');
   assert.equal(
     packageJson.scripts['build:reliable-system-design'],
     'mdbook build books/reliable-system-design'
@@ -110,7 +111,7 @@ test('validation checks the complete public artifact before handing it to the pu
   assert.equal(steps.find(step => step.uses === 'peaceiris/actions-mdbook@v1').with['mdbook-version'], '0.5.2');
   const commands = steps.filter(step => step.run).map(step => step.run);
   assert.deepEqual(commands, [
-    'npm ci', 'npm run check:ai-book',
+    'npm ci', 'npm run check:ai-book', 'npm run check:ai-book-snippets',
     'ruby books/ai-book/scripts/test_verify_editorial_integrity.rb',
     'ruby books/ai-book/scripts/test_agent_editorial_contracts.rb',
     'python3 -I books/ai-book/scripts/test_governance_examples.py',

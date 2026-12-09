@@ -70,3 +70,38 @@ python -m pytest -v
 ```
 
 测试覆盖 Tokenizer、next-token batch、因果遮罩、反向传播、训练 loss 下降、checkpoint 恢复、评估和生成。
+
+
+## 已执行的本地 CPU 验证
+
+2026-12-09 在 Intel macOS（x86_64）、Python 3.12.3、PyTorch 2.2.2、NumPy 1.26.4、pytest 8.3.5 上运行。11 项测试全部通过，包含训练 loss 下降、checkpoint 恢复、有限的 loss/perplexity 和生成长度断言；另实际执行了下列 100 步训练、评估与生成命令。本实验仅保留本地验证，不增加 CI 作业。该结果只覆盖这个小模型与教学语料。
+
+从本实验目录创建环境；以下为该 Intel macOS 环境实际可安装的版本组合，其他平台可按 `requirements.txt` 选择匹配的 PyTorch 发行包：
+
+```bash
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install --index-url https://pypi.org/simple torch==2.2.2 numpy==1.26.4 pytest==8.3.5
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
+```
+
+测试中的训练默认自动选设备。本机也支持 MPS，因此 CPU 验证在测试进程内临时关闭 CUDA/MPS 可用性探测，并断言实际选择 CPU；不会修改 PyTorch 安装或实验实现：
+
+```bash
+python - <<'PYTEST_CPU'
+from unittest.mock import patch
+import torch
+import pytest
+
+with patch("torch.cuda.is_available", return_value=False), patch("torch.backends.mps.is_available", return_value=False):
+    from train import choose_device
+    assert choose_device().type == "cpu"
+    raise SystemExit(pytest.main(["tests", "-v"]))
+PYTEST_CPU
+
+python train.py --device cpu --input data/tiny-shakespeare.txt --preset smoke --max-steps 100 --out-dir out/p1-p2-smoke
+python evaluate.py --device cpu --checkpoint out/p1-p2-smoke/checkpoint.pt --input data/tiny-shakespeare.txt
+python generate.py --device cpu --checkpoint out/p1-p2-smoke/checkpoint.pt --prompt "ROMEO" --max-new-tokens 80 --temperature 0.8 --top-k 10
+```
+
+本次 CPU 测试报告为 `11 passed`。100 步训练的训练 loss 从 3.8989 降至 2.7829；独立评估报告 loss 2.8090、perplexity 16.5929，均为有限值。生成命令正常结束；生成长度另外由测试断言。以上数值是一次本地运行的观察，不是其他版本、设备或语料的验收阈值，也不代表生成文本已具备实用质量。

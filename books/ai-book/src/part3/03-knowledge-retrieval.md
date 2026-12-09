@@ -4,7 +4,7 @@
 
 面对 ALR-20260429-017，怎样从多版本 Runbook、日志说明和历史事故中找到当前有权读取、能支撑判断的证据？本章围绕这个问题组织外部知识系统；案例身份与时间线沿用[第 14 章案例档案](02-context-engineering.md#alr-context-lifecycle)。检索可作为工具，也可被工作流直接调用，统一接入契约见[第 16 章外部工具系统](05-skills-tools-mcp-connectors.md)。
 
-本章解释怎样建设与运行检索系统：把授权来源解析、表示和索引，再从查询产生可回读、可引用的证据。证据包契约与冲突解释参考[第 14 章上下文工程](02-context-engineering.md#knowledge)，任务执行与恢复参考[第 17 章 Agent Runtime](04-agent-runtime.md)。文中的容量、参数候选、时间线和实验均为教学设计，未运行生产基准；本次重核的论文与实现见章末标注的 2026-10-26 访问记录。
+本章解释怎样建设与运行检索系统：把授权来源解析、表示和索引，再从查询产生可回读、可引用的证据。证据包契约与冲突解释参考[第 14 章上下文工程](02-context-engineering.md#knowledge)，任务执行与恢复参考[第 17 章 Agent Runtime](04-agent-runtime.md)。文中的容量、参数候选、时间线和实验均为教学设计，未运行生产基准；论文与实现的历史记录及 2026-12-09 分项复核范围见章末。
 
 <a id="rag-boundaries"></a>
 
@@ -352,7 +352,7 @@ Flat 对给定集合逐一计算距离，提供精确近邻参照；HNSW、IVF �
 
 Rewrite 改变检索表达，Expansion 补同义词或实体别名；保留原查询独立通道，新增别名只有经受信实体表或原文验证后才进入硬过滤。一个受约束的改写可以是：
 
-```text
+```text skip-check: 提示词或说明性文本示例，不是可执行程序
 原问题：order-service 延迟升高是否与发布有关？
 共同过滤：prod/order-service；2026-04-29 10:35–10:50+08:00；当前主体可读
 词法查询：order-service latency deployment Runbook
@@ -795,36 +795,36 @@ $$
 
 下列来源支撑相邻机制；案例、参数候选、容量与故障实验为本书推导。保留既有 2026-10-24 核验记录，本轮重核或新增者另记 2026-10-26；未重跑论文实验，也未实测产品部署。
 
-1. <a id="ref-1"></a> Lewis et al.，[RAG](https://arxiv.org/abs/2005.11401)，2020；核验于 2026-10-24。
-2. <a id="ref-2"></a> Robertson/Zaragoza，[The Probabilistic Relevance Framework: BM25 and Beyond](https://www.staff.city.ac.uk/~sbrp622/papers/foundations_bm25_review.pdf)，2009；核验于 2026-10-24。
-3. <a id="ref-3"></a> Karpukhin et al.，[DPR](https://arxiv.org/abs/2004.04906)，2020；核验于 2026-10-24。
-4. <a id="ref-4"></a> Khattab/Zaharia，[ColBERT](https://arxiv.org/abs/2004.12832)，2020；核验于 2026-10-24。
-5. <a id="ref-5"></a> Liu et al.，[Lost in the Middle](https://arxiv.org/abs/2307.03172)，2023；核验于 2026-10-24。
-6. <a id="ref-6"></a> Unstructured，[Partitioning](https://docs.unstructured.io/open-source/core-functionality/partitioning)，持续更新；核验于 2026-10-24。
-7. <a id="ref-7"></a> intfloat，[e5-base-v2 model card](https://huggingface.co/intfloat/e5-base-v2)，持续更新；核验于 2026-10-24。
-8. <a id="ref-8"></a> Chen et al.，[M3-Embedding](https://arxiv.org/abs/2402.03216)，2024；核验于 2026-10-24。
-9. <a id="ref-9"></a> 北京智源人工智能研究院，[bge-m3 模型卡](https://huggingface.co/BAAI/bge-m3)，持续更新；核验于 2026-10-24。
-10. <a id="ref-10"></a> Malkov/Yashunin，[HNSW](https://arxiv.org/abs/1603.09320)，2016/2018，算法 1/4、§4.2；核验于 2026-10-26。
-11. <a id="ref-11"></a> Milvus，[HNSW](https://milvus.io/docs/hnsw.md)，本次文档选择器为 v3.0.x；Knowhere maintainers，[hnsw_config.h](https://github.com/milvus-io/knowhere/blob/main/src/index/hnsw/hnsw_config.h)，main 分支的 `CheckAndAdjustForSearch`，非固定部署版本；核验于 2026-10-26。
-12. <a id="ref-12"></a> hnswlib maintainers，[hnswalg.h](https://github.com/nmslib/hnswlib/blob/v0.8.0/hnswlib/hnswalg.h)，固定 v0.8.0，构造、邻居剪枝、搜索和删除路径；核验于 2026-10-26。
-13. <a id="ref-13"></a> Faiss maintainers，[Faiss indexes](https://github.com/facebookresearch/faiss/wiki/Faiss-indexes)，持续更新；核验于 2026-10-24。
-14. <a id="ref-14"></a> Faiss maintainers，[Guidelines to choose an index](https://github.com/facebookresearch/faiss/wiki/Guidelines-to-choose-an-index)，持续更新；核验于 2026-10-24。
-15. <a id="ref-15"></a> Douze et al.，[The Faiss library](https://arxiv.org/abs/2401.08281v4)，2024，v4 修订于 2025；核验于 2026-10-26。
-16. <a id="ref-16"></a> Patel, Kraft, Guestrin, Zaharia，[ACORN: Performant and Predicate-Agnostic Search Over Vector Embeddings and Structured Data](https://arxiv.org/abs/2403.04871v1)，2024，§5–6；核验于 2026-10-26。
-17. <a id="ref-17"></a> Gollapudi et al.，[Filtered-DiskANN: Graph Algorithms for Approximate Nearest Neighbor Search with Filters](https://harsha-simhadri.org/pubs/Filtered-DiskANN23.pdf)，WWW，2023，§1.1/2，DOI 10.1145/3543507.3583552；核验于 2026-10-26。
-18. <a id="ref-18"></a> Bruch, Gai, Ingber，[An Analysis of Fusion Functions for Hybrid Retrieval](https://arxiv.org/abs/2210.11934v2)，2023；核验于 2026-10-24。
-19. <a id="ref-19"></a> Cormack/Clarke/Buettcher，[Reciprocal Rank Fusion](https://plg.uwaterloo.ca/~gvcormac/cormacksigir09-rrf.pdf)，SIGIR，2009，§1；核验于 2026-10-26。
-20. <a id="ref-20"></a> Nogueira/Cho，[Passage Re-ranking with BERT](https://arxiv.org/abs/1901.04085v5)，2019/2020，§2；核验于 2026-10-26。
-21. <a id="ref-21"></a> Gao et al.，[HyDE](https://arxiv.org/abs/2212.10496v1)，2022；核验于 2026-10-26。
-22. <a id="ref-22"></a> Anthropic，[Contextual Retrieval](https://www.anthropic.com/research/contextual-retrieval)，2024-09-19；核验于 2026-10-24。
-23. <a id="ref-23"></a> Trivedi et al.，[IRCoT](https://arxiv.org/abs/2212.10509)，2022/ACL2023；核验于 2026-10-24。
-24. <a id="ref-24"></a> Asai et al.，[Self-RAG](https://arxiv.org/abs/2310.11511)，2023；核验于 2026-10-24。
-25. <a id="ref-25"></a> Microsoft，[GraphRAG v3.3.0 release](https://github.com/microsoft/graphrag/releases/tag/v3.3.0) 与 [Query overview](https://github.com/microsoft/graphrag/blob/v3.3.0/docs/query/overview.md)，固定发行版 v3.3.0；核验于 2026-10-26。
-26. <a id="ref-26"></a> Edge et al.，[GraphRAG](https://arxiv.org/abs/2404.16130)，2024；核验于 2026-10-24。
-27. <a id="ref-27"></a> Elastic，[Aliases](https://www.elastic.co/docs/manage-data/data-store/aliases)，持续更新；核验于 2026-10-24。
-28. <a id="ref-28"></a> Thakur et al.，[BEIR](https://arxiv.org/abs/2104.08663)，2021；核验于 2026-10-24。
-29. <a id="ref-29"></a> Es et al.，[Ragas](https://arxiv.org/abs/2309.15217)，2023；核验于 2026-10-24。
-30. <a id="ref-30"></a> Formal/Piwowarski/Clinchant，[SPLADE: Sparse Lexical and Expansion Model for First Stage Ranking](https://arxiv.org/abs/2107.05720)，2021，§3；核验于 2026-10-26。
-31. <a id="ref-31"></a> Ge/He/Ke/Sun，[Optimized Product Quantization](https://people.csail.mit.edu/kaiming/publications/pami13opq.pdf)，IEEE TPAMI，2014，§2.2.2（PQ 与 ADC/SDC）；Faiss maintainers，[ProductQuantizer.cpp](https://github.com/facebookresearch/faiss/blob/v1.12.0/faiss/impl/ProductQuantizer.cpp) 与 [IndexIVFPQ.cpp](https://github.com/facebookresearch/faiss/blob/v1.12.0/faiss/IndexIVFPQ.cpp)，固定 v1.12.0（码本、查表与残差路径）；核验于 2026-10-26。
-32. <a id="ref-32"></a> Carbonell/Goldstein，[The Use of MMR, Diversity-Based Reranking for Reordering Documents and Producing Summaries](https://www.cs.cmu.edu/~jgc/publication/The_Use_MMR_Diversity_Based_LTMIR_1998.pdf)，SIGIR，1998，§2；核验于 2026-10-26。
-33. <a id="ref-33"></a> Wang et al.，[A Theoretical Analysis of NDCG Ranking Measures](https://proceedings.mlr.press/v30/Wang13.pdf)，COLT/PMLR，2013，§2；scikit-learn maintainers，[_ranking.py](https://github.com/scikit-learn/scikit-learn/blob/1.7.2/sklearn/metrics/_ranking.py)，固定 1.7.2 的 `_ndcg_sample_scores`（全标签理想排序与零相关处理，输入为收益值）；核验于 2026-10-26。
+1. <a id="ref-1"></a> Lewis et al.，[RAG](https://arxiv.org/abs/2005.11401)，2020；核验于 2026-10-24；核验日期：2026-12-09（仅复核：参数化生成与非参数知识检索的组合）。
+2. <a id="ref-2"></a> Robertson/Zaragoza，[The Probabilistic Relevance Framework: BM25 and Beyond](https://www.staff.city.ac.uk/~sbrp622/papers/foundations_bm25_review.pdf)，2009；核验于 2026-10-24；核验日期：2026-12-09（仅复核：BM25 词频饱和及长度归一化；权重需按实现区分）。
+3. <a id="ref-3"></a> Karpukhin et al.，[DPR](https://arxiv.org/abs/2004.04906)，2020；核验于 2026-10-24；核验日期：2026-12-09（仅复核：query/passage 双编码器的匹配）。
+4. <a id="ref-4"></a> Khattab/Zaharia，[ColBERT](https://arxiv.org/abs/2004.12832)，2020；核验于 2026-10-24；核验日期：2026-12-09（仅复核：late interaction 与逐查询 Token 的 MaxSim 聚合）。
+5. <a id="ref-5"></a> Liu et al.，[Lost in the Middle](https://arxiv.org/abs/2307.03172)，2023；核验于 2026-10-24；核验日期：2026-12-09（仅复核：长上下文中相关信息的位置效应）。
+6. <a id="ref-6"></a> Unstructured，[Partitioning](https://docs.unstructured.io/open-source/core-functionality/partitioning)，持续更新；核验于 2026-10-24；核验日期：2026-12-09（仅复核：按格式/策略 partitioning 产生元素；不保证任意 PDF 阅读顺序）。
+7. <a id="ref-7"></a> intfloat，[e5-base-v2 model card](https://huggingface.co/intfloat/e5-base-v2)，持续更新；核验于 2026-10-24；核验日期：2026-12-09（仅复核：query:/passage: 前缀、归一化、英文与 512 Token 限制）。
+8. <a id="ref-8"></a> Chen et al.，[M3-Embedding](https://arxiv.org/abs/2402.03216)，2024；核验于 2026-10-24；核验日期：2026-12-09（仅复核：多语言、稀疏/稠密/多向量表示的机制）。
+9. <a id="ref-9"></a> 北京智源人工智能研究院，[bge-m3 模型卡](https://huggingface.co/BAAI/bge-m3)，持续更新；核验于 2026-10-24；核验日期：2026-12-09（仅复核：模型卡中的稀疏词权与混合检索接口；不据宣传断言业务收益）。
+10. <a id="ref-10"></a> Malkov/Yashunin，[HNSW](https://arxiv.org/abs/1603.09320)，2016/2018，算法 1/4、§4.2；核验于 2026-10-26；核验日期：2026-12-09（仅复核：算法 1/4 的层级抽样、构图候选与邻居剪枝；复杂度保留论文条件）。
+11. <a id="ref-11"></a> Milvus，[HNSW](https://milvus.io/docs/hnsw.md)，本次文档选择器为 v3.0.x；Knowhere maintainers，[hnsw_config.h](https://github.com/milvus-io/knowhere/blob/main/src/index/hnsw/hnsw_config.h)，main 分支的 `CheckAndAdjustForSearch`，非固定部署版本；核验于 2026-10-26；核验日期：2026-12-09（仅复核：Milvus ef 字段和动态 Knowhere CheckAndAdjustForSearch 的显式 ef 检查）。
+12. <a id="ref-12"></a> hnswlib maintainers，[hnswalg.h](https://github.com/nmslib/hnswlib/blob/v0.8.0/hnswlib/hnswalg.h)，固定 v0.8.0，构造、邻居剪枝、搜索和删除路径；核验于 2026-10-26；核验日期：2026-12-09（仅复核：v0.8.0 的 maxM/maxM0、mult、搜索 max(ef,k) 与标记删除路径）。
+13. <a id="ref-13"></a> Faiss maintainers，[Faiss indexes](https://github.com/facebookresearch/faiss/wiki/Faiss-indexes)，持续更新；核验于 2026-10-24；核验日期：2026-12-09（仅复核：Flat/IVF/PQ 组织、nlist/nprobe 与桶不均衡）。
+14. <a id="ref-14"></a> Faiss maintainers，[Guidelines to choose an index](https://github.com/facebookresearch/faiss/wiki/Guidelines-to-choose-an-index)，持续更新；核验于 2026-10-24；核验日期：2026-12-09（仅复核：索引选择中的精度、速度及内存取舍）。
+15. <a id="ref-15"></a> Douze et al.，[The Faiss library](https://arxiv.org/abs/2401.08281v4)，2024，v4 修订于 2025；核验于 2026-10-26；核验日期：2026-12-09（仅复核：v4 的 IVF 粗量化及子集扫描；均匀计算量为本书近似推导）。
+16. <a id="ref-16"></a> Patel, Kraft, Guestrin, Zaharia，[ACORN: Performant and Predicate-Agnostic Search Over Vector Embeddings and Structured Data](https://arxiv.org/abs/2403.04871v1)，2024，§5–6；核验于 2026-10-26；核验日期：2026-12-09（仅复核：v1 第 5 节候选扩展、底层压缩和二跳邻居恢复）。
+17. <a id="ref-17"></a> Gollapudi et al.，[Filtered-DiskANN: Graph Algorithms for Approximate Nearest Neighbor Search with Filters](https://harsha-simhadri.org/pubs/Filtered-DiskANN23.pdf)，WWW，2023，§1.1/2，DOI 10.1145/3543507.3583552；核验于 2026-10-26；核验日期：2026-12-09（仅复核：2023 论文的单标签查询、多标签数据、OR 扩展及 AND 后续研究边界）。
+18. <a id="ref-18"></a> Bruch, Gai, Ingber，[An Analysis of Fusion Functions for Hybrid Retrieval](https://arxiv.org/abs/2210.11934v2)，2023；核验于 2026-10-24；核验日期：2026-12-09（仅复核：RRF 与凸组合比较及参数/数据分布影响）。
+19. <a id="ref-19"></a> Cormack/Clarke/Buettcher，[Reciprocal Rank Fusion](https://plg.uwaterloo.ca/~gvcormac/cormacksigir09-rrf.pdf)，SIGIR，2009，§1；核验于 2026-10-26；核验日期：2026-12-09（仅复核：原始 RRF 公式与先导实验固定 k=60）。
+20. <a id="ref-20"></a> Nogueira/Cho，[Passage Re-ranking with BERT](https://arxiv.org/abs/1901.04085v5)，2019/2020，§2；核验于 2026-10-26；核验日期：2026-12-09（仅复核：query 与候选联合编码的 BERT 重排机制）。
+21. <a id="ref-21"></a> Gao et al.，[HyDE](https://arxiv.org/abs/2212.10496v1)，2022；核验于 2026-10-26；核验日期：2026-12-09（仅复核：假设文档可能有虚构细节，只作检索表示）。
+22. <a id="ref-22"></a> Anthropic，[Contextual Retrieval](https://www.anthropic.com/research/contextual-retrieval)，2024-09-19；核验于 2026-10-24；核验日期：2026-12-09（仅复核：为块添加上下文描述及其限定实验设置）。
+23. <a id="ref-23"></a> Trivedi et al.，[IRCoT](https://arxiv.org/abs/2212.10509)，2022/ACL2023；核验于 2026-10-24；核验日期：2026-12-09（仅复核：检索与推理步骤交错的 IRCoT 方法）。
+24. <a id="ref-24"></a> Asai et al.，[Self-RAG](https://arxiv.org/abs/2310.11511)，2023；核验于 2026-10-24；核验日期：2026-12-09（仅复核：按需检索、自我评价及训练得到的反思标记）。
+25. <a id="ref-25"></a> Microsoft，[GraphRAG v3.3.0 release](https://github.com/microsoft/graphrag/releases/tag/v3.3.0) 与 [Query overview](https://github.com/microsoft/graphrag/blob/v3.3.0/docs/query/overview.md)，固定发行版 v3.3.0；核验于 2026-10-26；核验日期：2026-12-09（仅复核：v3.3.0 查询概览的 Local/Global/DRIFT/Basic）。
+26. <a id="ref-26"></a> Edge et al.，[GraphRAG](https://arxiv.org/abs/2404.16130)，2024；核验于 2026-10-24；核验日期：2026-12-09（仅复核：实体关系、社区摘要和全局主题总结范围）。
+27. <a id="ref-27"></a> Elastic，[Aliases](https://www.elastic.co/docs/manage-data/data-store/aliases)，持续更新；核验于 2026-10-24；核验日期：2026-12-09（仅复核：alias 路由多动作原子切换；不保证跨系统事务）。
+28. <a id="ref-28"></a> Thakur et al.，[BEIR](https://arxiv.org/abs/2104.08663)，2021；核验于 2026-10-24；核验日期：2026-12-09（仅复核：跨领域异质检索评测与基线范围）。
+29. <a id="ref-29"></a> Es et al.，[Ragas](https://arxiv.org/abs/2309.15217)，2023；核验于 2026-10-24；核验日期：2026-12-09（仅复核：检索质量、上下文利用和生成忠实度分开评价）。
+30. <a id="ref-30"></a> Formal/Piwowarski/Clinchant，[SPLADE: Sparse Lexical and Expansion Model for First Stage Ranking](https://arxiv.org/abs/2107.05720)，2021，§3；核验于 2026-10-26；核验日期：2026-12-09（仅复核：词表稀疏权重、log 饱和、Token 聚合与稀疏正则）。
+31. <a id="ref-31"></a> Ge/He/Ke/Sun，[Optimized Product Quantization](https://people.csail.mit.edu/kaiming/publications/pami13opq.pdf)，IEEE TPAMI，2014，§2.2.2（PQ 与 ADC/SDC）；Faiss maintainers，[ProductQuantizer.cpp](https://github.com/facebookresearch/faiss/blob/v1.12.0/faiss/impl/ProductQuantizer.cpp) 与 [IndexIVFPQ.cpp](https://github.com/facebookresearch/faiss/blob/v1.12.0/faiss/IndexIVFPQ.cpp)，固定 v1.12.0（码本、查表与残差路径）；核验于 2026-10-26；核验日期：2026-12-09（仅复核：OPQ §2.2.2 的 ADC/SDC；Faiss v1.12.0 的 code_size、码本与残差预计算表大小）。
+32. <a id="ref-32"></a> Carbonell/Goldstein，[The Use of MMR, Diversity-Based Reranking for Reordering Documents and Producing Summaries](https://www.cs.cmu.edu/~jgc/publication/The_Use_MMR_Diversity_Based_LTMIR_1998.pdf)，SIGIR，1998，§2；核验于 2026-10-26；核验日期：2026-12-09（仅复核：MMR 的相关性/冗余取舍；不保证主张覆盖）。
+33. <a id="ref-33"></a> Wang et al.，[A Theoretical Analysis of NDCG Ranking Measures](https://proceedings.mlr.press/v30/Wang13.pdf)，COLT/PMLR，2013，§2；scikit-learn maintainers，[_ranking.py](https://github.com/scikit-learn/scikit-learn/blob/1.7.2/sklearn/metrics/_ranking.py)，固定 1.7.2 的 `_ndcg_sample_scores`（全标签理想排序与零相关处理，输入为收益值）；核验于 2026-10-26；核验日期：2026-12-09（仅复核：NDCG 理想排序归一化及 sklearn 1.7.2 的全标签/零收益处理）。

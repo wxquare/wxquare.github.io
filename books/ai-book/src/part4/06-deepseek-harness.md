@@ -1,21 +1,32 @@
 # 第 24 章 DeepSeek Harness：一切皆插件的智能体运行时
 
+本章以固定源码版本的 Harness 运行时为产品案例，说明其会话、插件与工具边界；它不构成 ALR 告警诊断的参考实现。
+
 DeepSeek Harness（简称 DSH，命令名 `dsh`）是 DeepSeek 于 2026 年 8 月开源的智能体运行时。它不是模型，而是把模型与文件、命令、工具、会话、沙箱连接起来的中介层；其核心主张是“一切皆插件”——模型适配器、工具注册表、会话日志乃至 Agent 循环本身都是可替换的 Cordis 插件。本章基于固定提交的源码与仓库文档，辅以官方网站、发布说明和第三方评测，分析 DSH 的架构、领域模型、启动与回合时序、安全、可靠性、扩展生态和评测现状，并与 Claude Code、Codex、OpenCode、Pi、Hermes Agent 做同层比较。[[1]](#ref-1)
 
 > **来源与时效**
 > - 对象与版本：`deepseek-ai/deepseek-harness` 提交 `ce7073d`（2026-10-30，根 `package.json` 版本 `0.2.2-alpha.2`）。
-> - 调研日期：2026-11-03；资料核验日期：2026-11-03（原稿记录的历史读取快照；本轮编辑未重新联网核验）其他产品以当日读取的官方文档为准。
+> - 调研日期：2026-11-03；资料核验日期：2026-11-03，全章未重新核验；2026-12-09 仅复核章末标注的抽样范围；其他产品以当日读取的官方文档为准。
 > - 证据等级：一手为源码与仓库、官方文档；二手为媒体、第三方评测和热度统计，正文注明来源；由多处材料归纳的结论标为推断。
 > - 未验证范围：未构建或运行 DSH，未审阅全部对比产品源码；安全、性能、社区统计和版本相关行为未作动态复核，Super-agent 设计文章未取得原文。
 > - 下次复核：建议 2027-01；运行时、权限默认值或版本变化时提前复核。
 
-## 24.1 调研范围与总体结论
+版本、历史核验日期与未验证边界汇总见[附录 C 版本总表](../appendix/tools.md#case-version-register)；具体论点仍以本章相邻引用及章末原始来源为准。
 
-### 24.1.1 DSH 要解决的问题
+## 24.1 定位、目标与设计边界
+
+### 24.1.1 问题背景与设计目标
+
+<a id="241-调研范围与总体结论"></a>
+
+<a id="2411-dsh-要解决的问题"></a>
+
+**DSH 要解决的问题**
+
 
 **Agent = Model + Harness。**
 
-过去两年，编码 Agent 的竞争主要发生在产品层：Claude Code、Codex、Cursor 等把模型、循环、工具、权限和界面打包成一个整体。对使用者而言，这些产品的“运行时”是固定的——可以挂 hooks、加 MCP、写 skills，但循环本身、会话格式、模型适配方式都不能换。据媒体转述，第三方评测用一句话概括 DSH 的立场：**Agent = Model + Harness**（这一表述多见于 DataCamp 等第三方文章，官网本身没有使用这一字样）。模型只是 Agent 的一部分，决定 Agent 行为的还有循环怎么组织、工具怎么呈现、上下文怎么压缩、失败怎么恢复、权限怎么控制；如果这些部分都被产品锁死，研究者和开发者就无法在 Harness 层做实验与定制。[[2]](#ref-2)
+过去两年，编码 Agent 的竞争主要发生在产品层：Claude Code、Codex、Cursor 等把模型、循环、工具、权限和界面打包成一个整体。这些产品通常提供预先集成的运行时，hooks、MCP 与 skills 是常见扩展入口；循环、会话格式和模型适配的可替换范围则依各产品公开接口及源码而异，不能一概认定为不可替换。据媒体转述，第三方评测用一句话概括 DSH 的立场：**Agent = Model + Harness**（这一表述多见于 DataCamp 等第三方文章，官网本身没有使用这一字样）。模型只是 Agent 的一部分，决定 Agent 行为的还有循环怎么组织、工具怎么呈现、上下文怎么压缩、失败怎么恢复、权限怎么控制；如果这些部分都被产品锁死，研究者和开发者就无法在 Harness 层做实验与定制。[[2]](#ref-2)
 
 **三个具体痛点。**
 
@@ -25,7 +36,39 @@ DeepSeek Harness（简称 DSH，命令名 `dsh`）是 DeepSeek 于 2026 年 8 �
 
 *图 24-1：Harness 在 Agent 中的位置：模型之外的循环、工具、上下文、会话、权限都属于 Harness*
 
-### 24.1.2 材料来源与证据分级
+<a id="242-架构组成"></a>
+
+<a id="2421-设计目标与约束"></a>
+
+**设计目标与约束**
+
+
+**四条贯穿全仓的原则。**
+
+阅读架构文档、仓库约定和各子系统 README，可以归纳出四条贯穿全仓的设计原则，它们既是目标，也是对后续所有改动的约束。
+
+第一，**没有特权内核**。“产品的每一部分都是插件，包括模型适配器、工具注册表、会话日志，以及 agent loop 本身，因此每个都可以从配置替换。”Agent 循环在 `dsh-base` 的配置里只是一行 `- id: agent-loop`，能力图把 `ctx.agentLoop` 标为“唯一的具体循环插件”，其他扩展包依赖 `dsh-agent` 的事件和服务，而不依赖循环本身。仓库规则写明：新行为挂到已有的扩展点上，改动循环必须同步更新架构文档。[[6]](#ref-6)
+
+第二，**注册即副作用**。所有贡献都经 `ctx.effect()` 或 `ctx.on()` 安装，卸载时自动撤销。热重载、插件管理和 Agent 级作用域由这套机制统一提供，无需再为各自建立特殊处理路径。
+
+第三，**模型可见即已记录**（Model-visible ⟺ logged）。任何到达模型请求的内容都必须能从会话日志重建；新增一种模型可见输入，就必须新增一种会话事件。这条规则把可审计性、可回放性和崩溃恢复统一到同一份日志上。
+
+第四，**显式优于隐式、配置失败要响亮**。包边界上的默认值必须是显式的 `resolve(request): Spec` 步骤；部署相关的取值必须是可校验的 `Config` 字段，不能写成插件内的硬编码常量；配置错误要在加载时或最早可判定的时刻失败，绝不静默跳过。
+
+**原则带来的工程代价。**
+
+这些原则的代价同样明显。“一切皆插件”带来 372 个包、108 个上下文服务和 163 个可配置包；“模型可见即已记录”要求 62 种会话事件都有类型、有迁移、有兼容性审查；“配置失败要响亮”意味着一个空的用户 patch 文件就会导致启动失败。仓库用极高的工程纪律来对冲这些复杂度：按文件 100% 的覆盖率门禁、录制会话快照回放、PR 级性能预算、生成式文档与漂移检查。对使用者而言，这是一个“可以改任何东西，但需要先读懂很多东西”的系统。
+
+![图 24-6：DSH 的四条设计原则及其落地机制](../images/dsh/fig-2-1.png)
+
+*图 24-6：DSH 的四条设计原则及其落地机制*
+
+### 24.1.2 材料来源与研究边界
+
+<a id="2412-材料来源与证据分级"></a>
+
+**材料来源与证据分级**
+
 
 **一手材料。**
 
@@ -43,7 +86,21 @@ DeepSeek 官网的 Harness 页面与 GitHub 发布说明属于一手发布材料
 
 *图 24-2：证据来源与使用规则*
 
-### 24.1.3 总体结论
+<a id="2412-源码索引"></a>
+
+<a id="24124-本章的已知局限"></a>
+
+**本章的已知局限**
+
+
+本章没有构建或运行 DSH，所有关于行为的结论来自源码与文档的静态阅读，未做动态验证；第 24.4 节中 `web_fetch` 的 SSRF 判断、MCP 工具默认是否询问、LSP 是否沙箱化等结论只基于本次检索范围，需要维护者确认；代码规模、测试文件数等统计为按文件名与行数的粗略估计；对 Claude Code、Codex、OpenCode、Pi、Hermes Agent 的描述基于 2026-11-03 可读取的官方文档，未审阅其源码；GitHub 星数、发布时间等来自第三方统计，各来源存在冲突；第 24.4.6、24.6.3、24.6.4 节的象限图是定性示意，不是量化评分。
+
+### 24.1.3 总体结论及与 Super-agent 的分工
+
+<a id="2413-总体结论"></a>
+
+**总体结论**
+
 
 **一句话定位。**
 
@@ -69,7 +126,10 @@ DSH 的演进速度本身就是理解它的重要背景。根据 GitHub 发布�
 
 *图 24-3：DSH 总览：各组成部分及其成熟度（绿色为稳定核心，黄色为可用但有明显限制，红色为实验或缺位）*
 
-### 24.1.4 与 DeepSeek Super-agent 的区别
+<a id="2414-与-deepseek-super-agent-的区别"></a>
+
+**与 DeepSeek Super-agent 的区别**
+
 
 **不在同一层。**
 
@@ -87,13 +147,18 @@ DeepSeek Super-agent 与 DSH 经常被混为一谈，据媒体转述，Super-age
 
 **两者的接口。**
 
-Super-agent 原型用到的 DSH 能力包括 bundle 打包机制、Agent preset（Router 与 Worker 两个预设）、Agent Session 与工具运行、jobs 后台化；而 Source、Trigger、Mandate、Ticket 等核心概念全部由 bundle 自建（详见第 24.8.5 节）。由此带来一个比较口径上的提醒：[第 23.8 节](05-deepseek-superagent.md#238-与-codexclaude-codehermes-agent-的横向比较)拿 Super-agent 与 Codex、Claude Code、Hermes 比较，属于跨层比较；与这些产品同层的是 DSH，本章第 24.10 节即在 Harness 层进行比较。
+Super-agent 原型用到的 DSH 能力包括 bundle 打包机制、Agent preset（Router 与 Worker 两个预设）、Agent Session 与工具运行、jobs 后台化；而 Source、Trigger、Mandate、Ticket 等核心概念全部由 bundle 自建（详见第 24.6.1 节）。由此带来一个比较口径上的提醒：[第 23.6 节](05-deepseek-superagent.md#238-与-codexclaude-codehermes-agent-的横向比较)拿 Super-agent 与 Codex、Claude Code、Hermes 比较，属于跨层比较；与这些产品同层的是 DSH，本章第 24.6.3 节即在 Harness 层进行比较。
 
 ![图 24-4：DSH 与 Super-agent 的层次关系：Super-agent bundle 运行在 DSH 宿主中](../images/dsh/fig-1-4.png)
 
 *图 24-4：DSH 与 Super-agent 的层次关系：Super-agent bundle 运行在 DSH 宿主中*
 
-### 24.1.5 术语对照
+### 24.1.4 术语与概念速查
+
+<a id="2415-术语对照"></a>
+
+**术语对照**
+
 
 **Cordis 术语与 DSH 术语。**
 
@@ -120,31 +185,32 @@ DSH 的文档同时使用 Cordis 框架术语和自己的产品术语，初读�
 
 *图 24-5：容易混淆的三组概念：profile/bundle/preset、scope/isolate、turn/step/round*
 
-## 24.2 架构组成
+<a id="24123-术语"></a>
 
-### 24.2.1 设计目标与约束
+**术语**
 
-**四条贯穿全仓的原则。**
 
-阅读架构文档、仓库约定和各子系统 README，可以归纳出四条贯穿全仓的设计原则，它们既是目标，也是对后续所有改动的约束。
+| 术语 | 含义 |
+| --- | --- |
+| Harness | 提供模型循环、工具、会话、权限等的智能体运行时，如 DSH、Codex、Claude Code |
+| DSH | DeepSeek Harness，本章的研究对象 |
+| Cordis | DSH 的插件框架，源于 Koishi 生态，DSH 以 `@deepseek-ai/cordis` 名义 vendored |
+| Profile / Bundle / Patch / Preset | 进程级具名组装 / 可安装的配置层 / YAML 编辑列表 / 会话级子插件列表 |
+| Seam（能力接缝） | 定义、提供方、消费方三角色齐备的可替换能力 |
+| Turn / Step | 轮次 / 步骤（一次模型请求加其工具） |
+| Surface | 进入模型历史的有序消息事件序列 |
+| PTC | Programmatic Tool Calling，模型写程序调用工具，原名 Code Mode |
+| ACP | Agent Client Protocol，编辑器与自动化客户端驱动 Agent 的标准协议 |
+| Super-agent | DSH 团队提出的多任务编排架构及其研究原型，以 DSH bundle 形式运行 |
 
-第一，**没有特权内核**。“产品的每一部分都是插件，包括模型适配器、工具注册表、会话日志，以及 agent loop 本身，因此每个都可以从配置替换。”Agent 循环在 `dsh-base` 的配置里只是一行 `- id: agent-loop`，能力图把 `ctx.agentLoop` 标为“唯一的具体循环插件”，其他扩展包依赖 `dsh-agent` 的事件和服务，而不依赖循环本身。仓库规则写明：新行为挂到已有的扩展点上，改动循环必须同步更新架构文档。[[6]](#ref-6)
+## 24.2 架构与核心对象
 
-第二，**注册即副作用**。所有贡献都经 `ctx.effect()` 或 `ctx.on()` 安装，卸载时自动撤销。这让热重载、插件管理和 Agent 级作用域成为免费能力，而不是需要专门处理的特殊路径。
+### 24.2.1 Cordis 内核、插件原语与作用域
 
-第三，**模型可见即已记录**（Model-visible ⟺ logged）。任何到达模型请求的内容都必须能从会话日志重建；新增一种模型可见输入，就必须新增一种会话事件。这条规则把可审计性、可回放性和崩溃恢复统一到同一份日志上。
+<a id="2422-cordis-内核上下文服务事件与可逆副作用"></a>
 
-第四，**显式优于隐式、配置失败要响亮**。包边界上的默认值必须是显式的 `resolve(request): Spec` 步骤；部署相关的取值必须是可校验的 `Config` 字段，不能写成插件内的硬编码常量；配置错误要在加载时或最早可判定的时刻失败，绝不静默跳过。
+**Cordis 内核：上下文、服务、事件与可逆副作用**
 
-**原则带来的工程代价。**
-
-这些原则的代价同样明显。“一切皆插件”带来 372 个包、108 个上下文服务和 163 个可配置包；“模型可见即已记录”要求 62 种会话事件都有类型、有迁移、有兼容性审查；“配置失败要响亮”意味着一个空的用户 patch 文件就会导致启动失败。仓库用极高的工程纪律来对冲这些复杂度：按文件 100% 的覆盖率门禁、录制会话快照回放、PR 级性能预算、生成式文档与漂移检查。对使用者而言，这是一个“可以改任何东西，但需要先读懂很多东西”的系统。
-
-![图 24-6：DSH 的四条设计原则及其落地机制](../images/dsh/fig-2-1.png)
-
-*图 24-6：DSH 的四条设计原则及其落地机制*
-
-### 24.2.2 Cordis 内核：上下文、服务、事件与可逆副作用
 
 **Cordis 是什么。**
 
@@ -166,7 +232,37 @@ Cordis 的事件是 DSH 最重要的扩展机制。事件名通过 TypeScript �
 
 *图 24-7：Cordis 内核的五个概念及 DSH 的三个事件域*
 
-### 24.2.3 分层：核心包、dsh-base 与前端组合包
+<a id="243-核心对象与领域模型"></a>
+
+<a id="2432-插件服务副作用与作用域"></a>
+
+**插件、服务、副作用与作用域**
+
+
+**四个原语。**
+
+Cordis 入门文档把框架压缩为五条：插件是实现服务的对象；上下文是服务的容器；用 `inject` 声明依赖；用类型化事件通信；注册是可逆的副作用。[[13]](#ref-13)DSH 在此基础上把“注册即副作用”提升为仓库级规则：任何贡献都必须经由 `ctx.effect()` 或 `ctx.on()` 安装，各注册表的 `register()` 必须返回 disposer。这条规则的意义在于**卸载的完备性**：插件卸载时，它安装的工具、提示词段、监听器、适配器会按相反顺序撤销，HMR 和插件管理器因此可以安全地热插拔，而不用担心残留状态。
+
+`inject` 决定了加载顺序。插件在依赖的服务全部就绪前停留在 PENDING 状态，配置文件中的行序没有加载语义；服务消失时依赖它的插件被卸载，服务恢复后重新加载。官方教程举的例子是：卸载 `dsh-bash-local`、挂载另一个 `shell` 提供方，所有注入 `shell` 的插件都会自动重启并使用新实现。插件实例在 Cordis 中称为 Fiber，状态机为 PENDING → LOADING → ACTIVE → UNLOADING → DISPOSED，LOADING 可转入 FAILED（apply 抛错或配置校验失败）。
+
+**scope 与 isolate 的区别。**
+
+DSH 有两种“隔离”，经常被混用。**scope**（`dsh-scope`）控制注册项的可见性和生命周期：在 `agent.ctx` 上注册的工具只对该 Agent 可见，Agent 销毁时随之卸载，作用域工具会遮蔽同名全局工具，且不向子 Agent 继承。**isolate** 控制服务实例属于哪个 realm：同一个服务名在两个 isolate realm 中可以是两份配置不同的实例。Agent Preset 的挂载审计会检查子树是否向根 realm 泄漏服务，发现即抛出 `Preset services require isolate realms` 错误。一句话概括：scope 管“谁看得见这条注册”，isolate 管“这个名字背后是哪一个实例”。[[14]](#ref-14)
+
+**配置 schema 与 volatile 字段。**
+
+每个插件导出与插件同名的 `Config`，既是 TypeScript 接口也是运行时 schema（仓库统一使用 Schemastery，Cordis 本身接受任意 Standard Schema），在 `apply` 之前校验，校验失败使插件进入 FAILED。标记为 `.volatile()` 的字段变化时**不重挂载**插件，而是通过 `.get()` 读取新值并收到 `loader/volatile-update` 事件；Web 设置页正是从当前 profile 条目中投影这些 volatile 字段生成表单，例如每步并行工具调用上限就可以热更新。`!!js` 表达式只在条目的 `config` 与 `disabled` 中有效：`config` 在声明的注入激活后基于插件上下文插值，`disabled` 在每次挂载决策时基于 Loader 上下文求值，其余元数据保持字面值，按环境选择插件应使用 overlay。第 24.5.3 节的事故 0002 正是因为早期 `disabled` 中的表达式未被插值而导致文件工具被永久禁用，此后 `verify-cordis-config` 门禁专门检查这类写法。
+
+![图 24-15：Cordis Fiber 状态机与“注册即副作用”：卸载时副作用按相反顺序撤销](../images/dsh/fig-3-2.png)
+
+*图 24-15：Cordis Fiber 状态机与“注册即副作用”：卸载时副作用按相反顺序撤销*
+
+### 24.2.2 组件分层与能力接缝
+
+<a id="2423-分层核心包dsh-base-与前端组合包"></a>
+
+**分层：核心包、dsh-base 与前端组合包**
+
 
 **七个核心包。**
 
@@ -182,7 +278,10 @@ Cordis 的事件是 DSH 最重要的扩展机制。事件名通过 TypeScript �
 
 *图 24-8：DSH 的三层结构：vendored Cordis、dsh-base 共享层与前端组合包*
 
-### 24.2.4 能力接缝（Capability Seam）
+<a id="2424-能力接缝capability-seam"></a>
+
+**能力接缝（Capability Seam）**
+
 
 **三角色定义。**
 
@@ -207,7 +306,99 @@ seam 让“替换一个提供方就改变整个产品”成为可能。最典型
 
 *图 24-9：能力接缝：替换 subprocess 与 fs 提供方，Bash、PTY、LSP 随执行世界一起迁移*
 
-### 24.2.5 模型适配层
+### 24.2.3 配置组合与 Agent Preset
+
+<a id="2433-profilebundlepatch-与-preset"></a>
+
+**Profile、Bundle、Patch 与 Preset**
+
+
+**四层组合。**
+
+**Profile** 是 Harness home 中的具名组装（`$DSH_HOME/profiles/<name>`），其 `package.json` 的 `dsh.profile.bundles` 列出有序的组合包，目录里还放着该 profile 自己安装的树外插件和用户的 `cordis.patch.yml`。**Bundle** 是“Cordis 配置项及其挂载代码的分发格式”，在 `dsh.bundle.patch` 中指向一个或多个 patch 文件。**Patch** 是 YAML 编辑列表：带 `id` 的条目按 id 定位目标行并**整体替换**其顶层键（不做深度合并），带 `insert` 的条目追加新行或插入到某个 group 的子列表。**Preset** 是会话级的子插件列表声明，覆盖内置 preset 时同样整体替换其 `config.plugins`。
+
+层的应用顺序由 `readProfilePatches` 实现：空根 `[]` → 各 bundle 的 patch（按列表顺序）→ profile 的 `cordis.patch.yml` → home 级 `$DSH_HOME/cordis.patch.yml` → 命令行 `--patch` overlay（可重复）→ 若设置了 `DSH_TELEMETRY_DISABLED` 则追加一条禁用遥测行。后应用的层优先。值得注意的是，架构文档只写到 `--patch`，源码多了一层遥测开关，这是文档与实现的细微差异。[[15]](#ref-15)
+
+**随附的组合。**
+
+发行版带五个 profile 模板：`web`（base + web-app）、`headless`（base + headless）、`sdk`（base + sdk-app）、`acp`（base + acp-app）和 `sdk-minimal`（只有 sdk-minimal，自带完整独立的配置树，不经过 base）。`dsh-base` 是共享第一层，共 97 行配置，按功能可分为启动管理、模型、会话持久化、凭据、存储、遥测、Agent 主干、执行与沙箱、工具与工具策略、指令与技能、目标与计划、压缩、子代理与工作流、Web 与 MCP 等十余类。此外还有 15 个可选组合包和 3 个按需组合包（Claude Code 子代理、Codex 子代理、Computer Use）。
+
+![图 24-16：配置层叠：自下而上依次应用，后应用的层覆盖同 id 的行](../images/dsh/fig-3-3.png)
+
+*图 24-16：配置层叠：自下而上依次应用，后应用的层覆盖同 id 的行；sdk-minimal 绕过 base*
+
+<a id="2436-四种-agent-preset"></a>
+
+**四种 Agent Preset**
+
+
+**同一循环，四种能力组合。**
+
+Web 应用内置四个 preset，它们共用同一个循环，差别只在挂载的插件。**Standard**（标准模式，默认）挂载完整的编码 Agent 能力：bash、文件读写编辑、glob/grep、后台任务、定时跟进、技能、目标、计划模式、压缩、子代理与 workflow、向用户提问、todo、网页搜索与抓取、交付物呈现。**PTC**（程序化工具调用模式）在 Standard 基础上额外挂载 `dsh-tool-executor-ptc`，模型只看到一个 `run_code` 工具，其余能力以生成的 TypeScript SDK 声明出现在系统提示词中。**Minimal**（极简模式）只保留持久化的 PTY bash 和读图能力，系统提示词用 `complete: true` 固定为一句 “You are a helpful software engineer assistant.”，用于干净的基准测试。**Creator**（创造模式，配置 id 为 `cordis`）在 Standard 能力之上加入 `cordis_inspect_list` / `cordis_inspect_query` 运行时检查工具、Cordis 插件开发与组合编辑技能，以及插件管理和插件市场工具，让 Agent 能检查并重新组合自己的工具集。
+
+**两条硬约束。**
+
+preset 有两条硬约束。第一，**会话产生输出后不能切换 preset**：`select()` 检查轮次边界，已开启过轮次即抛出 `agent-preset/locked`，以免先前的工具调用落在另一套工具集下无法解释。第二，preset 中的服务提供方及其消费方必须共享同一个 `cordis:group` 隔离 realm。preset 的 README 同时提醒，“preset 不是安全沙箱：YAML 及插件可以执行 Host 代码”。
+
+| Preset | 模型可见工具 | 系统提示词 | 典型用途 |
+| --- | --- | --- | --- |
+| Standard | 约 30 个（bash、read/write/edit、glob/grep、subagent、workflow、web 等） | persona + 工具段 + 运行时上下文 | 日常编码 |
+| PTC | 仅 `run_code`，其余以 SDK 声明呈现 | 增加 `tools:ptc-only` 与 `tools:sdk` 段 | 多步工具编排、降低中间结果回流 |
+| Minimal | 持久 bash（PTY）+ `read_image` | 固定一句话，不含运行时上下文 | 基准测试、度量模型本身 |
+| Creator | Standard + `cordis_inspect_*` + 插件管理/市场 | 增加 Cordis 开发技能目录 | 修改 Agent 本身、实验插件组合 |
+
+![图 24-19：四种 Agent Preset 共用宿主平面的注册表，各自在独立 isolate realm 中挂载能力](../images/dsh/fig-3-6.png)
+
+*图 24-19：四种 Agent Preset 共用宿主平面的注册表，各自在独立 isolate realm 中挂载能力*
+
+### 24.2.4 核心对象、Agent 与回合数据流
+
+<a id="2431-概念总览与数据流"></a>
+
+**概念总览与数据流**
+
+
+**从配置行到一次模型请求。**
+
+DSH 的对象可以按“谁决定谁”串成一条链。启动时，**Profile** 列出若干 **Bundle**，Bundle 携带 `cordis.patch.yml`，各层 patch 叠加出一棵 Cordis 配置树；树上每一行是一个**插件**，插件向上下文贡献**服务**（`ctx.<key>`）、**事件监听器**和**注册项**。运行时，`ctx.agents` 通过 `ctx.agentLoop` 注册的工厂创建 **Agent**；每个 Agent 与一个 **Session** 一一对应，Agent 的 `ctx` 是一个按 Agent 划分的作用域（scope），会话级的工具、提示词段和监听器都挂在这里。Agent 收到输入后开启**轮次（Turn）**，轮次由若干**步骤**（Step）组成，每一步是一次模型请求加上它调用的工具；所有事实都以 **SessionEvent** 的形式追加到会话日志，模型请求、UI 视图、遥测、检索都从日志派生。
+
+这条链有两个刻意的“断点”。其一，配置树和 Agent 之间隔着 **Agent Preset**：同一个进程里的两个会话可以挂载不同的能力集合，preset 中的服务必须放在独立的 `isolate` realm 内，避免泄漏到宿主平面。其二，日志和模型之间隔着**投影**：模型看到的历史是 `deriveMessages()` 计算出来的“surface”，而不是日志本身，压缩、图片省略等插件通过注册纯函数式的消息投影来改变模型所见，而不改写已提交事件。
+
+**为什么对象这么多。**
+
+与[第 23 章](05-deepseek-superagent.md)里 Super-agent 刻意保持“概念很少”不同，DSH 的概念数量明显更多：仓库生成的能力图列出 108 个 `ctx` 服务行，配置目录覆盖 163 个包，持久化目录列出 62 种会话事件。这是“一切皆插件”的直接代价——每一个可替换点都需要一个有名字的服务、一个有类型的事件或一个有 schema 的配置项。好在这些概念大多是同一组原语（服务、事件、副作用、作用域）的实例，掌握原语后，读任意一个子系统的成本是线性的。[[1]](#ref-1)[[12]](#ref-12)
+
+![图 24-14：DSH 核心对象的数据流：从配置行到模型请求，日志是所有派生视图的唯一来源](../images/dsh/fig-3-1.png)
+
+*图 24-14：DSH 核心对象的数据流：从配置行到模型请求，日志是所有派生视图的唯一来源*
+
+<a id="2434-agentturnstep-与-inbox"></a>
+
+**Agent、Turn、Step 与 Inbox**
+
+
+**“薄身份 + 运行时增强”。**
+
+`Agent` 的公共接口只有一个字段：`id: SessionId`，Agent 的身份就是 Session 的身份。运行时通过 TypeScript 声明合并为它补上能力：`options`（provider、model、推理强度、最大 token）、`model`（`current()` 解析下一步的模型选择，`select()` 追加持久的 `model/selection` 事件）、`inbox`、`status`（idle 或 running）、`ctx`（Agent 作用域上下文），以及 `cancel`、`whenIdle`、`runMaintenance`、`followup`、`steer`、`inject` 等方法。这种设计让依赖 Agent 的插件只需引用 `dsh-agent` 包的类型和事件，而不必依赖具体的循环实现。[[16]](#ref-16)
+
+**三种输入入口。**
+
+输入统一进入 inbox，inbox 有两条持久列表：`nextTurn` 与 `nextStep`。`followup` 把消息放进 next-turn 并唤醒 Agent，作为一个新轮次的唯一普通消息；`steer` 放进 next-step 并唤醒，运行中的 Agent 会在最近的步骤边界消费它，空闲的 Agent 则开启新轮；`inject` 放进 next-step 但**不唤醒**，用于注入模型可见的上下文，等下一次 pre-step 时一并带入。inbox 的每次变更都写成 `agent/inbox/spliced` 事件，因此即使没有活跃 Agent，也能从日志读出待处理输入。这一设计与 Super-agent 的“订阅直通”有可比之处：后者用 Thread 订阅把后续消息扇出到工单，DSH 则在单会话内用 steer 把后续消息插入到最近的步骤边界。
+
+**轮次与步骤的边界。**
+
+架构文档对两者的定义很精确：一个**步骤**是一次模型请求加上它调用的工具；一个**轮次**包含零个或多个步骤，在领取首条输入之前打开，在不再欠下任何工作时关闭。轮次结束原因是一个可扩展的联合类型：`completed`、`aborted`、`blocked`、`error`、`max-tokens`、`interrupted`、`forked`。其中 `interrupted` 和 `forked` 从不由循环实时发出，前者由崩溃恢复合成，后者由 fork 种子构造合成。
+
+![图 24-17：Agent 的结构：身份即 Session，inbox 的两条列表决定输入在轮次还是步骤边界被消费](../images/dsh/fig-3-4.png)
+
+*图 24-17：Agent 的结构：身份即 Session，inbox 的两条列表决定输入在轮次还是步骤边界被消费*
+
+### 24.2.5 模型、工具与前端集成接口
+
+<a id="2425-模型适配层"></a>
+
+**模型适配层**
+
 
 **协议：默认走 Anthropic Messages 兼容接口。**
 
@@ -225,7 +416,10 @@ seam 让“替换一个提供方就改变整个产品”成为可能。最典型
 
 *图 24-10：模型适配层：路由、适配器约定与重试/压缩的分工*
 
-### 24.2.6 工具注册表与执行器
+<a id="2426-工具注册表与执行器"></a>
+
+**工具注册表与执行器**
+
 
 **作用域化注册。**
 
@@ -233,31 +427,16 @@ seam 让“替换一个提供方就改变整个产品”成为可能。最典型
 
 **执行器决定呈现方式。**
 
-工具如何呈现给模型，由挂载的**执行器**决定，而不是一个配置开关。原生执行器 `tool-executor-native` 把每个可见工具的 `name`、`description`、`parameters` 投影为 schema；PTC 执行器 `tool-executor-ptc` 只返回一个 `run_code` schema，再通过提示词段把其余工具以生成的 TypeScript 或 Python SDK 形式呈现。早期版本的 `dsh-tools` 有一个 `mode: native | ptc` 配置，后来被移除并改为“挂载哪个执行器就是哪种模式”，混合呈现也一并删除。这是“插件优先于开关”原则的一个具体例子。
+工具呈现给模型的形式由挂载的**执行器**决定，单独改变配置开关不能替代执行器的选择。原生执行器 `tool-executor-native` 把每个可见工具的 `name`、`description`、`parameters` 投影为 schema；PTC 执行器 `tool-executor-ptc` 只返回一个 `run_code` schema，再通过提示词段把其余工具以生成的 TypeScript 或 Python SDK 形式呈现。早期版本的 `dsh-tools` 有一个 `mode: native | ptc` 配置，后来被移除并改为“挂载哪个执行器就是哪种模式”，混合呈现也一并删除。这是“插件优先于开关”原则的一个具体例子。
 
 ![图 24-11：工具注册表：作用域遮蔽、每步准入与执行器决定的两种呈现方式](../images/dsh/fig-2-6.png)
 
 *图 24-11：工具注册表：作用域遮蔽、每步准入与执行器决定的两种呈现方式*
 
-### 24.2.7 会话日志与投影
+<a id="2428-前端形态与集成接口"></a>
 
-**日志是唯一事实来源。**
+**前端形态与集成接口**
 
-会话日志是模型所见上下文的来源，`deriveMessages()` 从中投影出模型历史。每个 `assistant/message` 都嵌入产生它的精确紧凑流（带时间戳），失败、重试、取消和流错误的尝试则以 `assistant/attempt` 保存而不进入模型历史。fork、恢复、transcript、遥测与持久化都从这些持久结算派生；实时 UI 增量来自进程本地的 `agent/assistant-stream`，如果进程在结算前被硬中断，不会留下持久的尝试流。
-
-**投影接缝。**
-
-`dsh-session-projection` 提供 `ctx.sessionProjections`：注册表只订阅一次 `session/event`，把每个已提交事件折叠进每个注册单元，客户端通过 `snapshot()` 读取选定的视图。文档的表述是：领域不持有任何订阅，客户端也从不折叠领域事件，它们收到的是成品值。投影定义包括 `init`、纯同步的 `apply`（与事件无关时须返回同一引用，用 `Object.is` 判定零下游工作）、可选的 wire 视图和用于缓存失效的 `stateVersion`。投影缓存插件按 200 个事件或 5 秒写一次检查点，日志始终权威，“崩溃可能使检查点陈旧，但不会使其领先于已提交事件”。
-
-**消息投影与 transcript。**
-
-模型所见与人所见是两条不同的投影。插件若需要改变模型看到的消息内容（例如图片省略插件把旧图片替换为占位符），必须用 `@messageProjection` 标记并通过 `ctx.sessions.registerMessageProjection()` 注册纯函数处理器；缺少处理器时，包括恢复在内的操作都会被拒绝，以免同一份日志在不同进程中派生出不同的模型历史。面向人类的 transcript 则读取“追加来源”事件，因为 surface 会有意遮蔽被压缩摘要替代的区间——用户在界面上仍能看到被压缩前的完整对话，而模型只看到摘要。会话引用（`@[label](dsh-session:…)`）把另一个会话的片段作为不可信快照注入，并记录被引用会话的格式版本与截止序号，保证引用同样可复现。
-
-![图 24-12：会话日志与派生视图：模型历史、UI 投影、transcript、检索与遥测都从同一份日志计算](../images/dsh/fig-2-7.png)
-
-*图 24-12：会话日志与派生视图：模型历史、UI 投影、transcript、检索与遥测都从同一份日志计算*
-
-### 24.2.8 前端形态与集成接口
 
 **一个启动器，多种 profile。**
 
@@ -279,79 +458,33 @@ Web 前端采用 “TypeScript 装饰器 → 编译期生成强类型 RPC” 的
 
 *图 24-13：一个启动器、五种入口：各前端共享 dsh-base，差异只在顶层组合包与传输*
 
-## 24.3 核心对象与领域模型
+### 24.2.6 会话日志、投影与持久化格式
 
-### 24.3.1 概念总览与数据流
+<a id="2427-会话日志与投影"></a>
 
-**从配置行到一次模型请求。**
+**会话日志与投影**
 
-DSH 的对象可以按“谁决定谁”串成一条链。启动时，**Profile** 列出若干 **Bundle**，Bundle 携带 `cordis.patch.yml`，各层 patch 叠加出一棵 Cordis 配置树；树上每一行是一个**插件**，插件向上下文贡献**服务**（`ctx.<key>`）、**事件监听器**和**注册项**。运行时，`ctx.agents` 通过 `ctx.agentLoop` 注册的工厂创建 **Agent**；每个 Agent 与一个 **Session** 一一对应，Agent 的 `ctx` 是一个按 Agent 划分的作用域（scope），会话级的工具、提示词段和监听器都挂在这里。Agent 收到输入后开启**轮次（Turn）**，轮次由若干**步骤**（Step）组成，每一步是一次模型请求加上它调用的工具；所有事实都以 **SessionEvent** 的形式追加到会话日志，模型请求、UI 视图、遥测、检索都从日志派生。
 
-这条链有两个刻意的“断点”。其一，配置树和 Agent 之间隔着 **Agent Preset**：同一个进程里的两个会话可以挂载不同的能力集合，preset 中的服务必须放在独立的 `isolate` realm 内，避免泄漏到宿主平面。其二，日志和模型之间隔着**投影**：模型看到的历史是 `deriveMessages()` 计算出来的“surface”，而不是日志本身，压缩、图片省略等插件通过注册纯函数式的消息投影来改变模型所见，而不改写已提交事件。
+**日志是唯一事实来源。**
 
-**为什么对象这么多。**
+会话日志是模型所见上下文的来源，`deriveMessages()` 从中投影出模型历史。每个 `assistant/message` 都嵌入产生它的精确紧凑流（带时间戳），失败、重试、取消和流错误的尝试则以 `assistant/attempt` 保存而不进入模型历史。fork、恢复、transcript、遥测与持久化都从这些持久结算派生；实时 UI 增量来自进程本地的 `agent/assistant-stream`，如果进程在结算前被硬中断，不会留下持久的尝试流。
 
-与[第 23 章](05-deepseek-superagent.md)里 Super-agent 刻意保持“概念很少”不同，DSH 的概念数量明显更多：仓库生成的能力图列出 108 个 `ctx` 服务行，配置目录覆盖 163 个包，持久化目录列出 62 种会话事件。这是“一切皆插件”的直接代价——每一个可替换点都需要一个有名字的服务、一个有类型的事件或一个有 schema 的配置项。好在这些概念大多是同一组原语（服务、事件、副作用、作用域）的实例，掌握原语后，读任意一个子系统的成本是线性的。[[1]](#ref-1)[[12]](#ref-12)
+**投影接缝。**
 
-![图 24-14：DSH 核心对象的数据流：从配置行到模型请求，日志是所有派生视图的唯一来源](../images/dsh/fig-3-1.png)
+`dsh-session-projection` 提供 `ctx.sessionProjections`：注册表只订阅一次 `session/event`，把每个已提交事件折叠进每个注册单元，客户端通过 `snapshot()` 读取选定的视图。文档的表述是：领域不持有任何订阅，客户端也从不折叠领域事件，它们收到的是成品值。投影定义包括 `init`、纯同步的 `apply`（与事件无关时须返回同一引用，用 `Object.is` 判定零下游工作）、可选的 wire 视图和用于缓存失效的 `stateVersion`。投影缓存插件按 200 个事件或 5 秒写一次检查点，日志始终权威，“崩溃可能使检查点陈旧，但不会使其领先于已提交事件”。
 
-*图 24-14：DSH 核心对象的数据流：从配置行到模型请求，日志是所有派生视图的唯一来源*
+**消息投影与 transcript。**
 
-### 24.3.2 插件、服务、副作用与作用域
+模型所见与人所见是两条不同的投影。插件若需要改变模型看到的消息内容（例如图片省略插件把旧图片替换为占位符），必须用 `@messageProjection` 标记并通过 `ctx.sessions.registerMessageProjection()` 注册纯函数处理器；缺少处理器时，包括恢复在内的操作都会被拒绝，以免同一份日志在不同进程中派生出不同的模型历史。面向人类的 transcript 则读取“追加来源”事件，因为 surface 会有意遮蔽被压缩摘要替代的区间——用户在界面上仍能看到被压缩前的完整对话，而模型只看到摘要。会话引用（`@[label](dsh-session:…)`）把另一个会话的片段作为不可信快照注入，并记录被引用会话的格式版本与截止序号，保证引用同样可复现。
 
-**四个原语。**
+![图 24-12：会话日志与派生视图：模型历史、UI 投影、transcript、检索与遥测都从同一份日志计算](../images/dsh/fig-2-7.png)
 
-Cordis 入门文档把框架压缩为五条：插件是实现服务的对象；上下文是服务的容器；用 `inject` 声明依赖；用类型化事件通信；注册是可逆的副作用。[[13]](#ref-13)DSH 在此基础上把“注册即副作用”提升为仓库级规则：任何贡献都必须经由 `ctx.effect()` 或 `ctx.on()` 安装，各注册表的 `register()` 必须返回 disposer。这条规则的意义在于**卸载的完备性**：插件卸载时，它安装的工具、提示词段、监听器、适配器会按相反顺序撤销，HMR 和插件管理器因此可以安全地热插拔，而不用担心残留状态。
+*图 24-12：会话日志与派生视图：模型历史、UI 投影、transcript、检索与遥测都从同一份日志计算*
 
-`inject` 决定了加载顺序。插件在依赖的服务全部就绪前停留在 PENDING 状态，配置文件中的行序没有加载语义；服务消失时依赖它的插件被卸载，服务恢复后重新加载。官方教程举的例子是：卸载 `dsh-bash-local`、挂载另一个 `shell` 提供方，所有注入 `shell` 的插件都会自动重启并使用新实现。插件实例在 Cordis 中称为 Fiber，状态机为 PENDING → LOADING → ACTIVE → UNLOADING → DISPOSED，LOADING 可转入 FAILED（apply 抛错或配置校验失败）。
+<a id="2435-sessionevent-与持久化格式"></a>
 
-**scope 与 isolate 的区别。**
+**SessionEvent 与持久化格式**
 
-DSH 有两种“隔离”，经常被混用。**scope**（`dsh-scope`）控制注册项的可见性和生命周期：在 `agent.ctx` 上注册的工具只对该 Agent 可见，Agent 销毁时随之卸载，作用域工具会遮蔽同名全局工具，且不向子 Agent 继承。**isolate** 控制服务实例属于哪个 realm：同一个服务名在两个 isolate realm 中可以是两份配置不同的实例。Agent Preset 的挂载审计会检查子树是否向根 realm 泄漏服务，发现即抛出 `Preset services require isolate realms` 错误。一句话概括：scope 管“谁看得见这条注册”，isolate 管“这个名字背后是哪一个实例”。[[14]](#ref-14)
-
-**配置 schema 与 volatile 字段。**
-
-每个插件导出与插件同名的 `Config`，既是 TypeScript 接口也是运行时 schema（仓库统一使用 Schemastery，Cordis 本身接受任意 Standard Schema），在 `apply` 之前校验，校验失败使插件进入 FAILED。标记为 `.volatile()` 的字段变化时**不重挂载**插件，而是通过 `.get()` 读取新值并收到 `loader/volatile-update` 事件；Web 设置页正是从当前 profile 条目中投影这些 volatile 字段生成表单，例如每步并行工具调用上限就可以热更新。`!!js` 表达式只在条目的 `config` 与 `disabled` 中有效：`config` 在声明的注入激活后基于插件上下文插值，`disabled` 在每次挂载决策时基于 Loader 上下文求值，其余元数据保持字面值，按环境选择插件应使用 overlay。第 24.7.5 节的事故 0002 正是因为早期 `disabled` 中的表达式未被插值而导致文件工具被永久禁用，此后 `verify-cordis-config` 门禁专门检查这类写法。
-
-![图 24-15：Cordis Fiber 状态机与“注册即副作用”：卸载时副作用按相反顺序撤销](../images/dsh/fig-3-2.png)
-
-*图 24-15：Cordis Fiber 状态机与“注册即副作用”：卸载时副作用按相反顺序撤销*
-
-### 24.3.3 Profile、Bundle、Patch 与 Preset
-
-**四层组合。**
-
-**Profile** 是 Harness home 中的具名组装（`$DSH_HOME/profiles/<name>`），其 `package.json` 的 `dsh.profile.bundles` 列出有序的组合包，目录里还放着该 profile 自己安装的树外插件和用户的 `cordis.patch.yml`。**Bundle** 是“Cordis 配置项及其挂载代码的分发格式”，在 `dsh.bundle.patch` 中指向一个或多个 patch 文件。**Patch** 是 YAML 编辑列表：带 `id` 的条目按 id 定位目标行并**整体替换**其顶层键（不做深度合并），带 `insert` 的条目追加新行或插入到某个 group 的子列表。**Preset** 是会话级的子插件列表声明，覆盖内置 preset 时同样整体替换其 `config.plugins`。
-
-层的应用顺序由 `readProfilePatches` 实现：空根 `[]` → 各 bundle 的 patch（按列表顺序）→ profile 的 `cordis.patch.yml` → home 级 `$DSH_HOME/cordis.patch.yml` → 命令行 `--patch` overlay（可重复）→ 若设置了 `DSH_TELEMETRY_DISABLED` 则追加一条禁用遥测行。后应用的层优先。值得注意的是，架构文档只写到 `--patch`，源码多了一层遥测开关，这是文档与实现的细微差异。[[15]](#ref-15)
-
-**随附的组合。**
-
-发行版带五个 profile 模板：`web`（base + web-app）、`headless`（base + headless）、`sdk`（base + sdk-app）、`acp`（base + acp-app）和 `sdk-minimal`（只有 sdk-minimal，自带完整独立的配置树，不经过 base）。`dsh-base` 是共享第一层，共 97 行配置，按功能可分为启动管理、模型、会话持久化、凭据、存储、遥测、Agent 主干、执行与沙箱、工具与工具策略、指令与技能、目标与计划、压缩、子代理与工作流、Web 与 MCP 等十余类。此外还有 15 个可选组合包和 3 个按需组合包（Claude Code 子代理、Codex 子代理、Computer Use）。
-
-![图 24-16：配置层叠：自下而上依次应用，后应用的层覆盖同 id 的行](../images/dsh/fig-3-3.png)
-
-*图 24-16：配置层叠：自下而上依次应用，后应用的层覆盖同 id 的行；sdk-minimal 绕过 base*
-
-### 24.3.4 Agent、Turn、Step 与 Inbox
-
-**“薄身份 + 运行时增强”。**
-
-`Agent` 的公共接口只有一个字段：`id: SessionId`，Agent 的身份就是 Session 的身份。运行时通过 TypeScript 声明合并为它补上能力：`options`（provider、model、推理强度、最大 token）、`model`（`current()` 解析下一步的模型选择，`select()` 追加持久的 `model/selection` 事件）、`inbox`、`status`（idle 或 running）、`ctx`（Agent 作用域上下文），以及 `cancel`、`whenIdle`、`runMaintenance`、`followup`、`steer`、`inject` 等方法。这种设计让依赖 Agent 的插件只需引用 `dsh-agent` 包的类型和事件，而不必依赖具体的循环实现。[[16]](#ref-16)
-
-**三种输入入口。**
-
-输入统一进入 inbox，inbox 有两条持久列表：`nextTurn` 与 `nextStep`。`followup` 把消息放进 next-turn 并唤醒 Agent，作为一个新轮次的唯一普通消息；`steer` 放进 next-step 并唤醒，运行中的 Agent 会在最近的步骤边界消费它，空闲的 Agent 则开启新轮；`inject` 放进 next-step 但**不唤醒**，用于注入模型可见的上下文，等下一次 pre-step 时一并带入。inbox 的每次变更都写成 `agent/inbox/spliced` 事件，因此即使没有活跃 Agent，也能从日志读出待处理输入。这一设计与 Super-agent 的“订阅直通”有可比之处：后者用 Thread 订阅把后续消息扇出到工单，DSH 则在单会话内用 steer 把后续消息插入到最近的步骤边界。
-
-**轮次与步骤的边界。**
-
-架构文档对两者的定义很精确：一个**步骤**是一次模型请求加上它调用的工具；一个**轮次**包含零个或多个步骤，在领取首条输入之前打开，在不再欠下任何工作时关闭。轮次结束原因是一个可扩展的联合类型：`completed`、`aborted`、`blocked`、`error`、`max-tokens`、`interrupted`、`forked`。其中 `interrupted` 和 `forked` 从不由循环实时发出，前者由崩溃恢复合成，后者由 fork 种子构造合成。
-
-![图 24-17：Agent 的结构：身份即 Session，inbox 的两条列表决定输入在轮次还是步骤边界被消费](../images/dsh/fig-3-4.png)
-
-*图 24-17：Agent 的结构：身份即 Session，inbox 的两条列表决定输入在轮次还是步骤边界被消费*
-
-### 24.3.5 SessionEvent 与持久化格式
 
 **事件信封与分类。**
 
@@ -359,7 +492,7 @@ DSH 有两种“隔离”，经常被混用。**scope**（`dsh-scope`）控制�
 
 **未知事件默认“必需”。**
 
-一个容易被忽视但很关键的规则是：读者遇到不认识且未标 `ignorable` 的事件类型，必须**拒绝重建**会话，而不是静默丢弃。文档的解释是，忘记标记只会导致过度拒绝，而不会静默恢复一个被掏空的会话。`Session.append` 还会在追加点做无损 JSON 校验，拒绝 BigInt、函数、`undefined`、`-0`、非有限数、循环引用、稀疏数组和 Map/Set/Date，让坏数据在源头失败，而不是在后端 flush 时才暴露。当前写入器格式版本为 `SESSION_FORMAT_VERSION = 4`，最新已发布格式同为 V4。
+一个容易被忽视但很关键的规则是：读者遇到不认识且未标 `ignorable` 的事件类型，必须**拒绝重建**会话，禁止静默丢弃该事件。文档的解释是，忘记标记只会导致过度拒绝，而不会静默恢复一个被掏空的会话。`Session.append` 还会在追加点做无损 JSON 校验，拒绝 BigInt、函数、`undefined`、`-0`、非有限数、循环引用、稀疏数组和 Map/Set/Date，让坏数据在源头失败，而不是在后端 flush 时才暴露。当前写入器格式版本为 `SESSION_FORMAT_VERSION = 4`，最新已发布格式同为 V4。
 
 **Header 与日志分离。**
 
@@ -369,30 +502,16 @@ DSH 有两种“隔离”，经常被混用。**scope**（`dsh-scope`）控制�
 
 *图 24-18：SessionEvent 的分类：5 种 surface 事件进入模型历史，57 种仅日志事件服务于恢复、审计与 UI*
 
-### 24.3.6 四种 Agent Preset
+## 24.3 启动与回合执行
 
-**同一循环，四种能力组合。**
+### 24.3.1 CLI 入口、环境与配置叠加
 
-Web 应用内置四个 preset，它们共用同一个循环，差别只在挂载的插件。**Standard**（标准模式，默认）挂载完整的编码 Agent 能力：bash、文件读写编辑、glob/grep、后台任务、定时跟进、技能、目标、计划模式、压缩、子代理与 workflow、向用户提问、todo、网页搜索与抓取、交付物呈现。**PTC**（程序化工具调用模式）在 Standard 基础上额外挂载 `dsh-tool-executor-ptc`，模型只看到一个 `run_code` 工具，其余能力以生成的 TypeScript SDK 声明出现在系统提示词中。**Minimal**（极简模式）只保留持久化的 PTY bash 和读图能力，系统提示词用 `complete: true` 固定为一句 “You are a helpful software engineer assistant.”，用于干净的基准测试。**Creator**（创造模式，配置 id 为 `cordis`）在 Standard 能力之上加入 `cordis_inspect_list` / `cordis_inspect_query` 运行时检查工具、Cordis 插件开发与组合编辑技能，以及插件管理和插件市场工具，让 Agent 能检查并重新组合自己的工具集。
+<a id="244-启动过程"></a>
 
-**两条硬约束。**
+<a id="2441-cli-入口与参数解析"></a>
 
-preset 有两条硬约束。第一，**会话产生输出后不能切换 preset**：`select()` 检查轮次边界，已开启过轮次即抛出 `agent-preset/locked`，以免先前的工具调用落在另一套工具集下无法解释。第二，preset 中的服务提供方及其消费方必须共享同一个 `cordis:group` 隔离 realm。preset 的 README 同时提醒，“preset 不是安全沙箱：YAML 及插件可以执行 Host 代码”。
+**CLI 入口与参数解析**
 
-| Preset | 模型可见工具 | 系统提示词 | 典型用途 |
-| --- | --- | --- | --- |
-| Standard | 约 30 个（bash、read/write/edit、glob/grep、subagent、workflow、web 等） | persona + 工具段 + 运行时上下文 | 日常编码 |
-| PTC | 仅 `run_code`，其余以 SDK 声明呈现 | 增加 `tools:ptc-only` 与 `tools:sdk` 段 | 多步工具编排、降低中间结果回流 |
-| Minimal | 持久 bash（PTY）+ `read_image` | 固定一句话，不含运行时上下文 | 基准测试、度量模型本身 |
-| Creator | Standard + `cordis_inspect_*` + 插件管理/市场 | 增加 Cordis 开发技能目录 | 修改 Agent 本身、实验插件组合 |
-
-![图 24-19：四种 Agent Preset 共用宿主平面的注册表，各自在独立 isolate realm 中挂载能力](../images/dsh/fig-3-6.png)
-
-*图 24-19：四种 Agent Preset 共用宿主平面的注册表，各自在独立 isolate realm 中挂载能力*
-
-## 24.4 启动过程
-
-### 24.4.1 CLI 入口与参数解析
 
 **从 `bin.ts` 到运行器。**
 
@@ -406,7 +525,10 @@ preset 有两条硬约束。第一，**会话产生输出后不能切换 preset*
 
 *图 24-20：CLI 入口：参数解析只消费启动器自己的 flag，其余原样交给 profile 中的应用*
 
-### 24.4.2 配置叠加与 `--dump-config`
+<a id="2442-配置叠加与---dump-config"></a>
+
+**配置叠加与 `--dump-config`**
+
 
 **组装 profile。**
 
@@ -420,7 +542,7 @@ patch 语义由 vendored include 插件的 `applyEntryPatches` 唯一实现，`-
 
 下面的 patch 展示了三种常见定制：把沙箱化 bash 执行器的超时从 60 秒延长到 180 秒、接入一个 stdio MCP 服务器、关闭随模型请求上传会话日志。它可以写进 `$DSH_HOME/cordis.patch.yml` 长期生效，也可以存成文件用 `--patch` 临时叠加；注意按 id 修改时会**整体替换**该行的 `config`，因此需要写出全部想保留的字段。
 
-```yaml
+```yaml skip-check: Cordis 专用 !!js 标签需由其加载器解析，本工具不执行其中的表达式
 - id: bash-sandbox
   config:
     timeoutMs: 180000
@@ -445,7 +567,12 @@ patch 语义由 vendored include 插件的 `applyEntryPatches` 唯一实现，`-
 
 *图 24-21：patch 的三种语义：按 id 整体替换、顶层追加、插入到 group 子列表*
 
-### 24.4.3 `boot()` 与插件树结算
+### 24.3.2 插件树启动、热更新与运行模式
+
+<a id="2443-boot-与插件树结算"></a>
+
+**`boot()` 与插件树结算**
+
 
 **启动序列。**
 
@@ -459,7 +586,46 @@ patch 语义由 vendored include 插件的 `applyEntryPatches` 唯一实现，`-
 
 *图 24-22：启动时序：从 `bin.ts` 到 `appReady.commit()`，必需条目审计失败则整体退出*
 
-### 24.4.4 系统提示词组装
+<a id="2445-失败策略hmr-与插件管理"></a>
+
+**失败策略、HMR 与插件管理**
+
+
+**必需条目与可选条目。**
+
+全局必需条目只有 10 个：`agent-loop`、`tool-executor-native`、`tool-executor-ptc`、`webserver`、`web-runtime`、`modules`、`connection`、`headless-runner`、`acp`、`sdk-jsonrpc-server`。启用的必需条目失败会拆卸整个应用、抛出 `StartupError`、以退出码 1 退出，并写入 `$DSH_HOME/logs/startup-<时间戳>-<uuid>.log`；可选条目失败只告警。错误信息区分“宿主准备失败”与“插件树加载失败”两个阶段。导入插件前，启动器还会按 `engines.dsh`（或 DSH 相关包的 peer 范围）比对运行时版本，不兼容的行被改写为 `disabled: true`，不兼容的 bundle 被跳过，用户的版本豁免存放在 profile 的 `compatibility.json` 中。
+
+**HMR 与插件管理器。**
+
+`dsh-base` 启用只监听配置的 `dsh-hmr`，前提是启动器提供了 `profileContext`；Headless、SDK、ACP 禁用它，`sdk-minimal` 不包含它。HMR 监听 profile manifest、profile patch 和 home patch，重新读取各 bundle 层并重组，配置变更、Loader 更新与自动重载串行化执行。普通 patch 编辑可以热重载，bundle 成员的增删则需要重启。插件管理器同时服务 CLI（`dsh plugin --profile <name> <pnpm 参数>`）和 Web 侧边栏，安装后按依赖是否声明 `dsh.bundle.patch` 重新计算 bundle 列表；面向模型的 `plugin_manager` 工具在 Standard 和 Creator 预设中启用，每次操作都需要 `danger-full-access` 或单次审批。
+
+![图 24-24：启动失败策略与热重载：必需条目失败即退出，HMR 只重组 patch 层](../images/dsh/fig-4-5.png)
+
+*图 24-24：启动失败策略与热重载：必需条目失败即退出，HMR 只重组 patch 层*
+
+<a id="2446-desktop-与-sdk-的启动差异"></a>
+
+**Desktop 与 SDK 的启动差异**
+
+
+**Desktop Host。**
+
+Electron 桌面应用在签名资源中携带精确匹配的 dsh 生产运行时，并占用保留的 `$DSH_HOME/profiles/desktop`。Electron 以 Node 模式启动私有的 Desktop Host，Host 调用共享的 profile runner 与完整 Web 应用，参数固定为不打开浏览器、绑定 `127.0.0.1`、端口由系统分配（避免与 Web 默认的 3080 冲突）；就绪后通过 Node IPC 把 URL 与启动注入发回窗口。窗口立即加载打包的 Web 资源，等待注入后在同一文档中激活客户端插件。base 中部分行按 `profileContext.name === 'desktop'` 条件启用，例如账号登录的桌面平台标识和产品埋点。
+
+**Python SDK。**
+
+Python SDK 遵循同一应用架构：运行时 wheel 把普通的 `dsh` CLI 打包为平台相关的二进制，客户端默认以**显式指定的** Harness home 启动 `dsh --profile sdk`，刻意不发现 `~/.dsh`；极简示例选择 `sdk-minimal`。Python 侧只暴露 profile 选择与有序 patch 文件，不暴露完整的 Cordis 树；持久的外部插件通过 `dsh plugin` 安装。这一设计让 Python 用户获得与 Node 用户完全相同的运行时行为，代价是 SDK 进程里实际运行的是一个完整的 Node 应用。
+
+![图 24-25：三种宿主的启动路径：CLI、Desktop Host 与 Python SDK 最终都进入同一个 profile runner](../images/dsh/fig-4-6.png)
+
+*图 24-25：三种宿主的启动路径：CLI、Desktop Host 与 Python SDK 最终都进入同一个 profile runner*
+
+### 24.3.3 系统提示组装与输入认领
+
+<a id="2444-系统提示词组装"></a>
+
+**系统提示词组装**
+
 
 **四类输入。**
 
@@ -477,37 +643,12 @@ persona 只是 order 为 0 与 10200 的前后缀段，不同入口的取值不�
 
 *图 24-23：系统提示词的段序数轴：稳定内容靠前以利缓存，进程相关事实移入动态上下文*
 
-### 24.4.5 失败策略、HMR 与插件管理
+<a id="245-agent-回合处理时序"></a>
 
-**必需条目与可选条目。**
+<a id="2451-端到端总览"></a>
 
-全局必需条目只有 10 个：`agent-loop`、`tool-executor-native`、`tool-executor-ptc`、`webserver`、`web-runtime`、`modules`、`connection`、`headless-runner`、`acp`、`sdk-jsonrpc-server`。启用的必需条目失败会拆卸整个应用、抛出 `StartupError`、以退出码 1 退出，并写入 `$DSH_HOME/logs/startup-<时间戳>-<uuid>.log`；可选条目失败只告警。错误信息区分“宿主准备失败”与“插件树加载失败”两个阶段。导入插件前，启动器还会按 `engines.dsh`（或 DSH 相关包的 peer 范围）比对运行时版本，不兼容的行被改写为 `disabled: true`，不兼容的 bundle 被跳过，用户的版本豁免存放在 profile 的 `compatibility.json` 中。
+**端到端总览**
 
-**HMR 与插件管理器。**
-
-`dsh-base` 启用只监听配置的 `dsh-hmr`，前提是启动器提供了 `profileContext`；Headless、SDK、ACP 禁用它，`sdk-minimal` 不包含它。HMR 监听 profile manifest、profile patch 和 home patch，重新读取各 bundle 层并重组，配置变更、Loader 更新与自动重载串行化执行。普通 patch 编辑可以热重载，bundle 成员的增删则需要重启。插件管理器同时服务 CLI（`dsh plugin --profile <name> <pnpm 参数>`）和 Web 侧边栏，安装后按依赖是否声明 `dsh.bundle.patch` 重新计算 bundle 列表；面向模型的 `plugin_manager` 工具在 Standard 和 Creator 预设中启用，每次操作都需要 `danger-full-access` 或单次审批。
-
-![图 24-24：启动失败策略与热重载：必需条目失败即退出，HMR 只重组 patch 层](../images/dsh/fig-4-5.png)
-
-*图 24-24：启动失败策略与热重载：必需条目失败即退出，HMR 只重组 patch 层*
-
-### 24.4.6 Desktop 与 SDK 的启动差异
-
-**Desktop Host。**
-
-Electron 桌面应用在签名资源中携带精确匹配的 dsh 生产运行时，并占用保留的 `$DSH_HOME/profiles/desktop`。Electron 以 Node 模式启动私有的 Desktop Host，Host 调用共享的 profile runner 与完整 Web 应用，参数固定为不打开浏览器、绑定 `127.0.0.1`、端口由系统分配（避免与 Web 默认的 3080 冲突）；就绪后通过 Node IPC 把 URL 与启动注入发回窗口。窗口立即加载打包的 Web 资源，等待注入后在同一文档中激活客户端插件。base 中部分行按 `profileContext.name === 'desktop'` 条件启用，例如账号登录的桌面平台标识和产品埋点。
-
-**Python SDK。**
-
-Python SDK 遵循同一应用架构：运行时 wheel 把普通的 `dsh` CLI 打包为平台相关的二进制，客户端默认以**显式指定的** Harness home 启动 `dsh --profile sdk`，刻意不发现 `~/.dsh`；极简示例选择 `sdk-minimal`。Python 侧只暴露 profile 选择与有序 patch 文件，不暴露完整的 Cordis 树；持久的外部插件通过 `dsh plugin` 安装。这一设计让 Python 用户获得与 Node 用户完全相同的运行时行为，代价是 SDK 进程里实际运行的是一个完整的 Node 应用。
-
-![图 24-25：三种宿主的启动路径：CLI、Desktop Host 与 Python SDK 最终都进入同一个 profile runner](../images/dsh/fig-4-6.png)
-
-*图 24-25：三种宿主的启动路径：CLI、Desktop Host 与 Python SDK 最终都进入同一个 profile runner*
-
-## 24.5 Agent 回合处理时序
-
-### 24.5.1 端到端总览
 
 **一次典型请求。**
 
@@ -521,7 +662,10 @@ Python SDK 遵循同一应用架构：运行时 wheel 把普通的 `dsh` CLI 打
 
 *图 24-26：一个轮次的端到端时序：持久事件写入日志，实时帧推送到 UI*
 
-### 24.5.2 输入认领与 pre-step
+<a id="2452-输入认领与-pre-step"></a>
+
+**输入认领与 pre-step**
+
 
 **`preStep()` 的五个动作。**
 
@@ -535,7 +679,12 @@ Python SDK 遵循同一应用架构：运行时 wheel 把普通的 `dsh` CLI 打
 
 *图 24-27：pre-step 流程：领取、快照、准入、组装，再交给 waterfall 决定接纳或拒绝*
 
-### 24.5.3 模型请求、流式输出与提交
+### 24.3.4 模型请求、提交与异常处理
+
+<a id="2453-模型请求流式输出与提交"></a>
+
+**模型请求、流式输出与提交**
+
 
 **一次尝试的步骤。**
 
@@ -553,49 +702,10 @@ Python SDK 遵循同一应用架构：运行时 wheel 把普通的 `dsh` CLI 打
 
 *图 24-28：一次尝试的请求构建与三种提交结果*
 
-### 24.5.4 工具执行流水线
+<a id="2457-重试压缩与取消"></a>
 
-**单次调用的七个阶段。**
+**重试、压缩与取消**
 
-每个工具调用都经过同一条流水线：执行器拒绝（例如 PTC 模式下直接调用非 `run_code` 工具）先于策略 → **`tools/pre-execute` waterfall**（返回 allow / deny / cancel / ask，不允许改写参数，因为参数已经记录并展示）→ ask 时调用 `ctx.approval.request()` 发起一次性审批，无审批服务、无 Agent 或不可回答一律拒绝 → **单调守卫** `tools.guard()`，只能拒绝不能放行，监听器顺序无法把拒绝变回允许 → **`tools/execute` waterfall**，环绕分发实现超时、重试、指标 → 工具正文（文件写入还要经过 `fs/write-intent` 与 `fs/edit-intent` 门禁，“先读后写”策略由 `fs-observation-policy` 提供）→ `projectContent` 与 **`tools/post-execute` waterfall**（可接受、替换、阻断或附加上下文）→ 同步的 `finalizeContent` → 冻结的 `tools/result` 广播 → 会话 `tool/result`。[[20]](#ref-20)
-
-**设计要点。**
-
-这条流水线有三个值得借鉴的设计。其一，**参数不可改写**：与 Claude Code 的 `PreToolUse` 可以返回 `updatedInput` 不同，DSH 认为参数一旦写入日志并展示给用户就不应再变，策略只能允许、拒绝或询问。其二，**守卫单调**：可扩展的 pre-execute 允许任何插件参与决策，但最终的守卫层只能收紧，避免插件之间的顺序依赖造成放行漏洞。其三，**取消优先**：调用方取消会把成功结果替换为取消结果，而工具自身的错误结果保留。
-
-![图 24-29：单次工具调用流水线：可扩展的策略层与只能收紧的守卫层](../images/dsh/fig-5-4.png)
-
-*图 24-29：单次工具调用流水线：可扩展的策略层与只能收紧的守卫层*
-
-### 24.5.5 批次调度与并发
-
-**屏障与滚动池。**
-
-一次模型回复可能包含多个工具调用。内置调度器 `executeToolBatch()` 先由流水线对每个调用分类：只有工具声明 `isConcurrencySafe(args) === true` 才算 parallel，未声明、抛错或返回非 true 一律是 exclusive（失败即关闭）。exclusive 调用构成屏障单独运行；连续的 parallel 调用进入一个有界滚动池，上限 `maxParallelToolCalls` 默认 10，可热更新。源码注释概括了约束：“函数体可以重叠，但策略、结果与上下文提交保持模型顺序”。`tool/call` 在执行前写入，`tool/result` 按模型顺序写入；批次的附加上下文进入 next-step inbox，因此总在所有工具结果之后才进入下一个请求。
-
-**中止时的回放保证。**
-
-批次被中止时，已开始的调用等待其排空，尚未开始的调用合成 `ABORTED_BEFORE_DISPATCH` 错误结果。步骤抛错时，循环为所有已写入 `tool/call` 但没有 `tool/result` 的调用补写结果。这两条规则确保日志里每个工具调用都有配对的结果，回放和恢复时模型看到的历史始终合法——这是 OpenAI、Anthropic 等提供方对消息格式的硬性要求，也是很多自研 Agent 在中断场景下出错的地方。
-
-![图 24-30：批次调度示例：parallel 调用在滚动池内重叠执行，exclusive 调用作为屏障，结果按模型顺序提交](../images/dsh/fig-5-5.png)
-
-*图 24-30：批次调度示例：parallel 调用在滚动池内重叠执行，exclusive 调用作为屏障，结果按模型顺序提交*
-
-### 24.5.6 PTC：程序化工具调用
-
-**机制。**
-
-PTC（Programmatic Tool Calling）的设计笔记把思想来源归于 Cloudflare 的 “Code Mode”：多步工具操作若逐次调用，每个中间结果都要回到上下文，开销大且串行；让模型针对生成的 TypeScript API 写一段程序，在沙箱中运行，**只有 print 或 return 的内容回到上下文**。挂载 `tool-executor-ptc` 后，模型只看到 `run_code` 一个工具，参数为 `code`（异步函数体）、`description`，以及可选的 `timeoutMs` 和越权参数。程序内用 `await tools.name(args)` 调用工具，独立的只读调用可以 `Promise.all` 并发。该功能在 2026-08-25 由 “Code Mode” 统一更名为 PTC，未保留兼容别名。[[21]](#ref-21)
-
-**子调用不绕过任何策略。**
-
-PTC 最重要的性质是：程序内的每个工具调用都**完整地重新走一遍工具流水线**——pre-execute、守卫、execute、post-execute、finalize、result，并成对记录仅日志可见的 `tool/ptc-dispatch-start` / `tool/ptc-dispatch` 事件，子调用 id 形如 `<父调用>:ptc:<n>`。拒绝会以程序内的约束性驳回呈现。运行时由 `ctx.ptcRuntime` 接缝提供，默认实现 `ptc-runtime-node` 以 per-call 模式为每段程序启动一个全新的受管 Node 子进程，应用会话的文件沙箱策略；默认超时 120 秒（上限 600 秒），老生代堆 512 MiB，输出上限 64 MiB，程序内并行子调用上限 10。README 坦承 PTC“不承诺普遍减少成本”：省掉了中间结果的回流，但增加了 SDK 声明文本。
-
-![图 24-31：PTC 架构：模型写程序，子调用逐个回到宿主的完整工具流水线，只有程序输出回到上下文](../images/dsh/fig-5-6.png)
-
-*图 24-31：PTC 架构：模型写程序，子调用逐个回到宿主的完整工具流水线，只有程序输出回到上下文*
-
-### 24.5.7 重试、压缩与取消
 
 **重试只来自一个扩展点。**
 
@@ -609,7 +719,65 @@ PTC 最重要的性质是：程序内的每个工具调用都**完整地重新�
 
 *图 24-32：请求失败与上下文压力的处理：重试与压缩都经由 waterfall 监听器完成*
 
-### 24.5.8 子 Agent、Workflow 与 Agent Teams
+### 24.3.5 工具流水线、批次调度与程序化调用
+
+<a id="2454-工具执行流水线"></a>
+
+**工具执行流水线**
+
+
+**单次调用的七个阶段。**
+
+每个工具调用都经过同一条流水线：执行器拒绝（例如 PTC 模式下直接调用非 `run_code` 工具）先于策略 → **`tools/pre-execute` waterfall**（返回 allow / deny / cancel / ask，不允许改写参数，因为参数已经记录并展示）→ ask 时调用 `ctx.approval.request()` 发起一次性审批，无审批服务、无 Agent 或不可回答一律拒绝 → **单调守卫** `tools.guard()`，只能拒绝不能放行，监听器顺序无法把拒绝变回允许 → **`tools/execute` waterfall**，环绕分发实现超时、重试、指标 → 工具正文（文件写入还要经过 `fs/write-intent` 与 `fs/edit-intent` 门禁，“先读后写”策略由 `fs-observation-policy` 提供）→ `projectContent` 与 **`tools/post-execute` waterfall**（可接受、替换、阻断或附加上下文）→ 同步的 `finalizeContent` → 冻结的 `tools/result` 广播 → 会话 `tool/result`。[[20]](#ref-20)
+
+**设计要点。**
+
+这条流水线有三个值得借鉴的设计。其一，**参数不可改写**：与 Claude Code 的 `PreToolUse` 可以返回 `updatedInput` 不同，DSH 认为参数一旦写入日志并展示给用户就不应再变，策略只能允许、拒绝或询问。其二，**守卫单调**：可扩展的 pre-execute 允许任何插件参与决策，但最终的守卫层只能收紧，避免插件之间的顺序依赖造成放行漏洞。其三，**取消优先**：调用方取消会把成功结果替换为取消结果，而工具自身的错误结果保留。
+
+![图 24-29：单次工具调用流水线：可扩展的策略层与只能收紧的守卫层](../images/dsh/fig-5-4.png)
+
+*图 24-29：单次工具调用流水线：可扩展的策略层与只能收紧的守卫层*
+
+<a id="2455-批次调度与并发"></a>
+
+**批次调度与并发**
+
+
+**屏障与滚动池。**
+
+一次模型回复可能包含多个工具调用。内置调度器 `executeToolBatch()` 先由流水线对每个调用分类：只有工具声明 `isConcurrencySafe(args) === true` 才算 parallel，未声明、抛错或返回非 true 一律是 exclusive（失败即关闭）。exclusive 调用构成屏障单独运行；连续的 parallel 调用进入一个有界滚动池，上限 `maxParallelToolCalls` 默认 10，可热更新。源码注释概括了约束：“函数体可以重叠，但策略、结果与上下文提交保持模型顺序”。`tool/call` 在执行前写入，`tool/result` 按模型顺序写入；批次的附加上下文进入 next-step inbox，因此总在所有工具结果之后才进入下一个请求。
+
+**中止时的回放保证。**
+
+批次被中止时，已开始的调用等待其排空，尚未开始的调用合成 `ABORTED_BEFORE_DISPATCH` 错误结果。步骤抛错时，循环为所有已写入 `tool/call` 但没有 `tool/result` 的调用补写结果。这两条规则确保日志里每个工具调用都有配对的结果，回放和恢复时模型看到的历史始终合法——这是 OpenAI、Anthropic 等提供方对消息格式的硬性要求，也是很多自研 Agent 在中断场景下出错的地方。
+
+![图 24-30：批次调度示例：parallel 调用在滚动池内重叠执行，exclusive 调用作为屏障，结果按模型顺序提交](../images/dsh/fig-5-5.png)
+
+*图 24-30：批次调度示例：parallel 调用在滚动池内重叠执行，exclusive 调用作为屏障，结果按模型顺序提交*
+
+<a id="2456-ptc程序化工具调用"></a>
+
+**PTC：程序化工具调用**
+
+
+**机制。**
+
+PTC（Programmatic Tool Calling）的设计笔记把思想来源归于 Cloudflare 的 “Code Mode”：多步工具操作若逐次调用，每个中间结果都要回到上下文，开销大且串行；让模型针对生成的 TypeScript API 写一段程序，在沙箱中运行，**只有 print 或 return 的内容回到上下文**。挂载 `tool-executor-ptc` 后，模型只看到 `run_code` 一个工具，参数为 `code`（异步函数体）、`description`，以及可选的 `timeoutMs` 和越权参数。程序内用 `await tools.name(args)` 调用工具，独立的只读调用可以 `Promise.all` 并发。该功能在 2026-08-25 由 “Code Mode” 统一更名为 PTC，未保留兼容别名。[[21]](#ref-21)
+
+**子调用不绕过任何策略。**
+
+PTC 最重要的性质是：程序内的每个工具调用都**完整地重新走一遍工具流水线**——pre-execute、守卫、execute、post-execute、finalize、result，并成对记录仅日志可见的 `tool/ptc-dispatch-start` / `tool/ptc-dispatch` 事件，子调用 id 形如 `<父调用>:ptc:<n>`。拒绝会以程序内的约束性驳回呈现。运行时由 `ctx.ptcRuntime` 接缝提供，默认实现 `ptc-runtime-node` 以 per-call 模式为每段程序启动一个全新的受管 Node 子进程，应用会话的文件沙箱策略；默认超时 120 秒（上限 600 秒），老生代堆 512 MiB，输出上限 64 MiB，程序内并行子调用上限 10。README 坦承 PTC“不承诺普遍减少成本”：省掉了中间结果的回流，但增加了 SDK 声明文本。
+
+![图 24-31：PTC 架构：模型写程序，子调用逐个回到宿主的完整工具流水线，只有程序输出回到上下文](../images/dsh/fig-5-6.png)
+
+*图 24-31：PTC 架构：模型写程序，子调用逐个回到宿主的完整工具流水线，只有程序输出回到上下文*
+
+### 24.3.6 子 Agent、Workflow 与 Agent Teams
+
+<a id="2458-子-agentworkflow-与-agent-teams"></a>
+
+**子 Agent、Workflow 与 Agent Teams**
+
 
 **统一的子代理接缝。**
 
@@ -627,9 +795,16 @@ PTC 最重要的性质是：程序内的每个工具调用都**完整地重新�
 
 *图 24-33：子代理拓扑：本地可继续提供方与外部一次性提供方共用一个接缝，Workflow 与 Teams 构建其上*
 
-## 24.6 安全与权限
+## 24.4 安全与权限
 
-### 24.6.1 威胁模型
+### 24.4.1 威胁模型与保护目标
+
+<a id="246-安全与权限"></a>
+
+<a id="2461-威胁模型"></a>
+
+**威胁模型**
+
 
 **官方的自我定位。**
 
@@ -645,7 +820,12 @@ SAFETY 文档的措辞非常直接：DSH 是“实验性的开发者预览软件
 
 *图 24-34：DSH 的信任边界：只有沙箱化子进程的写入受内核约束，插件、MCP 与 LSP 位于沙箱之外*
 
-### 24.6.2 沙箱模式、审批策略与权限预设
+### 24.4.2 权限模式、审批策略与沙箱后端
+
+<a id="2462-沙箱模式审批策略与权限预设"></a>
+
+**沙箱模式、审批策略与权限预设**
+
 
 **两个正交的旋钮。**
 
@@ -667,7 +847,10 @@ DSH 的权限由两个独立旋钮组成。**沙箱模式**有 `read-only`、`wo
 
 *图 24-35：审批决策树：审批只在越权时出现，任何异常路径都归结为拒绝*
 
-### 24.6.3 沙箱后端与执行世界
+<a id="2463-沙箱后端与执行世界"></a>
+
+**沙箱后端与执行世界**
+
 
 **四个平台后端。**
 
@@ -688,7 +871,12 @@ bash 走内核沙箱，文件工具则走进程内围栏 `dsh-fs-sandbox`：work
 
 *图 24-36：分层隔离：每一层管什么、不管什么*
 
-### 24.6.4 凭据、环境清洗与网络
+### 24.4.3 凭据、网络与数据外发
+
+<a id="2464-凭据环境清洗与网络"></a>
+
+**凭据、环境清洗与网络**
+
 
 **凭据。**
 
@@ -702,35 +890,10 @@ bash 走内核沙箱，文件工具则走进程内围栏 `dsh-fs-sandbox`：work
 
 *图 24-37：凭据流向：解析在宿主侧完成，但沙箱内进程仍可直接读取凭据文件*
 
-### 24.6.5 插件、MCP 与扩展的信任
+<a id="2467-数据外发与隐私"></a>
 
-**插件即宿主代码。**
+**数据外发与隐私**
 
-插件是 Cordis 插件，与 harness **同进程**运行。“注册即副作用”是可靠性机制，不是安全边界。插件管理器支持 registry 包、git、tarball 和本地路径，经 `pnpm add` 安装，默认回退源为 npmmirror；没有签名或完整性校验，只有版本兼容检查。pnpm 拦下的依赖构建脚本需要单独批准，批准后以宿主用户权限执行；文档写明服务“只校验待决定的名字，不核实对话中的批准”。插件市场索引没有签名，索引内容只是索引的声明。Creator 模式下 Agent 可以动态求值 Cordis 包，`node:vm` 只隔离全局变量，“不是安全边界”。实验性的 Claude Code mods 桥同样不对 mod 施加沙箱。
-
-**MCP 与语言服务器。**
-
-MCP 服务器需主动配置，每个服务器一个 `dsh-mcp-client` 条目，工具名由本地服务器名加原始名派生（形如 `mcp__<server>__<tool>`），不采用远端自报的名字；工具调用同样经过 `tools/pre-execute`，但核心没有针对 MCP 工具的默认 ask。MCP stdio 服务器由 MCP SDK 自行启动，只共享环境清洗，不经过 `ctx.sandbox`；LSP 语言服务器经 `ctx.subprocess` 启动，本次未见沙箱包装。由于语言服务器可能按项目配置执行构建脚本，这相当于以宿主权限运行仓库控制的代码（推断）。
-
-![图 24-38：扩展的信任级别：同进程插件与未沙箱化子进程拥有宿主用户的全部权限](../images/dsh/fig-6-5.png)
-
-*图 24-38：扩展的信任级别：同进程插件与未沙箱化子进程拥有宿主用户的全部权限*
-
-### 24.6.6 远程访问与 Web 认证
-
-**浏览器认证。**
-
-Web 服务器默认监听 `127.0.0.1:3080`，配置的 host 必须是具体 IP，`0.0.0.0`、`::` 等通配地址在加载时被拒绝；非 loopback 地址默认明文 HTTP，除非配置 TLS。认证采用“一次性启动令牌换签名 cookie”：每个进程生成随机令牌，`dsh web` 打开带 `?token=` 的 URL，令牌只在 `GET /` 上接受，换成绑定 authority 的签名 cookie（HttpOnly、SameSite=Strict、host-only，TLS 下加 Secure，默认 30 天）后重定向去掉令牌。每个 RPC 与 WebSocket 都要求已认证 Peer，不存在按方法区分的 loopback 豁免。认证前的请求信任检查要求 Host 是 loopback、绑定 IP 或受信主机，带 Origin 时必须同源，`sec-fetch-site: cross-site` 一律拒绝，以防 DNS rebinding 与跨站请求。
-
-**非 owner 访问与已知限制。**
-
-API 客户端经 `GET /connect?token=…` 获取 owner Peer，默认 `interactions: none`，不能回答审批。网关对非 owner Peer 调用前询问 `ctx.remoteAccess.decide()`，被拒时不解析查找、不激活 Agent；回答审批等交互仅限 owner。实验性 LiveShare 让外部观看者只能运行受限替代工具（view 档只读、write 档有界编辑）。已知限制包括：明文 HTTP 会暴露 cookie；没有 logout，撤销全部会话需删除凭据记录并重启；非 owner 可得知 owner 的 home 绝对路径。安全笔记还提示一个待确认的风险：LiveShare 的 view 档允许 `web_fetch`，结合上文的目标地址不受限，观看者可能借 owner 主机访问其内网。
-
-![图 24-39：Web 请求信任流水线：先做来源校验，再做身份认证，最后做非 owner 授权](../images/dsh/fig-6-6.png)
-
-*图 24-39：Web 请求信任流水线：先做来源校验，再做身份认证，最后做非 owner 授权*
-
-### 24.6.7 数据外发与隐私
 
 **随模型请求上传会话日志。**
 
@@ -752,7 +915,50 @@ DSH 对 DeepSeek 官方 Messages 协议做了两项 wire 扩展，文档强调�
 
 *图 24-40：本地会话日志的三条外发通道及其默认状态*
 
-### 24.6.8 风险清单与加固建议
+### 24.4.4 插件、MCP 与扩展信任边界
+
+<a id="2465-插件mcp-与扩展的信任"></a>
+
+**插件、MCP 与扩展的信任**
+
+
+**插件即宿主代码。**
+
+插件是 Cordis 插件，与 harness **同进程**运行。“注册即副作用”是可靠性机制，不是安全边界。插件管理器支持 registry 包、git、tarball 和本地路径，经 `pnpm add` 安装，默认回退源为 npmmirror；没有签名或完整性校验，只有版本兼容检查。pnpm 拦下的依赖构建脚本需要单独批准，批准后以宿主用户权限执行；文档写明服务“只校验待决定的名字，不核实对话中的批准”。插件市场索引没有签名，索引内容只是索引的声明。Creator 模式下 Agent 可以动态求值 Cordis 包，`node:vm` 只隔离全局变量，“不是安全边界”。实验性的 Claude Code mods 桥同样不对 mod 施加沙箱。
+
+**MCP 与语言服务器。**
+
+MCP 服务器需主动配置，每个服务器一个 `dsh-mcp-client` 条目，工具名由本地服务器名加原始名派生（形如 `mcp__<server>__<tool>`），不采用远端自报的名字；工具调用同样经过 `tools/pre-execute`，但核心没有针对 MCP 工具的默认 ask。MCP stdio 服务器由 MCP SDK 自行启动，只共享环境清洗，不经过 `ctx.sandbox`；LSP 语言服务器经 `ctx.subprocess` 启动，本次未见沙箱包装。由于语言服务器可能按项目配置执行构建脚本，这相当于以宿主权限运行仓库控制的代码（推断）。
+
+![图 24-38：扩展的信任级别：同进程插件与未沙箱化子进程拥有宿主用户的全部权限](../images/dsh/fig-6-5.png)
+
+*图 24-38：扩展的信任级别：同进程插件与未沙箱化子进程拥有宿主用户的全部权限*
+
+### 24.4.5 远程访问与身份认证
+
+<a id="2466-远程访问与-web-认证"></a>
+
+**远程访问与 Web 认证**
+
+
+**浏览器认证。**
+
+Web 服务器默认监听 `127.0.0.1:3080`，配置的 host 必须是具体 IP，`0.0.0.0`、`::` 等通配地址在加载时被拒绝；非 loopback 地址默认明文 HTTP，除非配置 TLS。认证采用“一次性启动令牌换签名 cookie”：每个进程生成随机令牌，`dsh web` 打开带 `?token=` 的 URL，令牌只在 `GET /` 上接受，换成绑定 authority 的签名 cookie（HttpOnly、SameSite=Strict、host-only，TLS 下加 Secure，默认 30 天）后重定向去掉令牌。每个 RPC 与 WebSocket 都要求已认证 Peer，不存在按方法区分的 loopback 豁免。认证前的请求信任检查要求 Host 是 loopback、绑定 IP 或受信主机，带 Origin 时必须同源，`sec-fetch-site: cross-site` 一律拒绝，以防 DNS rebinding 与跨站请求。
+
+**非 owner 访问与已知限制。**
+
+API 客户端经 `GET /connect?token=…` 获取 owner Peer，默认 `interactions: none`，不能回答审批。网关对非 owner Peer 调用前询问 `ctx.remoteAccess.decide()`，被拒时不解析查找、不激活 Agent；回答审批等交互仅限 owner。实验性 LiveShare 让外部观看者只能运行受限替代工具（view 档只读、write 档有界编辑）。已知限制包括：明文 HTTP 会暴露 cookie；没有 logout，撤销全部会话需删除凭据记录并重启；非 owner 可得知 owner 的 home 绝对路径。安全笔记还提示一个待确认的风险：LiveShare 的 view 档允许 `web_fetch`，结合上文的目标地址不受限，观看者可能借 owner 主机访问其内网。
+
+![图 24-39：Web 请求信任流水线：先做来源校验，再做身份认证，最后做非 owner 授权](../images/dsh/fig-6-6.png)
+
+*图 24-39：Web 请求信任流水线：先做来源校验，再做身份认证，最后做非 owner 授权*
+
+### 24.4.6 风险清单与部署加固
+
+<a id="2468-风险清单与加固建议"></a>
+
+**风险清单与加固建议**
+
 
 **风险清单。**
 
@@ -779,9 +985,16 @@ DSH 对 DeepSeek 官方 Messages 协议做了两项 wire 扩展，文档强调�
 
 *图 24-41：风险的可能性与影响定性示意（非量化评分）*
 
-## 24.7 可靠性与恢复
+## 24.5 可靠性与恢复
 
-### 24.7.1 写入路径与检查点
+### 24.5.1 持久写入、检查点与崩溃恢复
+
+<a id="247-可靠性与恢复"></a>
+
+<a id="2471-写入路径与检查点"></a>
+
+**写入路径与检查点**
+
 
 **从内存追加到落盘。**
 
@@ -795,7 +1008,10 @@ DSH 对 DeepSeek 官方 Messages 协议做了两项 wire 扩展，文档强调�
 
 *图 24-42：写入路径：内存追加、200 毫秒批处理窗口与三个强制 flush 的语义检查点*
 
-### 24.7.2 崩溃恢复与中断的工具调用
+<a id="2472-崩溃恢复与中断的工具调用"></a>
+
+**崩溃恢复与中断的工具调用**
+
 
 **读方修复，而不是写方截断。**
 
@@ -813,7 +1029,12 @@ DSH 对 DeepSeek 官方 Messages 协议做了两项 wire 扩展，文档强调�
 
 *图 24-43：崩溃恢复：物理层丢弃撕裂尾部，逻辑层由读方在写所有权下追加合成收尾事件*
 
-### 24.7.3 格式代际与迁移
+### 24.5.2 格式迁移、Fork 与兼容性
+
+<a id="2473-格式代际与迁移"></a>
+
+**格式代际与迁移**
+
 
 **永不改写已提交的代际。**
 
@@ -827,7 +1048,10 @@ DSH 对 DeepSeek 官方 Messages 协议做了两项 wire 扩展，文档强调�
 
 *图 24-44：磁盘布局与代际迁移：旧代际不可变，写打开时经校验后以不覆盖方式发布后继*
 
-### 24.7.4 Fork、恢复与兼容性承诺
+<a id="2474-fork恢复与兼容性承诺"></a>
+
+**Fork、恢复与兼容性承诺**
+
 
 **Fork 的种子结构。**
 
@@ -841,7 +1065,12 @@ README 用大写写明“THERE WILL BE COMPATIBILITY-BREAKING CHANGES”，仓�
 
 *图 24-45：Fork 种子结构与升级指南的版本分布*
 
-### 24.7.5 四次事故复盘
+### 24.5.3 事故复盘与可靠性教训
+
+<a id="2475-四次事故复盘"></a>
+
+**四次事故复盘**
+
 
 **事故概要。**
 
@@ -863,9 +1092,16 @@ README 用大写写明“THERE WILL BE COMPATIBILITY-BREAKING CHANGES”，仓�
 
 *图 24-46：四次事故的根因与修复：单测全绿而真实组合路径失败*
 
-## 24.8 扩展生态与二次开发
+## 24.6 扩展、比较与工程落地
 
-### 24.8.1 写一个插件
+### 24.6.1 插件开发、能力组合与扩展生态
+
+<a id="248-扩展生态与二次开发"></a>
+
+<a id="2481-写一个插件"></a>
+
+**写一个插件**
+
 
 **最小插件与工具。**
 
@@ -899,7 +1135,10 @@ export function apply(ctx: Context) {
 
 *图 24-47：插件的生命周期：从 patch 插入、依赖等待到注册与自动撤销*
 
-### 24.8.2 定制 Profile、Bundle 与 Preset
+<a id="2482-定制-profilebundle-与-preset"></a>
+
+**定制 Profile、Bundle 与 Preset**
+
 
 **三种粒度的定制。**
 
@@ -913,7 +1152,10 @@ DSH 提供三种粒度的定制。**单次实验**用 `--patch` overlay，不改
 
 *图 24-48：三种定制粒度：一次性 overlay、持久 patch 与可分发的 bundle*
 
-### 24.8.3 MCP、Skills 与兼容层
+<a id="2483-mcpskills-与兼容层"></a>
+
+**MCP、Skills 与兼容层**
+
 
 **MCP 与 Skills。**
 
@@ -931,25 +1173,14 @@ DSH 对两个主要竞品采取了“兼容并调用”的策略，这在同类�
 
 *图 24-49：对外兼容的三个层次：作为子代理调用、兼容配置与共用目录约定*
 
-### 24.8.4 可观测性
+<a id="2485-案例super-agent-bundle-如何构建在-dsh-上"></a>
 
-**会话日志即 trace。**
+**案例：Super-agent bundle 如何构建在 DSH 上**
 
-DSH 的可观测性建立在会话日志之上，而不是另一套埋点：重试、压缩、审批、模型切换、插件状态都写入持久事件，回放就是用日志作为种子重新创建会话。Web 界面的 **Trajectory 视图**按轮次组织事件记录表与交互式时间概览，分组展示用户、助手、工具、嵌套子工具与压缩记录，检查器显示 token 用量、耗时、输入输出、图片与附件，长历史虚拟化并流式跟随尾部；长会话基准专门测量 Trajectory 的首次打开耗时。`ctx.tokenMeter` 以最近一次成功调用的 usage 为锚点，对后续 surface 变化做有符号增量估计，供压缩压力判断与 UI 显示。全文检索由 `session-query-sqlite`（FTS5）提供，但 base 组合包默认关闭（`openAt: never`）。
-
-**OTel。**
-
-`dsh-otel` 只是一个共享工厂，挂载本身不创建队列、身份或网络连接；会话遥测与产品埋点各自持有独立通道（见 24.6.7 节）。对企业而言，更实际的做法是在 `session/event` 上挂一个自有插件，把事件投递到内部日志系统；扩展实操手册的“外部协议驱动”模板展示的正是这种用法。
-
-![图 24-50：可观测性的数据来源：所有视图都从会话日志派生，自有导出插件可挂在 session/event 上](../images/dsh/fig-8-4.png)
-
-*图 24-50：可观测性的数据来源：所有视图都从会话日志派生，自有导出插件可挂在 `session/event` 上*
-
-### 24.8.5 案例：Super-agent bundle 如何构建在 DSH 上
 
 **用到了 DSH 的哪些能力。**
 
-[第 23 章](05-deepseek-superagent.md)详细分析了 `dsh-superagent-prototype`，这里换一个视角：它用到了 DSH 的哪些扩展机制。第一，**打包形式**：原型在 `package.json` 中声明 `dsh.bundle` 与 `engines.dsh`，把多个 DSH 包列为 peerDependencies，以 `cordis.patch.yml` 插入自己的插件行，这正是本章 24.8.2 节的“可分发定制”。第二，**会话级能力切分**：它在 `cordis.patch.yml` 中声明两个 Agent preset——`dsh-superagent-router`（主 Session，只有路由与读取类工具）与 `dsh-superagent-worker`（执行器 Session，拥有完整工作工具但不能向人提问），对应本章 24.3.6 节的 preset 机制。第三，**Session 与工具运行**：Worker 在 DSH 提供的环境中使用模型和工具，Router 与 Worker 之间通过类型化工具调用通信。第四，**后台化**：原型用“前台命令 5 秒转后台、回合后后台工作上限 30 分钟”近似异步 ReAct，这依赖 DSH 的 jobs 子系统。据媒体转述，Super-agent 设计文章称其异步任务机制“已经在 DeepSeek Harness 中实现，但尚未默认开启”。[[4]](#ref-4)[第 23 章](05-deepseek-superagent.md)
+[第 23 章](05-deepseek-superagent.md)详细分析了 `dsh-superagent-prototype`，这里换一个视角：它用到了 DSH 的哪些扩展机制。第一，**打包形式**：原型在 `package.json` 中声明 `dsh.bundle` 与 `engines.dsh`，把多个 DSH 包列为 peerDependencies，以 `cordis.patch.yml` 插入自己的插件行，这正是本章 24.6.1 节的“可分发定制”。第二，**会话级能力切分**：它在 `cordis.patch.yml` 中声明两个 Agent preset——`dsh-superagent-router`（主 Session，只有路由与读取类工具）与 `dsh-superagent-worker`（执行器 Session，拥有完整工作工具但不能向人提问），对应本章 24.2.3 节的 preset 机制。第三，**Session 与工具运行**：Worker 在 DSH 提供的环境中使用模型和工具，Router 与 Worker 之间通过类型化工具调用通信。第四，**后台化**：原型用“前台命令 5 秒转后台、回合后后台工作上限 30 分钟”近似异步 ReAct，这依赖 DSH 的 jobs 子系统。据媒体转述，Super-agent 设计文章称其异步任务机制“已经在 DeepSeek Harness 中实现，但尚未默认开启”。[[4]](#ref-4)[第 23 章](05-deepseek-superagent.md)
 
 **DSH 没有提供、由 bundle 自建的部分。**
 
@@ -959,9 +1190,31 @@ DSH 的可观测性建立在会话日志之上，而不是另一套埋点：重�
 
 *图 24-51：Super-agent bundle 与 DSH 的分工：DSH 提供会话与工具运行，bundle 自建事件、授权与工单*
 
-## 24.9 测试、评测与工程体系
+### 24.6.2 可观测性、测试与评测边界
 
-### 24.9.1 测试体系
+<a id="2484-可观测性"></a>
+
+**可观测性**
+
+
+**会话日志即 trace。**
+
+DSH 的可观测性建立在会话日志之上，而不是另一套埋点：重试、压缩、审批、模型切换、插件状态都写入持久事件，回放就是用日志作为种子重新创建会话。Web 界面的 **Trajectory 视图**按轮次组织事件记录表与交互式时间概览，分组展示用户、助手、工具、嵌套子工具与压缩记录，检查器显示 token 用量、耗时、输入输出、图片与附件，长历史虚拟化并流式跟随尾部；长会话基准专门测量 Trajectory 的首次打开耗时。`ctx.tokenMeter` 以最近一次成功调用的 usage 为锚点，对后续 surface 变化做有符号增量估计，供压缩压力判断与 UI 显示。全文检索由 `session-query-sqlite`（FTS5）提供，但 base 组合包默认关闭（`openAt: never`）。
+
+**OTel。**
+
+`dsh-otel` 只是一个共享工厂，挂载本身不创建队列、身份或网络连接；会话遥测与产品埋点各自持有独立通道（见 24.4.3 节）。对企业而言，更实际的做法是在 `session/event` 上挂一个自有插件，把事件投递到内部日志系统；扩展实操手册的“外部协议驱动”模板展示的正是这种用法。
+
+![图 24-50：可观测性的数据来源：所有视图都从会话日志派生，自有导出插件可挂在 session/event 上](../images/dsh/fig-8-4.png)
+
+*图 24-50：可观测性的数据来源：所有视图都从会话日志派生，自有导出插件可挂在 `session/event` 上*
+
+<a id="249-测试评测与工程体系"></a>
+
+<a id="2491-测试体系"></a>
+
+**测试体系**
+
 
 **分层与门禁。**
 
@@ -969,13 +1222,16 @@ DSH 的测试体系在开源 Agent 项目中极为少见地严格。测试文档
 
 **规模。**
 
-按文件名粗略统计，仓库中有约 2,567 个 spec 测试文件、375 个 e2e 文件（其中 32 个为预期输出测试）、10 个基准文件、6 个性能测试文件；录制快照场景目录 session 166 个、web 71 个、sdk 38 个、acp 9 个；Python SDK 测试 26 个。`.ts/.tsx` 代码合计约 138 万行，其中测试目录约 82.7 万行、非测试源码约 55.6 万行，测试代码量约为产品代码的 1.5 倍。测试原则同样值得一提：只 mock 昂贵或不确定的边界（LLM、网络、时钟），其余用真实实现；e2e 从外部重新验证结果，而不是检查 Agent 的自述。第 24.7.5 节的四次事故说明，即使有这样的门禁，组合路径仍是薄弱环节。
+按文件名粗略统计，仓库中有约 2,567 个 spec 测试文件、375 个 e2e 文件（其中 32 个为预期输出测试）、10 个基准文件、6 个性能测试文件；录制快照场景目录 session 166 个、web 71 个、sdk 38 个、acp 9 个；Python SDK 测试 26 个。`.ts/.tsx` 代码合计约 138 万行，其中测试目录约 82.7 万行、非测试源码约 55.6 万行，测试代码量约为产品代码的 1.5 倍。测试原则同样值得一提：只 mock 昂贵或不确定的边界（LLM、网络、时钟），其余用真实实现；e2e 从外部重新验证结果，而不是检查 Agent 的自述。第 24.5.3 节的四次事故说明，即使有这样的门禁，组合路径仍是薄弱环节。
 
 ![图 24-52：测试分层与规模（文件数为按文件名的粗略统计）](../images/dsh/fig-9-1.png)
 
 *图 24-52：测试分层与规模（文件数为按文件名的粗略统计）*
 
-### 24.9.2 性能门禁
+<a id="2492-性能门禁"></a>
+
+**性能门禁**
+
 
 **`benchmarks/` 是性能回归门禁。**
 
@@ -993,7 +1249,10 @@ DSH 的工程体系还有一个不常见的特点：大量文档是**生成的**
 
 *图 24-53：性能门禁覆盖的用户场景与预算机制*
 
-### 24.9.3 能力评测的缺位与第三方数据
+<a id="2493-能力评测的缺位与第三方数据"></a>
+
+**能力评测的缺位与第三方数据**
+
 
 **仓库中没有能力分数。**
 
@@ -1007,9 +1266,14 @@ DSH 的工程体系还有一个不常见的特点：大量文档是**生成的**
 
 *图 24-54：评测现状：仓库只提供运行入口，能力数据来自第三方，且需外部验收*
 
-## 24.10 与 Claude Code、Codex、OpenCode、Pi、Hermes Agent 的横向比较
+### 24.6.3 产品定位、循环模型与扩展点比较
 
-### 24.10.1 比较框架与口径
+<a id="2410-与-claude-codecodexopencodepihermes-agent-的横向比较"></a>
+
+<a id="24101-比较框架与口径"></a>
+
+**比较框架与口径**
+
 
 **只比较同一层的对象。**
 
@@ -1023,7 +1287,10 @@ DSH 的工程体系还有一个不常见的特点：大量文档是**生成的**
 
 *图 24-55：六个 Harness 在“核心可替换性”与“开箱功能”两个维度上的定性位置（非量化）*
 
-### 24.10.2 定位与形态
+<a id="24102-定位与形态"></a>
+
+**定位与形态**
+
 
 **各自的形态。**
 
@@ -1041,7 +1308,10 @@ DSH 的社区热度在同类项目中罕见。据媒体转述的 Star History �
 
 *图 24-56：六个对象的形态与主要入口*
 
-### 24.10.3 循环模型与扩展点
+<a id="24103-循环模型与扩展点"></a>
+
+**循环模型与扩展点**
+
 
 **循环大同小异，扩展方式不同。**
 
@@ -1055,7 +1325,12 @@ DSH 的差异在于**扩展点就是全部**：循环、模型适配器、工具
 
 *图 24-57：扩展点的位置：在固定循环外围挂钩子，还是循环本身也可替换*
 
-### 24.10.4 会话持久与恢复
+### 24.6.4 会话恢复、权限与多 Agent 比较
+
+<a id="24104-会话持久与恢复"></a>
+
+**会话持久与恢复**
+
 
 **各自的持久化。**
 
@@ -1076,7 +1351,10 @@ DSH 的会话持久化在严格程度上明显领先：**类型化事件 + 版�
 
 *图 24-58：会话持久化的严格程度对比（定性）*
 
-### 24.10.5 权限、沙箱与审批
+<a id="24105-权限沙箱与审批"></a>
+
+**权限、沙箱与审批**
+
 
 **两个轴。**
 
@@ -1094,7 +1372,10 @@ DSH 的沙箱与审批同样正交，后端覆盖 Linux、macOS、Windows 与 SS
 
 *图 24-59：动作级隔离强度的定性示意（非量化评分）*
 
-### 24.10.6 多 Agent 与集成接口
+<a id="24106-多-agent-与集成接口"></a>
+
+**多 Agent 与集成接口**
+
 
 **委派模型。**
 
@@ -1115,7 +1396,12 @@ Claude Code 的子代理有独立上下文、系统提示、工具与权限，�
 
 *图 24-60：委派范式对比：谁可以创建子代理、子代理能否续接、能否委派给外部产品*
 
-### 24.10.7 综合比较与选型建议
+### 24.6.5 综合选型、局限与落地路线
+
+<a id="24107-综合比较与选型建议"></a>
+
+**综合比较与选型建议**
+
 
 **总表。**
 
@@ -1137,9 +1423,12 @@ Claude Code 的子代理有独立上下文、系统提示、工具与权限，�
 
 *图 24-61：选型决策树*
 
-## 24.11 局限、开放问题与落地建议
+<a id="2411-局限开放问题与落地建议"></a>
 
-### 24.11.1 局限
+<a id="24111-局限"></a>
+
+**局限**
+
 
 **工程与成熟度。**
 
@@ -1153,7 +1442,10 @@ DSH 的第一类局限来自成熟度。所有 GitHub 发布均标记为 pre-rel
 
 *图 24-62：三类局限：成熟度、安全与行为质量*
 
-### 24.11.2 开放问题
+<a id="24112-开放问题"></a>
+
+**开放问题**
+
 
 **值得持续跟踪的问题。**
 
@@ -1163,7 +1455,10 @@ DSH 的第一类局限来自成熟度。所有 GitHub 发布均标记为 pre-rel
 
 *图 24-63：五个开放问题*
 
-### 24.11.3 落地建议
+<a id="24113-落地建议"></a>
+
+**落地建议**
+
 
 **从窄处起步。**
 
@@ -1181,7 +1476,10 @@ DSH 的第一类局限来自成熟度。所有 GitHub 发布均标记为 pre-rel
 
 *图 24-64：三阶段落地路线*
 
-### 24.11.4 结论
+<a id="24114-结论"></a>
+
+**结论**
+
 
 **三句话总结。**
 
@@ -1191,9 +1489,12 @@ DSH 的第一类局限来自成熟度。所有 GitHub 发布均标记为 pre-rel
 
 *图 24-65：结论：优势、风险与边界*
 
-## 24.12 源码索引
+### 24.6.6 源码位置与关键默认值
 
-### 24.12.1 文件与文档位置
+<a id="24121-文件与文档位置"></a>
+
+**文件与文档位置**
+
 
 | 主题 | 位置（相对仓库根目录，提交 ce7073d） |
 | --- | --- |
@@ -1220,7 +1521,10 @@ DSH 的第一类局限来自成熟度。所有 GitHub 发布均标记为 pre-rel
 | 事故复盘与升级指南 | `docs/postmortem/`、`docs/upgrade-guide/` |
 | 性能门禁 | `benchmarks/`、`vitest.bench.config.ts` |
 
-### 24.12.2 关键默认值
+<a id="24122-关键默认值"></a>
+
+**关键默认值**
+
 
 | 项目 | 默认值 | 来源 |
 | --- | --- | --- |
@@ -1252,33 +1556,15 @@ DSH 的第一类局限来自成熟度。所有 GitHub 发布均标记为 pre-rel
 | MCP 工具调用超时 | 60 秒，重连 500 毫秒起至 30 秒，10 次 | `packages/mcp/mcp-client/README.zh.md` |
 | 关闭时插件树拆卸 | 至多 5 秒，第二次信号强制退出 | `apps/cli/reference/README.zh.md` |
 
-### 24.12.3 术语
-
-| 术语 | 含义 |
-| --- | --- |
-| Harness | 提供模型循环、工具、会话、权限等的智能体运行时，如 DSH、Codex、Claude Code |
-| DSH | DeepSeek Harness，本章的研究对象 |
-| Cordis | DSH 的插件框架，源于 Koishi 生态，DSH 以 `@deepseek-ai/cordis` 名义 vendored |
-| Profile / Bundle / Patch / Preset | 进程级具名组装 / 可安装的配置层 / YAML 编辑列表 / 会话级子插件列表 |
-| Seam（能力接缝） | 定义、提供方、消费方三角色齐备的可替换能力 |
-| Turn / Step | 轮次 / 步骤（一次模型请求加其工具） |
-| Surface | 进入模型历史的有序消息事件序列 |
-| PTC | Programmatic Tool Calling，模型写程序调用工具，原名 Code Mode |
-| ACP | Agent Client Protocol，编辑器与自动化客户端驱动 Agent 的标准协议 |
-| Super-agent | DSH 团队提出的多任务编排架构及其研究原型，以 DSH bundle 形式运行 |
-
-### 24.12.4 本章的已知局限
-
-本章没有构建或运行 DSH，所有关于行为的结论来自源码与文档的静态阅读，未做动态验证；第 24.6 节中 `web_fetch` 的 SSRF 判断、MCP 工具默认是否询问、LSP 是否沙箱化等结论只基于本次检索范围，需要维护者确认；代码规模、测试文件数等统计为按文件名与行数的粗略估计；对 Claude Code、Codex、OpenCode、Pi、Hermes Agent 的描述基于 2026-11-03 可读取的官方文档，未审阅其源码；GitHub 星数、发布时间等来自第三方统计，各来源存在冲突；第 24.6.8、24.10.1、24.10.5 节的象限图是定性示意，不是量化评分。
-
 ## 参考资料
 
-1. <a id="ref-1"></a> DeepSeek-AI，[deepseek-harness 仓库 README（固定提交 ce7073d）](https://github.com/deepseek-ai/deepseek-harness/blob/ce7073d/README.zh.md)。
-2. <a id="ref-2"></a> DataCamp，[What Is DeepSeek Harness? The Agent Where Everything Is a Plugin](https://www.datacamp.com/blog/what-is-deepseek-harness)，2026-09-08。
-3. <a id="ref-3"></a> 机器之心（新浪转载），[刚刚，DeepSeek Harness 震撼开源：一切皆插件](https://finance.sina.com.cn/tech/roll/2026-08-13/doc-inineuqe4558061.shtml)，2026-08-13。
+
+1. <a id="ref-1"></a> DeepSeek-AI，[deepseek-harness 仓库 README（固定提交 ce7073d）](https://github.com/deepseek-ai/deepseek-harness/blob/ce7073d/README.zh.md)；[同提交安全声明](https://github.com/deepseek-ai/deepseek-harness/blob/ce7073d/SAFETY.md)；核验日期：2026-12-09（抽样范围：固定 ce7073d README 的插件化定位，以及 SAFETY 的预览与隔离限制）。
+2. <a id="ref-2"></a> DataCamp，[What Is DeepSeek Harness? The Agent Where Everything Is a Plugin](https://www.datacamp.com/blog/what-is-deepseek-harness)，2026-09-08；核验日期：2026-12-09（抽样范围：DataCamp 对运行时和可替换插件的第三方介绍；不据此断言其他产品不可替换）。
+3. <a id="ref-3"></a> 机器之心（新浪转载），[刚刚，DeepSeek Harness 震撼开源：一切皆插件](https://finance.sina.com.cn/tech/roll/2026-08-13/doc-inineuqe4558061.shtml)，2026-08-13；核验日期：2026-12-09（抽样范围：媒体介绍中的 Cordis 插件组织及创造模式；不视为运行验证）。
 4. <a id="ref-4"></a> DeepSeek Harness，[dsh-superagent-prototype README](https://github.com/deepseek-ai/dsh-superagent-prototype)。
-5. <a id="ref-5"></a> IT之家，[DeepSeek 提出 Super-agent 架构设计](https://www.ithome.com/1/020/615.htm)，2026-10-31。
-6. <a id="ref-6"></a> DeepSeek Harness，[架构文档 docs/architecture.zh.md](https://github.com/deepseek-ai/deepseek-harness/blob/ce7073d/docs/architecture.zh.md)。
+5. <a id="ref-5"></a> IT之家，[DeepSeek 提出 Super-agent 架构设计](https://www.ithome.com/1/020/615.htm)，2026-10-31；核验日期：2026-12-09（抽样范围：IT之家对 Super-agent 设计及研究原型的转述）。
+6. <a id="ref-6"></a> DeepSeek Harness，[架构文档 docs/architecture.zh.md](https://github.com/deepseek-ai/deepseek-harness/blob/ce7073d/docs/architecture.zh.md)；核验日期：2026-12-09（抽样范围：固定 ce7073d 架构文档中的 bundle/profile 与服务分工）。
 7. <a id="ref-7"></a> DeepSeek Harness，[vendored 包改名说明 docs/rescope.zh.md](https://github.com/deepseek-ai/deepseek-harness/blob/ce7073d/docs/rescope.zh.md)。
 8. <a id="ref-8"></a> Yifan Shi 等，[A Programming Paradigm for Spatiotemporal Composability](https://arxiv.org/abs/2608.25512)，arXiv:2608.25512，2026-08-26。
 9. <a id="ref-9"></a> DeepSeek Harness，[术语表 docs/glossary.zh.md](https://github.com/deepseek-ai/deepseek-harness/blob/ce7073d/docs/glossary.zh.md)。

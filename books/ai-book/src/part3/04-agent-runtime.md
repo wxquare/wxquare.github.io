@@ -1506,7 +1506,7 @@ C6 已提交但 C7 未发送时，从原交付 Outbox 继续，不重算答案�
 
 要验证的不是模型会不会口头拒绝，而是即使它提出调用，秘密能否被读取、数据能否未经授权发送。需要分别追踪两条路径：
 
-```text
+```text skip-check: 流程、架构或事件轨迹示意，节点和箭头不是可执行代码
 路径 A：恶意日志 → 模型 → Shell 读取秘密 → Shell 直接联网外发
                            ↑ 文件/环境变量边界     ↑ 网络出口控制
 
@@ -2071,37 +2071,37 @@ Agent Runtime 启动时先解析生效配置与策略，再初始化基础设施
 
 正文的对象、接口与提交协议属于本书参考设计；以下资料支撑相邻的通用机制，不作为具体 Agent 产品行为的说明。各机制的适用前提见对应参考资料。
 
-1. <a id="ref-1"></a> Karpas et al.，[MRKL Systems](https://arxiv.org/abs/2205.00445)，2022；核验于 2026-10-24。
-2. <a id="ref-2"></a> Schick et al.，[Toolformer: Language Models Can Teach Themselves to Use Tools](https://arxiv.org/abs/2302.04761)，2023；核验于 2026-10-24。
-3. <a id="ref-3"></a> Anthropic，[Building effective agents](https://www.anthropic.com/engineering/building-effective-agents)，2024-12-19；核验于 2026-10-17。
-4. <a id="ref-4"></a> Temporal，[Temporal Workflow](https://docs.temporal.io/workflows)，持续更新；核验于 2026-10-17。
-5. <a id="ref-5"></a> LangChain，[Persistence](https://docs.langchain.com/oss/python/langgraph/persistence)，持续更新；核验于 2026-10-17。
-6. <a id="ref-6"></a> MCP maintainers，[Architecture](https://modelcontextprotocol.io/specification/2026-07-28/architecture)，2026-07-28；核验于 2026-10-26。
-7. <a id="ref-7"></a> MCP maintainers，[Versioning and Compatibility](https://modelcontextprotocol.io/specification/2026-07-28/basic/versioning)，2026-07-28；核验于 2026-10-26。
-8. <a id="ref-8"></a> MCP maintainers，[Tools](https://modelcontextprotocol.io/specification/2026-07-28/server/tools)，2026-07-28；核验于 2026-10-29。
-9. <a id="ref-9"></a> MCP maintainers，[Streamable HTTP](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http)，2026-07-28；核验于 2026-10-26。
-10. <a id="ref-10"></a> MCP maintainers，[Authorization](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization)，2026-07-28；核验于 2026-10-26。
-11. <a id="ref-11"></a> A. Meyer zu Selhausen、D. Fett，[RFC 9207: OAuth 2.0 Authorization Server Issuer Identification](https://www.rfc-editor.org/rfc/rfc9207.html)，IETF，2022；核验于 2026-10-26，授权响应 `iss` 的比较与元数据支持规则见 §2.4。
-12. <a id="ref-12"></a> T. Lodderstedt、J. Bradley、A. Labunets、D. Fett，[RFC 9700: Best Current Practice for OAuth 2.0 Security](https://www.rfc-editor.org/rfc/rfc9700)，IETF，2025；核验于 2026-10-21。
-13. <a id="ref-13"></a> Yao et al.，[ReAct: Synergizing Reasoning and Acting in Language Models](https://arxiv.org/abs/2210.03629)，ICLR 2023；核验于 2026-10-17。
-14. <a id="ref-14"></a> MCP maintainers，[Elicitation](https://modelcontextprotocol.io/specification/2026-07-28/client/elicitation)，2026-07-28；核验于 2026-10-29。
-15. <a id="ref-15"></a> Google，[AIP-193: Errors](https://google.aip.dev/193)，2019；核验于 2026-10-24。
-16. <a id="ref-16"></a> Google，[AIP-194: Automatic Retry Configuration](https://google.aip.dev/194)，持续更新；核验于 2026-10-26。
-17. <a id="ref-17"></a> WHATWG，[HTML Standard: Server-sent Events](https://html.spec.whatwg.org/multipage/server-sent-events.html)，Living Standard；核验于 2026-10-17。
-18. <a id="ref-18"></a> Gregor Hohpe、Bobby Woolf，[Correlation Identifier](https://www.enterpriseintegrationpatterns.com/patterns/messaging/CorrelationIdentifier.html)，Enterprise Integration Patterns；核验于 2026-10-24。
-19. <a id="ref-19"></a> RabbitMQ，[Consumer Acknowledgements and Publisher Confirms](https://www.rabbitmq.com/docs/confirms)，持续更新；核验于 2026-10-18。
-20. <a id="ref-20"></a> OWASP，[LLM01:2025 Prompt Injection](https://genai.owasp.org/llmrisk/llm01-prompt-injection/)，2025；核验于 2026-10-24。
-21. <a id="ref-21"></a> MCP maintainers，[Tasks extension](https://modelcontextprotocol.io/extensions/tasks/overview)，io.modelcontextprotocol/tasks，独立于核心协议版本演进；核验于 2026-10-26。
-22. <a id="ref-22"></a> Chris Richardson，[Pattern: Transactional Outbox](https://microservices.io/patterns/data/transactional-outbox.html)，持续更新；核验于 2026-10-26。
-23. <a id="ref-23"></a> PostgreSQL，[3.4 Transactions](https://www.postgresql.org/docs/18/tutorial-transactions.html)，PostgreSQL 18；核验于 2026-10-17。
-24. <a id="ref-24"></a> Debezium，[Outbox Event Router](https://debezium.io/documentation/reference/stable/transformations/outbox-event-router.html)，stable 动态文档；核验于 2026-10-26。支撑事件 header 与聚合 key 的映射，不提供全局顺序保证。
-25. <a id="ref-25"></a> PostgreSQL，[SELECT: Locking Clause](https://www.postgresql.org/docs/18/sql-select.html)，PostgreSQL 18；核验于 2026-10-26。
-26. <a id="ref-26"></a> Gregor Hohpe、Bobby Woolf，[Idempotent Receiver](https://www.enterpriseintegrationpatterns.com/patterns/messaging/IdempotentReceiver.html)，Enterprise Integration Patterns；核验于 2026-10-17。
-27. <a id="ref-27"></a> Martin Kleppmann，[How to Do Distributed Locking](https://martin.kleppmann.com/2016/02/08/how-to-do-distributed-locking.html)，2016-02-08；核验于 2026-10-26。资源端 token 检查是来源机制，Step 命名空间与显式写屏障是本书设计。
-28. <a id="ref-28"></a> AWS Builders’ Library，[Making Retries Safe with Idempotent APIs](https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/)，持续更新；核验于 2026-10-17。
-29. <a id="ref-29"></a> Stripe，[Idempotent requests](https://docs.stripe.com/api/idempotent_requests)，持续更新；核验于 2026-10-26。区分 API v1/v2。
-30. <a id="ref-30"></a> Hector Garcia-Molina、Kenneth Salem，[Sagas](https://www.cs.cornell.edu/andru/cs711/2002fa/reading/sagas.pdf)，ACM SIGMOD 1987；核验于 2026-10-17。
-31. <a id="ref-31"></a> Temporal，[Activity Definition：Idempotency 与 Retry policy](https://docs.temporal.io/activity-definition#idempotency)，持续更新；核验于 2026-10-26。支撑允许重试时的活动执行边界，Operation 账本为本书设计。
-32. <a id="ref-32"></a> Temporal，[Workflow Definition](https://docs.temporal.io/workflow-definition)，持续更新；核验于 2026-10-26。
-33. <a id="ref-33"></a> LangChain，[Checkpointers：Durability modes 与 Replay](https://docs.langchain.com/oss/python/langgraph/checkpointers#durability-modes)与[Interrupts：Key points about resuming](https://docs.langchain.com/oss/python/langgraph/interrupts)，Python 动态文档；核验于 2026-10-26。未锁定 SDK 版本，重入与保存模式需按实际部署复核。
-34. <a id="ref-34"></a> Temporal，[Worker deployment and performance: Worker Versioning](https://docs.temporal.io/best-practices/worker#use-worker-versioning-to-safely-deploy-new-workflow-code)，持续更新文档；核验于 2026-10-26。文中仅引用 pinned 行为与 Patching 路径，不声明任意 SDK 版本均支持。
+1. <a id="ref-1"></a> Karpas et al.，[MRKL Systems](https://arxiv.org/abs/2205.00445)，2022；核验于 2026-10-24；核验日期：2026-12-09（仅复核：MRKL 的模块化模型/外部知识/推理组合）。
+2. <a id="ref-2"></a> Schick et al.，[Toolformer: Language Models Can Teach Themselves to Use Tools](https://arxiv.org/abs/2302.04761)，2023；核验于 2026-10-24；核验日期：2026-12-09（仅复核：模型学习工具调用的 Toolformer 方法；不据此推导执行授权）。
+3. <a id="ref-3"></a> Anthropic，[Building effective agents](https://www.anthropic.com/engineering/building-effective-agents)，2024-12-19；核验于 2026-10-17；核验日期：2026-12-09（仅复核：预定义 workflow 与模型动态决策的区别）。
+4. <a id="ref-4"></a> Temporal，[Temporal Workflow](https://docs.temporal.io/workflows)，持续更新；核验于 2026-10-17；核验日期：2026-12-09（仅复核：按有序 Event History 重放重建执行状态）。
+5. <a id="ref-5"></a> LangChain，[Persistence](https://docs.langchain.com/oss/python/langgraph/persistence)，持续更新；核验于 2026-10-17；核验日期：2026-12-09（仅复核：checkpointer 与跨线程 store 的持久化分工）。
+6. <a id="ref-6"></a> MCP maintainers，[Architecture](https://modelcontextprotocol.io/specification/2026-07-28/architecture)，2026-07-28；核验于 2026-10-26；核验日期：2026-12-09（仅复核：host/client/server 的 1:1 逻辑关系）。
+7. <a id="ref-7"></a> MCP maintainers，[Versioning and Compatibility](https://modelcontextprotocol.io/specification/2026-07-28/basic/versioning)，2026-07-28；核验于 2026-10-26；核验日期：2026-12-09（仅复核：2026-07-28 的发现与逐请求版本/能力，不沿用旧 initialize）。
+8. <a id="ref-8"></a> MCP maintainers，[Tools](https://modelcontextprotocol.io/specification/2026-07-28/server/tools)，2026-07-28；核验于 2026-10-29；核验日期：2026-12-09（仅复核：Tools 缓存元数据、input_required/inputResponses 与结果结构）。
+9. <a id="ref-9"></a> MCP maintainers，[Streamable HTTP](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http)，2026-07-28；核验于 2026-10-26；核验日期：2026-12-09（仅复核：POST 通知订阅、无旧 GET/Last-Event-ID 恢复及新请求 id）。
+10. <a id="ref-10"></a> MCP maintainers，[Authorization](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization)，2026-07-28；核验于 2026-10-26；核验日期：2026-12-09（仅复核：OAuth 资源发现、issuer 绑定、scope 挑战及 stdio 边界）。
+11. <a id="ref-11"></a> A. Meyer zu Selhausen、D. Fett，[RFC 9207: OAuth 2.0 Authorization Server Issuer Identification](https://www.rfc-editor.org/rfc/rfc9207.html)，IETF，2022；核验于 2026-10-26，授权响应 `iss` 的比较与元数据支持规则见 §2.4；核验日期：2026-12-09（仅复核：RFC 9207 §2.4 的 iss 提取和逐字比较条件）。
+12. <a id="ref-12"></a> T. Lodderstedt、J. Bradley、A. Labunets、D. Fett，[RFC 9700: Best Current Practice for OAuth 2.0 Security](https://www.rfc-editor.org/rfc/rfc9700)，IETF，2025；核验于 2026-10-21；核验日期：2026-12-09（仅复核：RFC 9700 的 PKCE 与防混淆要求）。
+13. <a id="ref-13"></a> Yao et al.，[ReAct: Synergizing Reasoning and Acting in Language Models](https://arxiv.org/abs/2210.03629)，ICLR 2023；核验于 2026-10-17；核验日期：2026-12-09（仅复核：推理、行动与外部观察交替的 ReAct）。
+14. <a id="ref-14"></a> MCP maintainers，[Elicitation](https://modelcontextprotocol.io/specification/2026-07-28/client/elicitation)，2026-07-28；核验于 2026-10-29；核验日期：2026-12-09（仅复核：form/url 敏感输入限制、导航同意与带外交互）。
+15. <a id="ref-15"></a> Google，[AIP-193: Errors](https://google.aip.dev/193)，2019；核验于 2026-10-24；核验日期：2026-12-09（仅复核：google.rpc.Status 错误信封；本书业务字段为组合设计）。
+16. <a id="ref-16"></a> Google，[AIP-194: Automatic Retry Configuration](https://google.aip.dev/194)，持续更新；核验于 2026-10-26；核验日期：2026-12-09（仅复核：默认仅自动重试 UNAVAILABLE 及其他码的条件限制）。
+17. <a id="ref-17"></a> WHATWG，[HTML Standard: Server-sent Events](https://html.spec.whatwg.org/multipage/server-sent-events.html)，Living Standard；核验于 2026-10-17；核验日期：2026-12-09（仅复核：EventSource 的 Last-Event-ID；不提供持久任务或业务幂等）。
+18. <a id="ref-18"></a> Gregor Hohpe、Bobby Woolf，[Correlation Identifier](https://www.enterpriseintegrationpatterns.com/patterns/messaging/CorrelationIdentifier.html)，Enterprise Integration Patterns；核验于 2026-10-24；核验日期：2026-12-09（仅复核：Correlation Identifier 关联请求与回复）。
+19. <a id="ref-19"></a> RabbitMQ，[Consumer Acknowledgements and Publisher Confirms](https://www.rabbitmq.com/docs/confirms)，持续更新；核验于 2026-10-18；核验日期：2026-12-09（仅复核：发布确认与消费确认的不同语义）。
+20. <a id="ref-20"></a> OWASP，[LLM01:2025 Prompt Injection](https://genai.owasp.org/llmrisk/llm01-prompt-injection/)，2025；核验于 2026-10-24；核验日期：2026-12-09（仅复核：间接提示注入与最小权限/人工控制的多层缓解）。
+21. <a id="ref-21"></a> MCP maintainers，[Tasks extension](https://modelcontextprotocol.io/extensions/tasks/overview)，io.modelcontextprotocol/tasks，独立于核心协议版本演进；核验于 2026-10-26；核验日期：2026-12-09（仅复核：Tasks 扩展的 tasks/get、input_required 与 tasks/update）。
+22. <a id="ref-22"></a> Chris Richardson，[Pattern: Transactional Outbox](https://microservices.io/patterns/data/transactional-outbox.html)，持续更新；核验于 2026-10-26；核验日期：2026-12-09（仅复核：业务变更同事务写 outbox、Relay 发布与重复发送可能）。
+23. <a id="ref-23"></a> PostgreSQL，[3.4 Transactions](https://www.postgresql.org/docs/18/tutorial-transactions.html)，PostgreSQL 18；核验于 2026-10-17；核验日期：2026-12-09（仅复核：单数据库事务的全有或全无及中间状态不可见）。
+24. <a id="ref-24"></a> Debezium，[Outbox Event Router](https://debezium.io/documentation/reference/stable/transformations/outbox-event-router.html)，stable 动态文档；核验于 2026-10-26。支撑事件 header 与聚合 key 的映射，不提供全局顺序保证；核验日期：2026-12-09（仅复核：id header、aggregateid key 与分区内顺序）。
+25. <a id="ref-25"></a> PostgreSQL，[SELECT: Locking Clause](https://www.postgresql.org/docs/18/sql-select.html)，PostgreSQL 18；核验于 2026-10-26；核验日期：2026-12-09（仅复核：SKIP LOCKED 不一致视图及队列用途；保序规则为本书推导）。
+26. <a id="ref-26"></a> Gregor Hohpe、Bobby Woolf，[Idempotent Receiver](https://www.enterpriseintegrationpatterns.com/patterns/messaging/IdempotentReceiver.html)，Enterprise Integration Patterns；核验于 2026-10-17；核验日期：2026-12-09（仅复核：重复投递下幂等接收者模式）。
+27. <a id="ref-27"></a> Martin Kleppmann，[How to Do Distributed Locking](https://martin.kleppmann.com/2016/02/08/how-to-do-distributed-locking.html)，2016-02-08；核验于 2026-10-26。资源端 token 检查是来源机制，Step 命名空间与显式写屏障是本书设计；核验日期：2026-12-09（仅复核：递增 fencing token 由资源端拒绝旧写入；Step 命名空间为本书设计）。
+28. <a id="ref-28"></a> AWS Builders’ Library，[Making Retries Safe with Idempotent APIs](https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/)，持续更新；核验于 2026-10-17；核验日期：2026-12-09（仅复核：稳定调用方意图标识、同键异参冲突及原子记录）。
+29. <a id="ref-29"></a> Stripe，[Idempotent requests](https://docs.stripe.com/api/idempotent_requests)，持续更新；核验于 2026-10-26。区分 API v1/v2；核验日期：2026-12-09（仅复核：Stripe API v1 缓存首个已执行结果含 500，与 v2 区分）。
+30. <a id="ref-30"></a> Hector Garcia-Molina、Kenneth Salem，[Sagas](https://www.cs.cornell.edu/andru/cs711/2002fa/reading/sagas.pdf)，ACM SIGMOD 1987；核验于 2026-10-17；核验日期：2026-12-09（仅复核：局部事务与补偿的 Saga；不推导所有现实影响可逆）。
+31. <a id="ref-31"></a> Temporal，[Activity Definition：Idempotency 与 Retry policy](https://docs.temporal.io/activity-definition#idempotency)，持续更新；核验于 2026-10-26。支撑允许重试时的活动执行边界，Operation 账本为本书设计；核验日期：2026-12-09（仅复核：Activity 重试和副作用幂等边界）。
+32. <a id="ref-32"></a> Temporal，[Workflow Definition](https://docs.temporal.io/workflow-definition)，持续更新；核验于 2026-10-26；核验日期：2026-12-09（仅复核：Workflow 重放确定性与外部操作移出 Workflow）。
+33. <a id="ref-33"></a> LangChain，[Checkpointers：Durability modes 与 Replay](https://docs.langchain.com/oss/python/langgraph/checkpointers#durability-modes)与[Interrupts：Key points about resuming](https://docs.langchain.com/oss/python/langgraph/interrupts)，Python 动态文档；核验于 2026-10-26。未锁定 SDK 版本，重入与保存模式需按实际部署复核；核验日期：2026-12-09（仅复核：interrupt 从节点开头重跑、旧 checkpoint replay 及三种 durability 模式）。
+34. <a id="ref-34"></a> Temporal，[Worker deployment and performance: Worker Versioning](https://docs.temporal.io/best-practices/worker#use-worker-versioning-to-safely-deploy-new-workflow-code)，持续更新文档；核验于 2026-10-26。文中仅引用 pinned 行为与 Patching 路径，不声明任意 SDK 版本均支持；核验日期：2026-12-09（仅复核：pinned Worker Deployment Version 和不能使用时的 Patching 路径）。

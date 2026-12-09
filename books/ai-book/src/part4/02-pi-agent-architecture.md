@@ -19,6 +19,8 @@ Pi 的公开程度让本章可以同时使用两种证据，并在正文中分�
 
 一条限制需要提前说明：本章的行为结论来自阅读源码与官方文档，没有运行验证、没有故障注入。正文里所有“行为是 A”的陈述，准确含义是“固定提交的源码（或官方文档）写了 A”，除非另有标注。文档与源码不一致的地方，分别说明该提交实现与文档承诺，不推定读者安装的二进制与任意主分支提交一致；只在源码里能找到、文档没有承诺的行为，标注“源码事实，非文档承诺”。命令名、配置键、默认值、模型名与别名都是版本敏感内容，一律注明核验日期，正文不硬写模型名。
 
+版本、历史核验日期与未验证边界汇总见[附录 C 版本总表](../appendix/tools.md#case-version-register)；具体论点仍以本章相邻引用及章末原始来源为准。
+
 ## 20.1 组成：Pi 由哪些部分构成
 
 ### 20.1.1 定位与边界
@@ -49,7 +51,7 @@ Pi 的仓库是一个 npm workspaces monorepo，`packages/` 下有 11 个包，�
 
 依赖方向（取自各包 `package.json`）给出了一条清晰的分层[[30]](#ref-30)：`coding-agent` 依赖 `agent-core`、`ai`、`codemode`、`mcp`、`tui`；`agent-core` 依赖 `ai`；`ai` 依赖 `telemetry` 和各 provider SDK；`durable`、`chord`、`env` 之间另有依赖，但 `coding-agent` 不依赖 `durable`、`chord`、`env`。也就是说，本章讨论的这条“Coding Agent 主链路”自下而上是三层：
 
-```text
+```text skip-check: 流程、架构或事件轨迹示意，节点和箭头不是可执行代码
 pi-ai（统一 LLM API）
   → pi-agent-core（Agent 与 Agent Loop）
     → pi-coding-agent（AgentSession、资源加载、扩展宿主、内置工具、CLI）
@@ -556,7 +558,7 @@ Pi 的缓存预热是默认开启的（`cacheWarming` 默认 `"streaming"`）：
 
 先修改规则与 Skill，分别运行，而不是同时更换模型：
 
-```text
+```text skip-check: 流程、架构或事件轨迹示意，节点和箭头不是可执行代码
 规则候选：
 - Analyze only the supplied repository revision; do not switch to live files.
 - This task is read-only. Proposed patches are not permission to write.

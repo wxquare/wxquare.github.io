@@ -1,8 +1,8 @@
 # 第 25 章 Agent 构建中的开源组件调研报告
 
 > **来源与时效**
-> - 对象与版本：深挖样本为 `@anthropic-ai/claude-agent-sdk@0.3.219`，对照包为 `0.3.322`；LangChain/LangGraph、MAF 及 DeepSeek 对照样本按第 25.1 节列出的版本。DeepSeek 样本为 2026-11-11/12 读取的仓库 HEAD，原稿未记录提交号，不等同于第 23、24 章的固定提交。
-> - 调研日期：2026-11-11 至 2026-11-12（原稿记录；本轮编辑未重新联网核验）。
+> - 对象与版本：深挖样本为 `@anthropic-ai/claude-agent-sdk@0.3.219`，对照包为 `0.3.322`；LangChain/LangGraph、MAF 及 DeepSeek 对照样本按第 25.1 节列出的版本。DeepSeek 样本为 2026-11-11/12 读取的仓库 HEAD，来源未记录提交号，不等同于第 23、24 章的固定提交。
+> - 调研日期：2026-11-11 至 2026-11-12，全章未重新核验；2026-12-09 仅复核章末标注的抽样范围。
 > - 证据等级：一手为源码、类型定义、官方文档与 CHANGELOG；二手仅用于外部评价和性能报道；协议对应、组合方案等推导单独标注。
 > - 未验证范围：未运行任何框架，未对 `0.3.219` 进行压测或功能回归，未分析闭源 CLI 内部循环；TypeScript reference 仅读前约三成，二手性能报道未核实原文。
 > - 下次复核：建议 2027-01；SDK、框架版本或默认权限变化时提前复核。
@@ -14,6 +14,8 @@
 > 该基线具备 hooks、权限回调、自定义工具、子 Agent 和会话能力，但与调研时的 `0.3.322` 存在版本差异；CHANGELOG 与类型定义提示的缺陷、缺失能力及升级影响均未在基线上复现。默认值差异也会影响集成，应显式配置权限与环境变量，给回调增加防御性处理，并锁定版本建立回归。
 >
 > Harness 为开发者预览，Super-agent 为研究原型；外层编排加 SDK 是需要 PoC 验证的组合建议。全文未运行框架，二手性能数字未核实，不据此作生产就绪或性能排名判断。
+
+版本、历史核验日期与未验证边界汇总见[附录 C 版本总表](../appendix/tools.md#case-version-register)；具体论点仍以本章相邻引用及章末原始来源为准。
 
 ## 25.1 背景、问题与方法
 
@@ -147,7 +149,7 @@
 | 7 可观测 | 看见 agent 做了什么，用于调试、审计与成本核算 | Claude Agent SDK：hooks 事件与 stderr；Python 实现会把活动的 OpenTelemetry trace context 传给 CLI \[源码\]；MAF：`observability` 模块 \[源码\]；Harness：`telemetry/otel`（OTLP 通道）与 `token-meter` \[源码\]；LangChain 一栏本次未覆盖观测平台 | 事件从哪里取？能否接入已有的 tracing 与计量体系？敏感内容谁来脱敏？ |
 | 8 对外集成与协议 | 让应用或其他系统驱动、调用 agent | Claude Agent SDK：stream-json 协议与 TS、Python SDK\[6\]；LangGraph 的客户端 SDK（sdk-py、sdk-js）与 CLI \[源码\]；MAF：`a2a`、`ag-ui`、`devui`、`declarative` 等包 \[源码\]；Harness：Web、桌面、ACP 与 Python SDK \[源码\]；Super-agent：GitHub 与飞书事件源 \[源码\] | 谁来调用 agent：前端、另一个 agent、定时器还是外部事件？需要哪种协议？ |
 
-怎么读：这张表是“问题清单”，而不是排名。例如第 4 层的“怎样审批”，Claude Agent SDK 靠回调、LangGraph 靠暂停与重入，两种机制各有取舍（第 25.6 节对照）；同一层的两个项目也并不一定可互换。表中带 \[源码\] 的 MCP、A2A、AG-UI、OpenTelemetry 等项，只表示在本地仓库快照里看到了对应的包或模块目录，未逐一运行验证，也不代表功能完整。
+怎么读：这张表用于列出选型时要回答的问题，不承担项目排名的作用。例如第 4 层的“怎样审批”，Claude Agent SDK 靠回调、LangGraph 靠暂停与重入，两种机制各有取舍（第 25.6 节对照）；同一层的两个项目也并不一定可互换。表中带 \[源码\] 的 MCP、A2A、AG-UI、OpenTelemetry 等项，只表示在本地仓库快照里看到了对应的包或模块目录，未逐一运行验证，也不代表功能完整。
 
 **各项目覆盖了哪些层。**
 
@@ -157,7 +159,7 @@
 
 *图 25-1　构建 agent 的开源组件分层，以及各项目覆盖的组件。数据来源：第 25.3 至 25.8 节的源码与文档证据及各项目官方文档\[1\]\[19\]\[22\]\[31\]；灰色格表示该项目不覆盖、复用其他层，或本次调研未覆盖。*
 
-图 25-1 的行是 25.2.1 节的八层，列是五个对象：Claude Agent SDK、LangChain 加 LangGraph、MAF、DeepSeek Harness、Super-agent；每个格子写的是该项目在该层的主要机制。灰色格有三种含义：项目复用别的层（Super-agent 的模型接入与会话复用 Harness）、项目不自带（Super-agent 不自带 agent loop）、或本次调研未覆盖（LangChain 的可观测、Harness 的模型厂商覆盖范围）。图中没有箭头，因为这是一张盘点，而不是依赖图；图 25-12 与图 25-15 分别展示 MAF 的内部分层与跨项目的组合方式。
+图 25-1 的行是 25.2.1 节的八层，列是五个对象：Claude Agent SDK、LangChain 加 LangGraph、MAF、DeepSeek Harness、Super-agent；每个格子写的是该项目在该层的主要机制。灰色格有三种含义：项目复用别的层（Super-agent 的模型接入与会话复用 Harness）、项目不自带（Super-agent 不自带 agent loop）、或本次调研未覆盖（LangChain 的可观测、Harness 的模型厂商覆盖范围）。图中盘点各项目覆盖的组件层，不描述依赖方向，因此没有绘制箭头；图 25-12 与图 25-15 分别展示 MAF 的内部分层与跨项目的组合方式。
 
 从图中可以读出三点。其一，Claude Agent SDK 的强项集中在第 3、4、5 层——现成的工具、权限引擎与会话，而第 2 层（loop）是闭源、不可改的；LangGraph 与 MAF 的强项集中在第 5、6 层——状态持久化与编排，而代码类工具与权限引擎要自己补。其二，Harness 覆盖的格子最多，但其状态为开发者预览\[32\]，覆盖面广不等于成熟。其三，Super-agent 是应用层，它的价值在第 6、8 层（事件触发与工单流转），而不在 loop。
 
@@ -175,7 +177,7 @@
 
 **不是什么。** 它不是把 agent loop 用 TS 或 Python 实现一遍的框架；loop 在随包分发的原生二进制里，两种语言的 SDK 源码都读不到 loop 本身（第 25.3 节详述）。它也不是 Anthropic 托管的服务：文档把 Managed Agents 作为由 Anthropic 托管 loop 的替代方案单独列出\[6\]\[9\]。
 
-**状态与许可。** 本章选取的基线版本是 `@anthropic-ai/claude-agent-sdk@0.3.219`；解包的最新版为 0.3.322，两者相差 103 个版本\[43\]。npm 包的 `package.json` 许可字段为 “SEE LICENSE IN README.md”，官方概览说明其受 Anthropic 商业条款约束，第三方产品不得提供 claude.ai 登录，须使用 API key\[9\]。Python 仓库带 MIT 许可文件\[38\]，但其内置 CLI 二进制不在该许可范围内（此点未在文档中逐条核实）。**\[源码\]\[文档\]**
+**状态与许可。** 本章选取的基线版本是 `@anthropic-ai/claude-agent-sdk@0.3.219`；调研时另解包了对照版 0.3.322，两者 patch 编号相差 103，不据此计算实际发布次数\[43\]。npm 包的 `package.json` 许可字段为 “SEE LICENSE IN README.md”，官方概览说明其受 Anthropic 商业条款约束，第三方产品不得提供 claude.ai 登录，须使用 API key\[9\]。Python 仓库带 MIT 许可文件\[38\]，但其内置 CLI 二进制不在该许可范围内（此点未在文档中逐条核实）。**\[源码\]\[文档\]**
 
 **LangChain 与 LangGraph。**
 
@@ -208,7 +210,7 @@
 | DeepSeek Harness | 1 至 8 大多有对应 | **开发者预览**\[32\] | MIT\[32\] | 当日 HEAD |
 | Super-agent | 6、8（应用层） | **研究原型**\[33\] | MIT | 当日 HEAD |
 
-怎么读：状态一列决定可用性。Harness 与 Super-agent 都带着明确的“会变动”或“非产品”信号，选型时应当把它们当作参照或实验对象，而不是默认选项。“主要覆盖的层”一列是本章对图 25-1 的概括（\[推断\]），不代表各层质量相同。
+怎么读：状态一列决定可用性。Harness 与 Super-agent 都带着明确的“会变动”或“非产品”信号，选型时可把它们作为设计参照或实验对象；将其设为默认方案之前，还需要验证适用条件。“主要覆盖的层”一列是本章对图 25-1 的概括（\[推断\]），不代表各层质量相同。
 
 ### 25.2.3 按需选型与样本边界
 
@@ -236,7 +238,7 @@
 
 第二，**它在机制上最不透明。** LangGraph、MAF、Harness 的核心代码都可读，而 Claude Agent SDK 的 loop 是闭源二进制，TS 版又是压缩 bundle。越不透明，越需要把可观察的边界——进程边界、协议帧、反向请求——研究清楚，因此第 25.3 节篇幅最大。
 
-第三，**版本差距带来可核对的风险。** 基线 0.3.219 落后最新版 103 个版本，CHANGELOG 记录了会影响 hooks、权限回调与后台子 agent 组合的缺陷\[39\]。另有两处文档与版本不一致需要显式处理：官方文档描述最新版，hook `onFailure`（0.3.317）、`permission_policy`（0.3.301）、`prewarm`（0.3.282）在 0.3.219 中不具备（依据 CHANGELOG 与 0.3.219 的 d.ts 推断，未在源码逐项检索）；子 agent 嵌套深度，0.3.217 的 CHANGELOG 记为默认 1，现行文档写默认 3，采用方应显式配置。
+第三，**版本差距带来可核对的风险。** 基线 0.3.219 与调研时对照版 0.3.322 的 patch 编号相差 103，不代表发布了 103 次，CHANGELOG 记录了会影响 hooks、权限回调与后台子 agent 组合的缺陷\[39\]。另有两处文档与版本不一致需要显式处理：官方文档描述最新版，hook `onFailure`（0.3.317）、`permission_policy`（0.3.301）、`prewarm`（0.3.282）在 0.3.219 中不具备（依据 CHANGELOG 与 0.3.219 的 d.ts 推断，未在源码逐项检索）；子 agent 嵌套深度，0.3.217 的 CHANGELOG 记为默认 1，现行文档写默认 3，采用方应显式配置。
 
 **本节小结。**
 
@@ -1618,15 +1620,15 @@ def resume_followup(graph, thread_id: str, approval_ref: str):
 
 版本与许可来自本节调研快照的 `package.json`，风险声明来自项目页面与仓库文档 \[31\]\[32\]\[33\]。Harness 的底座 Cordis 需单独理解，本次没有核验其概念细节；不因其 MIT 许可推导生产成熟度 \[34\]。Quickstart 对审批的说明也不能代替部署隔离验证 \[35\]。
 
-三个对象解决的问题不同：Claude Agent SDK 把应用接到现成的 Agent 进程；Harness 让采用方控制可替换的运行时；Super-agent 在运行时上组织外部事件与授权。选择 Harness 不会自动得到请求级业务授权，选择 Super-agent 也不会自动得到强执行隔离。运行时组成与边界见 [24.2 节](06-deepseek-harness.md#242-架构组成)、[24.6 节](06-deepseek-harness.md#246-安全与权限)；原型的弱隔离与授权范围见 [23.6 节](05-deepseek-superagent.md#236-安全与授权)。
+三个对象解决的问题不同：Claude Agent SDK 把应用接到现成的 Agent 进程；Harness 让采用方控制可替换的运行时；Super-agent 在运行时上组织外部事件与授权。选择 Harness 不会自动得到请求级业务授权，选择 Super-agent 也不会自动得到强执行隔离。运行时组成与边界见 [24.2 节](06-deepseek-harness.md#242-架构组成)、[24.4 节](06-deepseek-harness.md#246-安全与权限)；原型的弱隔离与授权范围见 [23.4 节](05-deepseek-superagent.md#236-安全与授权)。
 
 ### 25.8.2 接入方式与组件组合
 
-**需要控制运行时扩展。** 先评估 Profile、Bundle 和插件树的装配成本，再决定是否替换循环或工具实现；机制索引见 [24.8.1 节](06-deepseek-harness.md#2481-写一个插件)、[24.8.2 节](06-deepseek-harness.md#2482-定制-profilebundle-与-preset)。不要把 `guard` 包当作审批或沙箱：它的重复调用与超时提醒不能替代执行前的权限裁决。工具与沙箱的执行次序见 [24.5 节](06-deepseek-harness.md#245-agent-回合处理时序)、[24.6 节](06-deepseek-harness.md#246-安全与权限)。
+**需要控制运行时扩展。** 先评估 Profile、Bundle 和插件树的装配成本，再决定是否替换循环或工具实现；机制索引见 [24.6.1 节的插件开发](06-deepseek-harness.md#2481-写一个插件)与[同节的组合定制](06-deepseek-harness.md#2482-定制-profilebundle-与-preset)。不要把 `guard` 包当作审批或沙箱：它的重复调用与超时提醒不能替代执行前的权限裁决。工具与沙箱的执行次序见 [24.3 节](06-deepseek-harness.md#245-agent-回合处理时序)、[24.4 节](06-deepseek-harness.md#246-安全与权限)。
 
 **需要由应用进程驱动 Agent。** Harness 提供 TS/Node 与 Python SDK，采用子进程加 stdio JSON-RPC；Python SDK 要求显式提供 `dsh_home` 或子进程的非空 `DSH_HOME`，以免测试、多租户进程意外使用真实用户的状态目录。它与 Claude Agent SDK 的形态相近，但运行时循环的可替换边界不同 \[6\]\[38\]。采用方仍需验证协议版本、反向审批和 stdout 帧纪律；日志不能污染协议通道。
 
-**需要监听事件并形成工作单元。** 使用 Super-agent 的授权与执行分离思路，把请求判定、授权凭证、工单和会话映射放在应用层。领域对象与数据流见 [23.3 节](05-deepseek-superagent.md#233-核心对象与领域模型)，任务分派见 [23.5 节](05-deepseek-superagent.md#235-任务处理时序)，失败与恢复见 [23.7 节](05-deepseek-superagent.md#237-可靠性与恢复)。Worker 目录和命令包装不构成 OS 隔离，提示词纪律也不能替代宿主权限约束。不要把第 23 章的机制说明当作本节较新 HEAD 的逐项验证。
+**需要监听事件并形成工作单元。** 使用 Super-agent 的授权与执行分离思路，把请求判定、授权凭证、工单和会话映射放在应用层。领域对象与数据流见 [23.2 节](05-deepseek-superagent.md#233-核心对象与领域模型)，任务分派见 [23.3 节](05-deepseek-superagent.md#235-任务处理时序)，失败与恢复见 [23.5 节](05-deepseek-superagent.md#237-可靠性与恢复)。Worker 目录和命令包装不构成 OS 隔离，提示词纪律也不能替代宿主权限约束。不要把第 23 章的机制说明当作本节较新 HEAD 的逐项验证。
 
 ### 25.8.3 与 Claude Agent SDK 的选择依据
 
@@ -1662,7 +1664,7 @@ def resume_followup(graph, thread_id: str, approval_ref: str):
 
 *图 25-14　能力对照矩阵。数据来源：第 25.3 至 25.8 节的源码、文档与 CHANGELOG 证据；评级为本章判断。*
 
-图 25-14 为 5 个项目（行）乘 7 个维度（列）的矩阵：实心圆为强，半圆为部分，空心红圈为弱或无，破折号为不适用；图下方脚注说明依据与不确定性，评级属示意性判断。读这张图时有四点值得注意。第一，Claude Agent SDK 在“代码类工具”和“权限”两列是强项，在“loop 可读可改”一列是弱项：这两个事实来自同一个原因，即 loop 与工具、权限引擎一起封在闭源二进制里 \[9\]\[43\]。第二，LangChain/LangGraph、MAF、Harness 在 loop 一列都是强项；其中 LangChain/LangGraph 与 MAF 在“开箱即用代码工具”一列只是部分，也就是说开放的 loop 并不自带一个会写代码的 agent，而 Harness 在这一列评为强，依据是它自带工具管线与沙箱（第 25.8 节）。第三，没有任何一个框架自带“主动事件触发”的强能力；只有 Super-agent 把它作为核心，而它建在 Harness 之上，且自述是研究原型 \[33\]。第四，成熟度一列只有 Claude Agent SDK 与 LangChain/LangGraph 评为强，但仍带限定：Claude Agent SDK 虽已商用，版本迭代极快，被研究的 0.3.219 与最新版相差 103 个版本（第 25.4 节）；MAF 评为部分，因部分集成包仍是 pre-release；Harness 是 developer preview \[32\]，Super-agent 是原型 \[33\]，两者评为弱。
+图 25-14 为 5 个项目（行）乘 7 个维度（列）的矩阵：实心圆为强，半圆为部分，空心红圈为弱或无，破折号为不适用；图下方脚注说明依据与不确定性，评级属示意性判断。读这张图时有四点值得注意。第一，Claude Agent SDK 在“代码类工具”和“权限”两列是强项，在“loop 可读可改”一列是弱项：这两个事实来自同一个原因，即 loop 与工具、权限引擎一起封在闭源二进制里 \[9\]\[43\]。第二，LangChain/LangGraph、MAF、Harness 在 loop 一列都是强项；其中 LangChain/LangGraph 与 MAF 在“开箱即用代码工具”一列只是部分，也就是说开放的 loop 并不自带一个会写代码的 agent，而 Harness 在这一列评为强，依据是它自带工具管线与沙箱（第 25.8 节）。第三，这张矩阵按本章样本及应用定位评判“主动事件触发”：Super-agent 将外部事件受理与调度作为核心，其他样本仍需结合业务入口装配；这不排除框架的扩展能力。Super-agent 建在 Harness 之上，且自述是研究原型 \[33\]。第四，成熟度一列只有 Claude Agent SDK 与 LangChain/LangGraph 评为强，但仍带限定：Claude Agent SDK 虽已商用，版本迭代极快，被研究的 0.3.219 与调研时对照版 0.3.322 存在版本差异（第 25.4 节）；MAF 评为部分，因部分集成包仍是 pre-release；Harness 是 developer preview \[32\]，Super-agent 是原型 \[33\]，两者评为弱。
 
 **机制对照：同一件事在各框架里怎么做。**
 
@@ -1713,7 +1715,7 @@ def resume_followup(graph, thread_id: str, approval_ref: str):
 
 | 对象 | 状态（来自各仓库自述或本地仓库） | 主要风险 |
 |----|----|----|
-| Claude Agent SDK 0.3.219 | 已商用，版本与 CLI 强绑定，约一天一个版本 \[43\] | 落后最新版 103 个版本；loop 为黑盒，行为随 CLI 漂移 |
+| Claude Agent SDK 0.3.219 | 已商用，版本与 CLI 强绑定，约一天一个版本 \[43\] | 与调研时对照版 0.3.322 存在差异；loop 为黑盒，行为随 CLI 漂移 |
 | LangChain 1.x / LangGraph | 活跃，langgraph 1.2.20 \[41\]，langchain 有 `langchain` 1.0.8 与 `langchain_v1` 1.5.0 两条线 \[40\] | 拆包多、概念层多；两条线的走向需以官方为准（未核实） |
 | MAF 1.25.0 | 活跃，核心包 1.25.0，部分集成包 pre-release \[42\] | `agent-framework-claude` 等包稳定性未知 |
 | DeepSeek Harness 0.2.2-rc.2 | developer preview，会有破坏性变更，未经安全审计 \[32\] | 不适合作为唯一的安全控制 |
@@ -1885,7 +1887,7 @@ PoC 的验收标准建议写成可观察的事实，而不是“看起来能用�
 
 说明：编号对应正文中的 `[n]`。“已打开”表示调研时实际读取并核对过；官方文档描述的是**最新版**，涉及 0.3.219 的结论另以 CHANGELOG 与 0.3.219 的类型定义为准。
 
-\[1\] Intercept and control agent behavior with hooks — https://code.claude.com/docs/en/agent-sdk/hooks.md — 已打开。支持：hook 事件、回调签名、权限决策优先级、超时与失败语义。
+\[1\] Intercept and control agent behavior with hooks — https://code.claude.com/docs/en/agent-sdk/hooks.md — 已打开。支持：hook 事件、回调签名、权限决策优先级、超时与失败语义；核验日期：2026-12-09（抽样范围：PreToolUse hook 的注册、调用及权限决策；不回推所有历史 SDK 默认值）。
 
 \[2\] Connect to external tools with MCP — https://code.claude.com/docs/en/agent-sdk/mcp.md — 已打开。支持：MCP 传输类型、`mcp__server__tool` 命名、allowedTools。
 
@@ -1893,15 +1895,15 @@ PoC 的验收标准建议写成可观察的事实，而不是“看起来能用�
 
 \[4\] Work with sessions — https://code.claude.com/docs/en/agent-sdk/sessions.md — 已打开。支持：continue/resume/fork 语义、转录存储、跨主机恢复限制。
 
-\[5\] Persist sessions to external storage — https://code.claude.com/docs/en/agent-sdk/session-storage.md — 已打开。支持：SessionStore 接口、双写镜像、mirror_error。
+\[5\] Persist sessions to external storage — https://code.claude.com/docs/en/agent-sdk/session-storage.md — 已打开。支持：SessionStore 接口、双写镜像、mirror_error；核验日期：2026-12-09（抽样范围：SessionStore 的外部镜像、mirror_error 丢批继续与跨主机工作目录条件）。
 
-\[6\] Hosting the Agent SDK — https://code.claude.com/docs/en/agent-sdk/hosting.md — 已打开。支持：子进程架构、部署模式、资源基线、多租户隔离。
+\[6\] Hosting the Agent SDK — https://code.claude.com/docs/en/agent-sdk/hosting.md — 已打开。支持：子进程架构、部署模式、资源基线、多租户隔离；核验日期：2026-12-09（抽样范围：CLI 子进程架构、状态持久化与租户部署隔离职责）。
 
 \[7\] Agent SDK Reference (TypeScript) — https://code.claude.com/docs/en/agent-sdk/typescript.md — 已打开（仅读前约 30%）。支持：query()/Options 字段。
 
 \[8\] Streaming Input — https://code.claude.com/docs/en/agent-sdk/streaming-vs-single-mode.md — 已打开。支持：流式与单消息输入模式的边界。
 
-\[9\] Agent SDK overview — https://code.claude.com/docs/en/agent-sdk/overview.md — 已打开。支持：SDK 定位、能力清单、与 CLI / Client SDK / Managed Agents 对比。
+\[9\] Agent SDK overview — https://code.claude.com/docs/en/agent-sdk/overview.md — 已打开。支持：SDK 定位、能力清单、与 CLI / Client SDK / Managed Agents 对比；核验日期：2026-12-09（抽样范围：Agent SDK 包装 Claude Code 工具与循环的产品定位；不证明二进制内部实现）。
 
 \[10\] How the agent loop works — https://code.claude.com/docs/en/agent-sdk/agent-loop.md — 已打开。支持：循环机制、turn/预算限制、result subtype、上下文压缩。
 
@@ -1913,13 +1915,13 @@ PoC 的验收标准建议写成可观察的事实，而不是“看起来能用�
 
 \[14\] Building agents with the Claude Agent SDK（Claude Blog，2025-09-29）— https://claude.com/blog/building-agents-with-the-claude-agent-sdk — 已打开。支持：gather context / take action / verify 循环、subagents、compaction 动机。
 
-15. <a id="ref-15"></a> LangChain，[LangGraph Persistence](https://docs.langchain.com/oss/python/langgraph/persistence)，持续更新；核验于 2026-11-12。支持：checkpointer、thread_id 与持久化后端。
+15. <a id="ref-15"></a> LangChain，[LangGraph Persistence](https://docs.langchain.com/oss/python/langgraph/persistence)，持续更新；核验于 2026-11-12。支持：checkpointer、thread_id 与持久化后端；核验日期：2026-12-09（抽样范围：checkpointer/thread 与 store 的持久化分工；未运行框架组合）。
 
-16. <a id="ref-16"></a> LangChain，[LangGraph Interrupts](https://docs.langchain.com/oss/python/langgraph/interrupts)，持续更新；核验于 2026-11-12。支持：interrupt、Command(resume)、节点重跑与副作用约束。
+16. <a id="ref-16"></a> LangChain，[LangGraph Interrupts](https://docs.langchain.com/oss/python/langgraph/interrupts)，持续更新；核验于 2026-11-12。支持：interrupt、Command(resume)、节点重跑与副作用约束；核验日期：2026-12-09（抽样范围：interrupt 恢复从节点开头重跑与副作用限制；未执行真实审批）。
 
 17. <a id="ref-17"></a> LangChain，[LangGraph Graph API overview](https://docs.langchain.com/oss/python/langgraph/graph-api)，持续更新；核验于 2026-11-12。支持：StateGraph、节点与边、reducer、super-step、Command 与递归限制。
 
-\[18\] LangGraph Docs: LangGraph runtime (Pregel) — https://docs.langchain.com/oss/python/langgraph/pregel — 已打开。Plan/Execution/Update 三阶段与 channel 的 BSP 模型。
+\[18\] LangGraph Docs: LangGraph runtime (Pregel) — https://docs.langchain.com/oss/python/langgraph/pregel — 已打开。Plan/Execution/Update 三阶段与 channel 的 BSP 模型；核验日期：2026-12-09（抽样范围：Pregel 的 Plan/Execution/Update 和本步写入下步可见）。
 
 19. <a id="ref-19"></a> LangChain，[Agents](https://docs.langchain.com/oss/python/langchain/agents)，持续更新；核验于 2026-11-12。支持：create_agent、模型与工具装配、context_schema、invoke 与运行上下文。
 
@@ -1947,17 +1949,17 @@ PoC 的验收标准建议写成可观察的事实，而不是“看起来能用�
 
 \[31\] DeepSeek Harness 官方介绍页 — https://www.deepseek.com/en/harness/ — 已打开。定位、插件化、MIT、启动方式。
 
-\[32\] deepseek-ai/deepseek-harness（GitHub）— https://github.com/deepseek-ai/deepseek-harness — 已打开。许可、预览状态警告、Cordis 基座。
+\[32\] deepseek-ai/deepseek-harness（GitHub）— https://github.com/deepseek-ai/deepseek-harness — 已打开。许可、预览状态警告、Cordis 基座；核验日期：2026-12-09（抽样范围：当前 README 的 developer preview 与破坏性变更警告；不补造历史 HEAD）。
 
-\[33\] deepseek-ai/dsh-superagent-prototype（GitHub）— https://github.com/deepseek-ai/dsh-superagent-prototype — 已打开。研究原型定位、免责声明。
+\[33\] deepseek-ai/dsh-superagent-prototype（GitHub）— https://github.com/deepseek-ai/dsh-superagent-prototype — 已打开。研究原型定位、免责声明；核验日期：2026-12-09（抽样范围：当前 README 的研究原型定位和免责声明；不补造历史 HEAD）。
 
 \[34\] cordiverse/cordis（GitHub）— https://github.com/cordiverse/cordis — 已打开。Harness 所基于框架的名称与许可（概念细节页面未给出）。
 
 \[35\] DeepSeek Harness 文档站 Quickstart — https://deepseek-harness.github.io/deepseek-harness/en/guide/quickstart — 已打开。使用流程、审批受权限策略约束。
 
-\[36\] Analytics India Magazine：DeepSeek Proposes Super-Agent Architecture… — https://analyticsindiamag.com/ai-news/deepseek-proposes-super-agent-architecture-to-automate-ai-coding-workflows — 已打开（二手报道）。Router/Worker、注意力瓶颈、合成负载局限。
+\[36\] Analytics India Magazine：DeepSeek Proposes Super-Agent Architecture… — https://analyticsindiamag.com/ai-news/deepseek-proposes-super-agent-architecture-to-automate-ai-coding-workflows — 已打开（二手报道）。Router/Worker、注意力瓶颈、合成负载局限；核验日期：2026-12-09（抽样范围：AIM 转述的合成负载和调度实验边界；非编码能力实测）。
 
-\[37\] HackerNoon：DeepSeek's Super-Agent Moves the Attention Bottleneck… — https://hackernoon.com/deepseeks-super-agent-moves-the-attention-bottleneck-from-your-feed-to-your-agents — 已打开（二手报道）。Router/Worker、性能数字（口径与 \[36\] 不同）。
+\[37\] HackerNoon：DeepSeek's Super-Agent Moves the Attention Bottleneck… — https://hackernoon.com/deepseeks-super-agent-moves-the-attention-bottleneck-from-your-feed-to-your-agents — 已打开（二手报道）。Router/Worker、性能数字（口径与 \[36\] 不同）；核验日期：2026-12-09（抽样范围：HackerNoon 对 Router/Worker 的解释与合成测试局限；非独立实验）。
 
 \[38\] anthropics/claude-agent-sdk-python — https://github.com/anthropics/claude-agent-sdk-python — Python SDK 源码（pyproject 版本 0.2.180）。
 

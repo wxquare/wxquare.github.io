@@ -23,6 +23,8 @@
 | 共享部署能否放权 | 渠道身份、工具策略和 OS 边界 | [工具沙箱](../part3/05-skills-tools-mcp-connectors.md#sandbox) |
 
 
+版本、历史核验日期与未验证边界汇总见[附录 C 版本总表](../appendix/tools.md#case-version-register)；具体论点仍以本章相邻引用及章末原始来源为准。
+
 ## 21.1 组成：OpenClaw 由哪些部分构成
 
 ### 21.1.1 定位：一个长期运行的 Gateway
@@ -592,7 +594,7 @@ fallback 的调优要点（21.4.3 的机制）是：显式用户模型选择严�
 
 先记录以下时间点及其来源。产品日志没有提供某项时，由应用接入层补充；不可用的字段标缺失，不从总 duration 猜测：
 
-```text
+```text skip-check: 流程、架构或事件轨迹示意，节点和箭头不是可执行代码
 input_accepted → turn_started → first_useful_evidence
                → report_verified → send_attempted → delivery_confirmed/unknown
 ```
@@ -601,7 +603,7 @@ input_accepted → turn_started → first_useful_evidence
 
 **组件改动一：让规则和 Skill 复用已核实状态。** 将“收到问题后完整排查”改成：
 
-```text
+```text skip-check: 提示词或说明性文本示例，不是可执行程序
 先读取当前 ALR 的范围、已核验证据、候选和未决项。
 追问只补当前缺口；复用前检查来源时效与当前权限。
 仍使用 prod/order-service 和 2026-04-29 10:35–10:50 +08:00。

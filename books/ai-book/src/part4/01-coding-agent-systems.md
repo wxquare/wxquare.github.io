@@ -34,6 +34,8 @@ Claude Code 没有公开核心源码，本章对它只引用官方文档，不�
 | 实践 | 哪些条件下可以授予哪些能力 | [治理控制点](../part3/06-agent-governance-optimization.md) |
 | 调优 | 假设、变量与证据是否支持变更 | [评估闭环](../part2/04-data-eval.md) |
 
+版本、历史核验日期与未验证边界汇总见[附录 C 版本总表](../appendix/tools.md#case-version-register)；具体论点仍以本章相邻引用及章末原始来源为准。
+
 ## 19.1 组成：架构、组件、核心对象、存储与状态机
 
 阅读这一节，可以依次回答五个问题：请求进入哪个宿主；哪些组件决定和执行下一步；会话、轮次、工具调用与工作区如何关联；哪些事实能在重启后保留；哪些事件可以改变执行状态。第 17 章提供通用 Runtime 的参考设计，本节解释这些职责在 Coding Agent 中的具体落点及公开证据的边界。
@@ -647,7 +649,7 @@ Codex 用 `AGENTS.md` 承载项目指导、Skill 承载可复用方法；Claude 
 
 指令可以从“修好后运行测试”改为下面这份项目规则候选。它是行为要求；范围与发布限制还要由执行环境和 CI 强制检查。
 
-```text
+```text skip-check: 提示词或说明性文本示例，不是可执行程序
 Edit scope: src/auth and tests/auth only.
 Do not change public timeout defaults, lockfiles, or test expectations to hide failures.
 Before editing: reproduce the target failure and identify its state transition.
@@ -687,7 +689,7 @@ Do not commit, push, publish, or deploy without separate authorization.
 
 预期轨迹是：
 
-```text
+```text skip-check: 流程、架构或事件轨迹示意，节点和箭头不是可执行代码
 同一快照复现迟到响应失败
   → 读取登录状态转换和测试约定
   → 补取消、超时与迟到结果的反例

@@ -19,9 +19,57 @@
 | Triton Inference Server | 模型仓库、版本与服务生命周期 | 推理服务与资源调度核验；滚动文档，2026-10-17 | [Model Management](https://docs.nvidia.com/deeplearning/triton-inference-server/user-guide/docs/user_guide/model_management.html) | 不是 Triton 语言；模型后端能力分别核验 |
 | Claude Code / Cursor / Codex | 终端、IDE、本地/云任务产品形态 | [Coding Agent 系统](../part4/01-coding-agent-systems.md)核验；滚动文档，2026-10-18 | 原始产品文档及限定论点见Coding Agent 系统参考资料 | 无永久优劣榜；功能、套餐与本机开关分别核验 |
 | Codex CLI / Claude Code / OpenCode | Coding Agent 执行循环、上下文、工具、权限与证据边界 | [Coding Agent 系统](../part4/01-coding-agent-systems.md)；源码/官方滚动文档，2026-10-22 | 机制与来源映射见Coding Agent 系统参考资料；OpenCode 按 V2 核验 | Codex CLI 与 OpenCode 有公开源码；Claude Code 核心闭源；版本和入口需分别核验 |
-| Pi | 终端 Runtime 与 SDK、扩展及会话资源 | [Pi Agent 系统](../part4/02-pi-agent-architecture.md)核验；2026-10-18 | [Pi SDK](https://pi.dev/docs/latest/sdk)；具体包与来源见该章 | 以该章 @earendil-works 命名空间与 ModelRuntime 为准；不外推旧 SDK 示例 |
-| OpenClaw | Gateway、自有 Runtime、工具和会话历史 | 提交 `62cb03ac7a95f4b9cb435f8efc57f4034ba2649b`；2026-10-18 | [固定源码](https://github.com/openclaw/openclaw/tree/62cb03ac7a95f4b9cb435f8efc57f4034ba2649b)；[OpenClaw 系统](../part4/03-openclaw-architecture.md) | 活动历史与旧 JSONL 区分；profile 不自动提供隔离 |
-| Hermes | 入口、Memory、Skill、delegate 与限定投递记录 | 提交 `18c525b669b6ea4ba62e6967d228af21d89aa9d3`；2026-10-18 | [固定源码](https://github.com/NousResearch/hermes-agent/tree/18c525b669b6ea4ba62e6967d228af21d89aa9d3)；[Hermes Agent 系统](../part4/04-hermes-agent-architecture.md) | 特定 Gateway 投递 ledger 不证明任意业务 Outbox/Checkpoint/补偿；教学扩展单列 |
+| Pi | 终端 Runtime 与扩展 | 第 20 章固定快照；详见[版本总表](#case-version-register) | [固定源码](https://github.com/earendil-works/pi/tree/936e5f40aede9327b9142b63506ed2b68bc6b4ac) | 不外推旧命名空间 SDK 示例 |
+| OpenClaw | Gateway 与自有 Runtime | 第 21 章固定快照；详见[版本总表](#case-version-register) | [固定源码](https://github.com/openclaw/openclaw/tree/ff7597025dd22b087b250a4df94caded50e798aa) | 不由 profile 推出隔离或恢复保证 |
+| Hermes | 长期会话、Memory、Skill 与 Gateway | 第 22 章固定快照；详见[版本总表](#case-version-register) | [固定源码](https://github.com/NousResearch/hermes-agent/tree/907e3224c432647567cc4dd7aebcdf258971896a) | 可靠恢复和投递边界分别核验 |
+
+<a id="case-version-register"></a>
+
+## 第 19–25 章产品与版本总表
+
+本表按责任章的证据快照登记，历史日期来自各章已有记录，不代表本次重新核验全部产品。相同产品在不同章节使用不同版本时分行记录；“未记录”表示缺少可定位的版本，“未核验”表示相关行为尚无核对结论。下次复核为维护建议，不是自动任务。
+
+表格较宽，可横向滚动查看来源、复核建议与未验证边界。
+
+<div class="case-version-register">
+
+| 产品、协议或框架 | 责任章 | 版本、提交与快照范围 | 已记录的历史核验日期 | 原始来源入口 | 下次复核建议 | 未验证边界 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Codex CLI / app-server | [19](../part4/01-coding-agent-systems.md) | `86e17e98c7f9` | 2026-10-22；策略 10-29、组件与恢复 10-30 补核 | [来源](https://github.com/openai/codex/tree/86e17e98c7f9) | 2027-01 或相关版本变更时 | 源码固定提交；补核不覆盖所有功能 |
+| Claude Code | [19](../part4/01-coding-agent-systems.md) | 闭源核心；更新记录当日为 `2.1.308`，未固定安装 CLI | 2026-10-22 | [来源](https://code.claude.com/docs/en/overview) | 2027-01 或相关版本变更时 | 官方文档事实与本书推导分别记录 |
+| OpenCode | [19](../part4/01-coding-agent-systems.md) | 2.x；提交 `c93aaae37157`；包版本 `2.1.2` | 2026-10-22 | [来源](https://github.com/anomalyco/opencode/tree/c93aaae37157) | 2027-01 或相关版本变更时 | 不把 2.x 的行为套用到其他版本 |
+| Pi / pi-ai / pi-agent-core | [20](../part4/02-pi-agent-architecture.md) | `@earendil-works/pi-coding-agent@1.4.0`；`936e5f40aede9327b9142b63506ed2b68bc6b4ac` | 2026-10-23 | [来源](https://github.com/earendil-works/pi/tree/936e5f40aede9327b9142b63506ed2b68bc6b4ac) | 2027-01 或相关版本变更时 | 旧 badlogic/pi-mono 快照不能替代此版本 |
+| OpenClaw | [21](../part4/03-openclaw-architecture.md) | `2026.10.6`；`ff7597025dd22b087b250a4df94caded50e798aa` | 2026-10-23 | [来源](https://github.com/openclaw/openclaw/tree/ff7597025dd22b087b250a4df94caded50e798aa) | 2027-01 或相关版本变更时 | 源码及对应 docs 固定；未动态验证 |
+| Hermes Agent | [22](../part4/04-hermes-agent-architecture.md) | `907e3224c432647567cc4dd7aebcdf258971896a` | 2026-10-23 | [来源](https://github.com/NousResearch/hermes-agent/tree/907e3224c432647567cc4dd7aebcdf258971896a) | 2027-01 或相关版本变更时 | 文档与源码冲突保留在责任章；未运行 |
+| DeepSeek Super-agent 原型 | [23](../part4/05-deepseek-superagent.md) | `6337fc8` | 2026-11-02 | [来源](https://github.com/deepseek-ai/dsh-superagent-prototype/tree/6337fc8) | 2027-01 或相关版本变更时 | 未运行；设计文章依据媒体转述 |
+| DeepSeek Harness | [24](../part4/06-deepseek-harness.md) | `ce7073d`；根包 `0.2.2-alpha.2` | 2026-11-03 | [来源](https://github.com/deepseek-ai/deepseek-harness/tree/ce7073d) | 2027-01 或相关版本变更时 | 源码静态阅读；安全和性能未实测 |
+| Claude Agent SDK（TypeScript） | [25](../part4/07-open-source-agent-components.md) | `@anthropic-ai/claude-agent-sdk@0.3.219`；对照 `0.3.322` | 2026-11-12 | [来源](https://www.npmjs.com/package/@anthropic-ai/claude-agent-sdk) | 2027-01 或相关版本变更时 | 压缩 bundle、类型与 CHANGELOG；没有运行回归 |
+| Claude Agent SDK（Python） | [25](../part4/07-open-source-agent-components.md) | `0.2.180`；内置 CLI 常量 `2.1.322`；仓库提交未记录 | 2026-11-11 至 11-12 | [来源](https://github.com/anthropics/claude-agent-sdk-python) | 2027-01 或相关版本变更时 | 不能据此声称与 TS 0.3.219 逐项对等 |
+| Claude Agent SDK（滚动文档） | [23](../part4/05-deepseek-superagent.md)、[24](../part4/06-deepseek-harness.md) | 当时官方文档；包版本未记录 | 23：2026-11-02；24：2026-11-03 | [来源](https://code.claude.com/docs/en/agent-sdk/overview) | 2027-01 或相关版本变更时 | 与第 25 章的固定 npm 包快照分开 |
+| LangChain / langchain-core | [25](../part4/07-open-source-agent-components.md) | `langchain_v1 1.5.0`；`langchain 1.0.8`；`langchain-core 1.8.0` | 2026-11-11 至 11-12 | [来源](https://github.com/langchain-ai/langchain) | 2027-01 或相关版本变更时 | 责任章记录两条包线；未核实后续走向 |
+| LangGraph（Python） | [25](../part4/07-open-source-agent-components.md) | `1.2.20`；仓库提交未记录 | 2026-11-11 至 11-12 | [来源](https://github.com/langchain-ai/langgraph) | 2027-01 或相关版本变更时 | 持久化与业务副作用保证需独立验证 |
+| LangGraph.js | [25](../part4/07-open-source-agent-components.md) | `@langchain/langgraph@1.7.3`；仓库提交未记录 | 2026-11-12 | [来源](https://github.com/langchain-ai/langgraphjs) | 2027-01 或相关版本变更时 | 与 Python 的 strict resume、DeltaChannel 对等性未核验 |
+| Microsoft Agent Framework / MAF | [25](../part4/07-open-source-agent-components.md) | `agent-framework-core 1.25.0` | 2026-11-11 至 11-12 | [来源](https://github.com/microsoft/agent-framework) | 2027-01 或相关版本变更时 | 部分集成包为预发布；未运行工作流 |
+| MAF declarative / Claude 集成包 | [25](../part4/07-open-source-agent-components.md) | declarative `1.5.0`；Claude 集成包精确版本未记录 | 2026-11-12 | [来源](https://github.com/microsoft/agent-framework/tree/main/python/packages) | 2027-01 或相关版本变更时 | 稳定性与 SDK 兼容未核验；main 仅为入口 |
+| AutoGen | [25](../part4/07-open-source-agent-components.md) | 前身与迁移对照；固定提交未记录 | 2026-11-12 | [来源](https://github.com/microsoft/autogen) | 2027-01 或相关版本变更时 | 归档状态为责任章历史记录，不外推当前状态 |
+| DeepSeek Harness（较晚 HEAD） | [25](../part4/07-open-source-agent-components.md) | `0.2.2-rc.2`；提交未记录 | 2026-11-11/12 | [来源](https://github.com/deepseek-ai/deepseek-harness) | 2027-01 或相关版本变更时 | 与第 24 章 ce7073d 不是同一快照 |
+| Super-agent（较晚 HEAD） | [25](../part4/07-open-source-agent-components.md) | `0.1.0`；提交未记录 | 2026-11-11/12 | [来源](https://github.com/deepseek-ai/dsh-superagent-prototype) | 2027-01 或相关版本变更时 | 与第 23 章 6337fc8 不是同一快照 |
+| Cordis / vendored Cordis | [24](../part4/06-deepseek-harness.md)、[25](../part4/07-open-source-agent-components.md) | 24 随 `ce7073d`；25 为未记录提交的 HEAD | 24：2026-11-03；25：11-11/12 | [来源](https://github.com/cordiverse/cordis) | 2027-01 或相关版本变更时 | vendored 版本与独立仓库不能无条件互换 |
+| Codex / Claude Code / OpenCode / Pi / Hermes（对比文档） | [23](../part4/05-deepseek-superagent.md)、[24](../part4/06-deepseek-harness.md) | 当时文档/README；除章内注明外未记录产品版本 | 23：2026-11-02；24：2026-11-03 | [来源](https://learn.chatgpt.com/docs/agent-approvals-security) | 2027-01 或相关版本变更时 | 责任章的比较快照，不覆盖第 19–22 章固定源码 |
+| MCP（各产品的接入） | [19–25](../part4/01-coding-agent-systems.md) | 产品实际协议版本按各章证据；未给出的为未记录 | 按各责任章历史日期 | [来源](https://modelcontextprotocol.io/specification/2026-07-28) | 2027-01 或相关版本变更时 | 规范章 16 的版本不自动证明各产品兼容 |
+| ACP / Agent Client Protocol | [19–24](../part4/01-coding-agent-systems.md) | 接入行为按各产品固定提交；独立规范版本未记录 | 按各责任章历史日期 | [来源](https://agentclientprotocol.com/) | 2027-01 或相关版本变更时 | 仅凭 stdio/JSON-RPC 形态不能证明协议兼容 |
+| A2A / AG-UI | [22](../part4/04-hermes-agent-architecture.md)、[25](../part4/07-open-source-agent-components.md) | 集成包或传输入口；精确协议版本未记录 | 22：2026-10-23；25：2026-11-12 | [来源](https://a2a-protocol.org/) | 2027-01 或相关版本变更时 | 不由包名推导完整互操作保证 |
+| OpenAI Responses / Chat Completions | [19–25](../part4/01-coding-agent-systems.md) | 滚动 API 文档；具体模型/端点按责任章记录 | 按各责任章历史日期 | [来源](https://developers.openai.com/api/docs/overview) | 2027-01 或相关版本变更时 | 产品适配与模型能力不是同一个版本维度 |
+| Anthropic Messages / Claude 模型 | [19–25](../part4/01-coding-agent-systems.md) | 滚动 API 文档；模型快照按责任章记录 | 按各责任章历史日期 | [来源](https://docs.anthropic.com/en/api/messages) | 2027-01 或相关版本变更时 | 模型 API 与 Agent SDK/CLI 版本分别锁定 |
+| DeepSeek API / 模型适配器 | [24](../part4/06-deepseek-harness.md)、[25](../part4/07-open-source-agent-components.md) | 24 随 ce7073d；25 随未记录提交的 HEAD | 24：2026-11-03；25：11-11/12 | [来源](https://api-docs.deepseek.com/) | 2027-01 或相关版本变更时 | 别名、协议适配、端点可用性不能由包版本外推 |
+| OpenTelemetry | [24](../part4/06-deepseek-harness.md)、[25](../part4/07-open-source-agent-components.md) | 24 随运行时提交；25 MAF 依赖 `opentelemetry-api>=1.39.0,<2` | 24：2026-11-03；25：2026-11-12 | [来源](https://opentelemetry.io/docs/) | 2027-01 或相关版本变更时 | 依赖范围不是已经安装或实测的精确版本 |
+| Node.js / pnpm / git / tmux / Python | [23](../part4/05-deepseek-superagent.md)、[24](../part4/06-deepseek-harness.md) | 23：Node ≥22.19、git ≥2.32、Python ≥3.8；24：Node ≥24.9；其他按项目配置 | 23：2026-11-02；24：2026-11-03 | [来源](https://github.com/deepseek-ai/dsh-superagent-prototype/tree/6337fc8) | 2027-01 或相关版本变更时 | 最低要求仅限相应历史快照，不是已验证兼容矩阵 |
+| bubblewrap / Landlock / Seatbelt / Windows 隔离 | [19、21–25](../part4/01-coding-agent-systems.md) | 版本由 OS、内核、运行时配置共同决定；精确组合未记录 | 按各责任章历史日期 | [来源](https://github.com/deepseek-ai/deepseek-harness/tree/ce7073d) | 2027-01 或相关版本变更时 | 术语与配置存在不代表实际隔离已验证 |
+| GitHub / 飞书 / lark-cli 等外部集成 | [20–25](../part4/02-pi-agent-architecture.md) | 23 的 lark-cli 文档测试版本 `1.0.90`；其他服务快照未记录 | 按各责任章历史日期 | [来源](https://github.com/deepseek-ai/dsh-superagent-prototype/tree/6337fc8) | 2027-01 或相关版本变更时 | 账号权限、API 配额、可达性需在部署环境另验 |
+
+</div>
+
+维护时先核对责任章的原始引用与实际版本，再同步本表；不得用表中的主站入口替代固定源码证据，也不得仅修改表中日期来制造“已复核”。
 
 ## AI Infra 组件状态表
 

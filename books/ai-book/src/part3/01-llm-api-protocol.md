@@ -2,7 +2,7 @@
 
 一次调用怎样提交指令、上下文与工具定义，怎样区分文本、行动提议、拒绝和不完整结果？本章介绍模型通过 API 暴露的能力及其调用保证，供后续上下文、外部能力与 Runtime 使用。
 
-版本与范围：提供方和模型能力按文末各项核验日期绑定，不能跨模型或端点套用；本次协议专项复核日期为 2026-10-26；工具定义、严格参数约束与结果关联的 OpenAI 官方指南于 2026-10-29 补核，其他提供方保留原核验范围。SDK 序列化核验使用 `sashabaranov/go-openai@v1.43.0`，没有进行真实端点兼容性测试。示例是教学协议记录，模型使用占位标识。
+版本与范围：提供方和模型能力按文末各项核验日期绑定，不能跨模型或端点套用；历史协议专项复核日期为 2026-10-26；工具定义、严格参数约束与结果关联的 OpenAI 官方指南于 2026-10-29 补核，2026-12-09 的复核范围逐项列于章末，各日期不代表真实端点测试。SDK 序列化核验使用 `sashabaranov/go-openai@v1.43.0`，没有进行真实端点兼容性测试。示例是教学协议记录，模型使用占位标识。
 
 本章暂离全书的 ALR 告警诊断主线，使用独立的退款只读核查案例，以展示“请求组装 → 工具提案 → 结果回填 → 结构化输出 → 应用验收”的完整协议往返。商家规则、金额、时间、标识和工具均为虚构设定；本例不提供退款执行或消息发送能力，响应完成也不等于业务动作完成。
 
@@ -91,7 +91,7 @@ Prompt Engineering 更关注任务表达、约束和输出约定；Context Engin
 
 不管是 OpenAI、Anthropic 还是 DeepSeek，主流 LLM API 本质上都是：
 
-```text
+```text skip-check: 流程、架构或事件轨迹示意，节点和箭头不是可执行代码
 HTTP + JSON
   -> 提交上下文和控制参数
   -> 模型生成文本 / 结构化结果 / 工具调用
@@ -111,7 +111,7 @@ HTTP + JSON
 
 可以把它看成一个最小统一心智模型：
 
-```text
+```text skip-check: 提示词或说明性文本示例，不是可执行程序
 Request
   = 模型
   + 上下文
@@ -130,7 +130,7 @@ Response
 
 一次典型的自回归生成请求，可以按下面的教学模型理解；实际服务可能把阶段重叠执行，不一定公开内部耗时：
 
-```text
+```text skip-check: 流程、架构或事件轨迹示意，节点和箭头不是可执行代码
 客户端组装与发送 → 鉴权、校验和排队 → 输入处理（prefill）
 → 生成（decode，可能含不可见推理）→ 增量或完整响应 → 客户端验收
 ```
@@ -143,7 +143,7 @@ LLM API 同样可以有严格的 HTTP 和类型契约，变化主要发生在生
 
 上下文窗口限制一次推理能容纳的输入与生成内容，最大输入和最大输出还可能有独立上限。对于采用共享上下文预算的模型，可用下面的保守条件做请求前检查；具体扣减方式以模型协议为准：
 
-```text
+```text skip-check: 教学容量或时延关系式，不是可执行表达式
 输入 token ≤ 模型最大输入限制（若单独规定）
 生成预算 ≤ 模型最大输出限制
 输入 token + 生成预算 + 预留余量 ≤ 上下文窗口
@@ -427,7 +427,7 @@ OpenAI Responses，请求 `POST /v1/responses`：
 
 响应投影与下一轮要提交的工具观察（两个独立 JSON 对象）：
 
-```json
+```jsonl
 {"id":"resp_refund_o1","status":"completed","output":[{"type":"function_call","id":"fc_o1","call_id":"call_o1","name":"get_order_line","arguments":"{\"order_id\":\"O-2048\",\"line_id\":\"L1\"}"}]}
 {"type":"function_call_output","call_id":"call_o1","output":"{\"status\":\"ok\",\"evidence_id\":\"E-order\",\"order_id\":\"O-2048\",\"line_id\":\"L1\",\"currency\":\"CNY\",\"paid_cents\":18000,\"category\":\"headphones\",\"received_at\":\"2026-10-15T12:00:00+08:00\",\"reason\":\"quality_issue\",\"quality_evidence\":\"missing\"}"}
 ```
@@ -466,7 +466,7 @@ Claude Messages，请求 `POST /v1/messages`：
 
 响应投影，以及随后必须紧跟在 assistant 调用后的 user 结果块：
 
-```json
+```jsonl
 {"id":"msg_refund_c1","type":"message","role":"assistant","content":[{"type":"tool_use","id":"toolu_c1","name":"get_order_line","input":{"order_id":"O-2048","line_id":"L1"}}],"stop_reason":"tool_use"}
 {"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_c1","content":"{\"status\":\"ok\",\"evidence_id\":\"E-order\",\"order_id\":\"O-2048\",\"line_id\":\"L1\",\"currency\":\"CNY\",\"paid_cents\":18000,\"category\":\"headphones\",\"received_at\":\"2026-10-15T12:00:00+08:00\",\"reason\":\"quality_issue\",\"quality_evidence\":\"missing\"}"}]}
 ```
@@ -507,7 +507,7 @@ DeepSeek Chat Completions，请求 `POST /chat/completions`；这里选择文档
 
 响应投影与随后的 tool 消息：
 
-```json
+```jsonl
 {"id":"chat_refund_d1","choices":[{"index":0,"message":{"role":"assistant","content":null,"tool_calls":[{"id":"call_d1","type":"function","function":{"name":"get_order_line","arguments":"{\"order_id\":\"O-2048\",\"line_id\":\"L1\"}"}}]},"finish_reason":"tool_calls"}]}
 {"role":"tool","tool_call_id":"call_d1","content":"{\"status\":\"ok\",\"evidence_id\":\"E-order\",\"order_id\":\"O-2048\",\"line_id\":\"L1\",\"currency\":\"CNY\",\"paid_cents\":18000,\"category\":\"headphones\",\"received_at\":\"2026-10-15T12:00:00+08:00\",\"reason\":\"quality_issue\",\"quality_evidence\":\"missing\"}"}
 ```
@@ -543,7 +543,7 @@ OpenAI 通过响应 ID 关联第一轮原始输出，仅提交新增观察；本
 }
 ```
 
-```json
+```jsonl
 {"id":"resp_refund_o2","status":"completed","output":[{"type":"function_call","id":"fc_o2a","call_id":"call_o2a","name":"get_refund_ledger","arguments":"{\"order_id\":\"O-2048\",\"line_id\":\"L1\"}"},{"type":"function_call","id":"fc_o2b","call_id":"call_o2b","name":"get_refund_policy","arguments":"{\"category\":\"headphones\",\"received_at\":\"2026-10-15T12:00:00+08:00\",\"reason\":\"quality_issue\"}"}]}
 {"type":"function_call_output","call_id":"call_o2a","output":"{\"status\":\"ok\",\"evidence_id\":\"E-ledger\",\"snapshot\":\"L42\",\"currency\":\"CNY\",\"successful_refund_cents\":3000,\"pending_hold_cents\":2000}"}
 {"type":"function_call_output","call_id":"call_o2b","output":"{\"status\":\"ok\",\"evidence_id\":\"E-policy\",\"version\":\"aftersale-v3\",\"within_7_days\":true,\"quality_evidence_required\":true}"}
@@ -575,7 +575,7 @@ Claude 显式重传原用户任务、第一轮 assistant 的 `tool_use` 和紧�
 }
 ```
 
-```json
+```jsonl
 {"id":"msg_refund_c2","type":"message","role":"assistant","content":[{"type":"tool_use","id":"toolu_c2a","name":"get_refund_ledger","input":{"order_id":"O-2048","line_id":"L1"}},{"type":"tool_use","id":"toolu_c2b","name":"get_refund_policy","input":{"category":"headphones","received_at":"2026-10-15T12:00:00+08:00","reason":"quality_issue"}}],"stop_reason":"tool_use"}
 {"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_c2a","content":"{\"status\":\"ok\",\"evidence_id\":\"E-ledger\",\"snapshot\":\"L42\",\"currency\":\"CNY\",\"successful_refund_cents\":3000,\"pending_hold_cents\":2000}"},{"type":"tool_result","tool_use_id":"toolu_c2b","content":"{\"status\":\"ok\",\"evidence_id\":\"E-policy\",\"version\":\"aftersale-v3\",\"within_7_days\":true,\"quality_evidence_required\":true}"}]}
 ```
@@ -608,7 +608,7 @@ DeepSeek 显式重传第一轮含 `tool_calls` 的 assistant 消息以及按 ID 
 }
 ```
 
-```json
+```jsonl
 {"id":"chat_refund_d2","choices":[{"index":0,"message":{"role":"assistant","content":null,"tool_calls":[{"id":"call_d2a","type":"function","function":{"name":"get_refund_ledger","arguments":"{\"order_id\":\"O-2048\",\"line_id\":\"L1\"}"}},{"id":"call_d2b","type":"function","function":{"name":"get_refund_policy","arguments":"{\"category\":\"headphones\",\"received_at\":\"2026-10-15T12:00:00+08:00\",\"reason\":\"quality_issue\"}"}}]},"finish_reason":"tool_calls"}]}
 {"role":"tool","tool_call_id":"call_d2a","content":"{\"status\":\"ok\",\"evidence_id\":\"E-ledger\",\"snapshot\":\"L42\",\"currency\":\"CNY\",\"successful_refund_cents\":3000,\"pending_hold_cents\":2000}"}
 {"role":"tool","tool_call_id":"call_d2b","content":"{\"status\":\"ok\",\"evidence_id\":\"E-policy\",\"version\":\"aftersale-v3\",\"within_7_days\":true,\"quality_evidence_required\":true}"}
@@ -702,7 +702,7 @@ DeepSeek 同样重传两轮完整历史；这一轮不提供 `tools`，在 syste
 
 三种最终响应的**协议字段投影**如下。每个 `text` / `content` 都是服务端生成的 JSON *字符串*，这里完整展开同一个示例结果，不能把它误读成顶层业务对象：
 
-```json
+```jsonl
 {"id":"resp_refund_o3","status":"completed","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"{\"order_id\":\"O-2048\",\"line_id\":\"L1\",\"decision\":\"needs_review\",\"currency\":\"CNY\",\"requested_refund_cents\":15000,\"max_refund_cents\":13000,\"issues\":[\"requested_amount_exceeds_cap\",\"quality_evidence_missing\",\"unverified_history_amount_conflict\"],\"evidence_ids\":[\"E-order\",\"E-ledger\",\"E-policy\"],\"reply_draft\":\"目前资金维度可退上限为130元，低于申请的150元；还需补充质量凭证。仅完成核查，未提交退款。\"}"}]}]}
 {"id":"msg_refund_c3","type":"message","role":"assistant","content":[{"type":"text","text":"{\"order_id\":\"O-2048\",\"line_id\":\"L1\",\"decision\":\"needs_review\",\"currency\":\"CNY\",\"requested_refund_cents\":15000,\"max_refund_cents\":13000,\"issues\":[\"requested_amount_exceeds_cap\",\"quality_evidence_missing\",\"unverified_history_amount_conflict\"],\"evidence_ids\":[\"E-order\",\"E-ledger\",\"E-policy\"],\"reply_draft\":\"目前资金维度可退上限为130元，低于申请的150元；还需补充质量凭证。仅完成核查，未提交退款。\"}"}],"stop_reason":"end_turn"}
 {"id":"chat_refund_d3","choices":[{"index":0,"message":{"role":"assistant","content":"{\"order_id\":\"O-2048\",\"line_id\":\"L1\",\"decision\":\"needs_review\",\"currency\":\"CNY\",\"requested_refund_cents\":15000,\"max_refund_cents\":13000,\"issues\":[\"requested_amount_exceeds_cap\",\"quality_evidence_missing\",\"unverified_history_amount_conflict\"],\"evidence_ids\":[\"E-order\",\"E-ledger\",\"E-policy\"],\"reply_draft\":\"目前资金维度可退上限为130元，低于申请的150元；还需补充质量凭证。仅完成核查，未提交退款。\"}"},"finish_reason":"stop"}]}
@@ -964,7 +964,7 @@ Claude 文档将保证限定为大多数情况：`stop_reason=refusal` 或 `max_
 
 假设客服在 2026-10-20 10:00（UTC+08:00）发起任务：
 
-```text
+```text skip-check: 提示词或说明性文本示例，不是可执行程序
 帮我核查订单 O-2048 中商品 L1 的 150 元退款申请。
 确认适用规则和当前可退上限，给客服一段中文回复草稿。
 只做核查，不提交退款，不发消息。
@@ -1238,7 +1238,7 @@ Runtime 校验参数、工具允许列表和商品行归属后执行查询，得
 
 本例选择显式维护输入历史，第二轮的输入组成因此是：
 
-```text
+```text skip-check: 流程、架构或事件轨迹示意，节点和箭头不是可执行代码
 原始任务与材料包
   + response_1 中按协议要求保留的输出项
   + call_order 对应的 function_call_output
@@ -1368,7 +1368,7 @@ Strict Schema 不能证明“130 元”正确，也不能证明引用确实支�
 
 可以用下面的近似分解定位调用延迟；这是观测模型，不代表供应商一定暴露这些内部计时：
 
-```text
+```text skip-check: 教学容量或时延关系式，不是可执行表达式
 端到端耗时 ≈ 客户端准备 + 网络 + 排队 + 输入处理 + 生成 + 结果验收
 首个可见文本延迟 ≈ 前置阶段 + 首个可见文本产生前的计算与传输
 ```
@@ -1389,7 +1389,7 @@ RPM 限制请求次数，TPM 限制 token 流量，并发限制约束同时在�
 
 用均值作粗略规划，可推导稳定吞吐的教学上界：
 
-```text
+```text skip-check: 教学容量或时延关系式，不是可执行表达式
 请求/秒 ≤ min(RPM/60, TPM/(60×平均限流token/请求), 并发上限/平均占用秒数)
 ```
 
@@ -1443,39 +1443,39 @@ Provider Adapter 把消息、工具关联、完整输出与错误映射成应用
 
 ## 参考资料
 
-1. <a id="ref-1"></a> OpenAI，[Prompt engineering](https://developers.openai.com/api/docs/guides/prompt-engineering)，持续更新； 核验于 2026-10-20。
-2. <a id="ref-2"></a> OpenAI，[Latency optimization](https://developers.openai.com/api/docs/guides/latency-optimization)，持续更新文档，核验于 2026-10-22。
-3. <a id="ref-3"></a> OpenAI，[Reasoning](https://developers.openai.com/api/docs/guides/reasoning)，持续更新文档，核验于 2026-10-22。
-4. <a id="ref-4"></a> OpenAI，[Token counting](https://developers.openai.com/api/docs/guides/token-counting)，持续更新文档，核验于 2026-10-22。
-5. <a id="ref-5"></a> OpenAI，[Create chat completion](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create)，持续更新；HTML 参考页的采样、seed 弃用、工具回填与停止条款核验于 2026-10-26，Markdown 抓取入口当次返回 404。
-6. <a id="ref-6"></a> OpenAI，[Migrate to the Responses API](https://developers.openai.com/api/docs/guides/migrate-to-responses)，核验于 2026-10-20。
-7. <a id="ref-7"></a> Anthropic，[Create a Message](https://platform.claude.com/docs/en/api/messages/create)，消息角色与顶层 system 字段核验于 2026-10-26。
-8. <a id="ref-8"></a> DeepSeek，[Chat Completions API](https://api-docs.deepseek.com/api/create-chat-completion/)，持续更新；content、工具定义/回填与思考模式选择限制核验于 2026-10-26。
-9. <a id="ref-9"></a> DeepSeek，[Using the Responses API](https://api-docs.deepseek.com/guides/responses_api/)，持续更新；状态、角色、工具与推理兼容边界核验于 2026-10-26。
-10. <a id="ref-10"></a> DeepSeek，[Using the Anthropic API](https://api-docs.deepseek.com/guides/anthropic_api/)，持续更新；工具定义与回填兼容范围核验于 2026-10-26。
-11. <a id="ref-11"></a> OpenAI，[Text generation](https://developers.openai.com/api/docs/guides/text)，消息角色与指令优先级核验于 2026-10-26。
-12. <a id="ref-12"></a> OpenAI，[Images and vision](https://developers.openai.com/api/docs/guides/images-vision)，核验于 2026-10-20。
-13. <a id="ref-13"></a> OpenAI，[Audio and voice](https://developers.openai.com/api/docs/guides/audio)，持续更新文档，核验于 2026-10-22。
-14. <a id="ref-14"></a> OpenAI，[File inputs](https://developers.openai.com/api/docs/guides/file-inputs)，持续更新文档，核验于 2026-10-22。
-15. <a id="ref-15"></a> OpenAI，[Function calling](https://developers.openai.com/api/docs/guides/function-calling)，持续更新；函数定义、严格参数约束与回填核验于 2026-10-29。
-16. <a id="ref-16"></a> Anthropic，[Handle tool calls](https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls)，持续更新；调用关联与结果顺序核验于 2026-10-26。
-17. <a id="ref-17"></a> Anthropic，[Structured outputs](https://platform.claude.com/docs/en/build-with-claude/structured-outputs)，核验于 2026-10-20。
-18. <a id="ref-18"></a> Anthropic，[Mid-conversation system messages and tool changes](https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages)，持续更新；模型、插入位置、用户话语与独立 beta 条款核验于 2026-10-26。
-19. <a id="ref-19"></a> Anthropic，[How to implement tool use](https://platform.claude.com/docs/en/agents-and-tools/tool-use/implement-tool-use)，持续更新；强制工具选择的模型与 thinking 限制核验于 2026-10-26。
-20. <a id="ref-20"></a> DeepSeek，[Thinking Mode](https://api-docs.deepseek.com/guides/thinking_mode/)，持续更新；工具历史回传条款核验于 2026-10-26。
-21. <a id="ref-21"></a> Anthropic，[Run Claude Code programmatically](https://code.claude.com/docs/en/headless)，持续更新；structured_output 与 NDJSON 条款核验于 2026-10-26，未实跑 CLI。
-22. <a id="ref-22"></a> Anthropic，[Claude Code CLI reference](https://code.claude.com/docs/en/cli-reference)，核验于 2026-10-20。
-23. <a id="ref-23"></a> OpenAI，[Conversation state](https://developers.openai.com/api/docs/guides/conversation-state)，持续更新文档，核验于 2026-10-22。
-24. <a id="ref-24"></a> OpenAI，[Structured model outputs](https://developers.openai.com/api/docs/guides/structured-outputs)，持续更新； 核验于 2026-10-20。
-25. <a id="ref-25"></a> Anthropic，[Stop reasons and fallback](https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons)，持续更新；核验于 2026-10-24。
-26. <a id="ref-26"></a> WHATWG，[HTML Standard: Server-sent events](https://html.spec.whatwg.org/multipage/server-sent-events.html)，living; 核验于 2026-10-16。
-27. <a id="ref-27"></a> OpenAI，[Streaming API responses](https://developers.openai.com/api/docs/guides/streaming-responses)，持续更新； 核验于 2026-10-20。
-28. <a id="ref-28"></a> Anthropic，[Streaming messages](https://platform.claude.com/docs/en/build-with-claude/streaming)，持续更新； 核验于 2026-10-20。
-29. <a id="ref-29"></a> OpenAI，[Rate limits](https://developers.openai.com/api/docs/guides/rate-limits)，持续更新；完整限流头、Retry-After 与重试限制核验于 2026-10-26。
-30. <a id="ref-30"></a> Anthropic，[Errors](https://platform.claude.com/docs/en/api/errors)，持续更新；错误与重试信号核验于 2026-10-26。
-31. <a id="ref-31"></a> OpenAI，[Prompt caching](https://developers.openai.com/api/docs/guides/prompt-caching)，持续更新文档，核验于 2026-10-22。
-32. <a id="ref-32"></a> Anthropic，[Prompt caching](https://platform.claude.com/docs/en/build-with-claude/prompt-caching)，持续更新；核验于 2026-10-24。
-33. <a id="ref-33"></a> OpenAI，[Batch](https://developers.openai.com/api/docs/guides/batch)，持续更新文档，核验于 2026-10-22。
-34. <a id="ref-34"></a> OpenAI，[Your data](https://developers.openai.com/api/docs/guides/your-data)，持续更新文档，核验于 2026-10-22。
-35. <a id="ref-35"></a> go-openai maintainers，[chat.go, v1.43.0](https://github.com/sashabaranov/go-openai/blob/v1.43.0/chat.go)，固定版本源码核验于 2026-10-26。
-36. <a id="ref-36"></a> go-openai maintainers，[response.go, v1.43.0](https://github.com/sashabaranov/go-openai/blob/v1.43.0/response.go)，固定版本源码核验于 2026-10-26。
+1. <a id="ref-1"></a> OpenAI，[Prompt engineering](https://developers.openai.com/api/docs/guides/prompt-engineering)，持续更新； 核验于 2026-10-20；核验日期：2026-12-09（仅复核：消息角色、developer 优先级与 instructions 的逐轮传入）。
+2. <a id="ref-2"></a> OpenAI，[Latency optimization](https://developers.openai.com/api/docs/guides/latency-optimization)，持续更新文档，核验于 2026-10-22；核验日期：2026-12-09（仅复核：延迟分解与首个可见文本指标；本书首个可观察 Token 为另行定义的端到端口径）。
+3. <a id="ref-3"></a> OpenAI，[Reasoning](https://developers.openai.com/api/docs/guides/reasoning)，持续更新文档，核验于 2026-10-22；核验日期：2026-12-09（仅复核：推理 Token 的不可见性与预算占用）。
+4. <a id="ref-4"></a> OpenAI，[Token counting](https://developers.openai.com/api/docs/guides/token-counting)，持续更新文档，核验于 2026-10-22；核验日期：2026-12-09（仅复核：输入 Token 统计及消息结构开销）。
+5. <a id="ref-5"></a> OpenAI，[Create chat completion](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create)，持续更新；HTML 参考页的采样、seed 弃用、工具回填与停止条款核验于 2026-10-26，Markdown 抓取入口当次返回 404；核验日期：2026-12-09（仅复核：采样字段、seed 的弃用与尽力复现限制、工具结果与停止条款）。
+6. <a id="ref-6"></a> OpenAI，[Migrate to the Responses API](https://developers.openai.com/api/docs/guides/migrate-to-responses)，核验于 2026-10-20；核验日期：2026-12-09（仅复核：Responses 与 Chat Completions 的消息和工具结构差异）。
+7. <a id="ref-7"></a> Anthropic，[Create a Message](https://platform.claude.com/docs/en/api/messages/create)，消息角色与顶层 system 字段核验于 2026-10-26；核验日期：2026-12-09（仅复核：Message 的角色与顶层 system 字段）。
+8. <a id="ref-8"></a> DeepSeek，[Chat Completions API](https://api-docs.deepseek.com/api/create-chat-completion/)，持续更新；content、工具定义/回填与思考模式选择限制核验于 2026-10-26；核验日期：2026-12-09（仅复核：content、工具定义和回填字段、thinking 下的工具选择限制）。
+9. <a id="ref-9"></a> DeepSeek，[Using the Responses API](https://api-docs.deepseek.com/guides/responses_api/)，持续更新；状态、角色、工具与推理兼容边界核验于 2026-10-26；核验日期：2026-12-09（仅复核：无状态 Responses 兼容、角色映射与不支持的状态参数）。
+10. <a id="ref-10"></a> DeepSeek，[Using the Anthropic API](https://api-docs.deepseek.com/guides/anthropic_api/)，持续更新；工具定义与回填兼容范围核验于 2026-10-26；核验日期：2026-12-09（仅复核：Anthropic 兼容中的工具定义与结果回填范围）。
+11. <a id="ref-11"></a> OpenAI，[Text generation](https://developers.openai.com/api/docs/guides/text)，消息角色与指令优先级核验于 2026-10-26；核验日期：2026-12-09（仅复核：指令角色与优先级）。
+12. <a id="ref-12"></a> OpenAI，[Images and vision](https://developers.openai.com/api/docs/guides/images-vision)，核验于 2026-10-20；核验日期：2026-12-09（仅复核：图像输入类型与支持范围）。
+13. <a id="ref-13"></a> OpenAI，[Audio and voice](https://developers.openai.com/api/docs/guides/audio)，持续更新文档，核验于 2026-10-22；核验日期：2026-12-09（仅复核：音频输入输出入口；未测试语音端点）。
+14. <a id="ref-14"></a> OpenAI，[File inputs](https://developers.openai.com/api/docs/guides/file-inputs)，持续更新文档，核验于 2026-10-22；核验日期：2026-12-09（仅复核：PDF 输入的文本及逐页图像处理）。
+15. <a id="ref-15"></a> OpenAI，[Function calling](https://developers.openai.com/api/docs/guides/function-calling)，持续更新；函数定义、严格参数约束与回填核验于 2026-10-29；核验日期：2026-12-09（仅复核：函数定义、strict 参数约束、call_id 与工具结果回填）。
+16. <a id="ref-16"></a> Anthropic，[Handle tool calls](https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls)，持续更新；调用关联与结果顺序核验于 2026-10-26；核验日期：2026-12-09（仅复核：user 消息内 tool_result 的关联、位置与顺序）。
+17. <a id="ref-17"></a> Anthropic，[Structured outputs](https://platform.claude.com/docs/en/build-with-claude/structured-outputs)，核验于 2026-10-20；核验日期：2026-12-09（仅复核：结构化输出、strict 参数与拒绝/截断例外）。
+18. <a id="ref-18"></a> Anthropic，[Mid-conversation system messages and tool changes](https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages)，持续更新；模型、插入位置、用户话语与独立 beta 条款核验于 2026-10-26；核验日期：2026-12-09（仅复核：中途 system 消息的模型、位置和 beta 条件）。
+19. <a id="ref-19"></a> Anthropic，[How to implement tool use](https://platform.claude.com/docs/en/agents-and-tools/tool-use/implement-tool-use)，持续更新；强制工具选择的模型与 thinking 限制核验于 2026-10-26；核验日期：2026-12-09（仅复核：tool_choice 的模型及 thinking 限制）。
+20. <a id="ref-20"></a> DeepSeek，[Thinking Mode](https://api-docs.deepseek.com/guides/thinking_mode/)，持续更新；工具历史回传条款核验于 2026-10-26；核验日期：2026-12-09（仅复核：工具调用历史中的 reasoning_content 回传条件）。
+21. <a id="ref-21"></a> Anthropic，[Run Claude Code programmatically](https://code.claude.com/docs/en/headless)，持续更新；structured_output 与 NDJSON 条款核验于 2026-10-26，未实跑 CLI；核验日期：2026-12-09（仅复核：程序化输出的 structured_output 与逐行 JSON；未运行 CLI）。
+22. <a id="ref-22"></a> Anthropic，[Claude Code CLI reference](https://code.claude.com/docs/en/cli-reference)，核验于 2026-10-20；核验日期：2026-12-09（仅复核：CLI 输出格式参数；未运行 CLI）。
+23. <a id="ref-23"></a> OpenAI，[Conversation state](https://developers.openai.com/api/docs/guides/conversation-state)，持续更新文档，核验于 2026-10-22；核验日期：2026-12-09（仅复核：previous_response_id 的上下文连续与历史输入计费）。
+24. <a id="ref-24"></a> OpenAI，[Structured model outputs](https://developers.openai.com/api/docs/guides/structured-outputs)，持续更新； 核验于 2026-10-20；核验日期：2026-12-09（仅复核：JSON Schema 约束、拒绝及业务正确性边界）。
+25. <a id="ref-25"></a> Anthropic，[Stop reasons and fallback](https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons)，持续更新；核验于 2026-10-24；核验日期：2026-12-09（仅复核：停止原因、工具调用与截断处理）。
+26. <a id="ref-26"></a> WHATWG，[HTML Standard: Server-sent events](https://html.spec.whatwg.org/multipage/server-sent-events.html)，living; 核验于 2026-10-16；核验日期：2026-12-09（仅复核：SSE 的 data 行、空行与事件分帧）。
+27. <a id="ref-27"></a> OpenAI，[Streaming API responses](https://developers.openai.com/api/docs/guides/streaming-responses)，持续更新； 核验于 2026-10-20；核验日期：2026-12-09（仅复核：Responses 流式事件与完成/失败信号）。
+28. <a id="ref-28"></a> Anthropic，[Streaming messages](https://platform.claude.com/docs/en/build-with-claude/streaming)，持续更新； 核验于 2026-10-20；核验日期：2026-12-09（仅复核：Messages 流式事件及错误处理）。
+29. <a id="ref-29"></a> OpenAI，[Rate limits](https://developers.openai.com/api/docs/guides/rate-limits)，持续更新；完整限流头、Retry-After 与重试限制核验于 2026-10-26；核验日期：2026-12-09（仅复核：限流头、Retry-After 与失败重试仍占限额）。
+30. <a id="ref-30"></a> Anthropic，[Errors](https://platform.claude.com/docs/en/api/errors)，持续更新；错误与重试信号核验于 2026-10-26；核验日期：2026-12-09（仅复核：错误分类与重试提示）。
+31. <a id="ref-31"></a> OpenAI，[Prompt caching](https://developers.openai.com/api/docs/guides/prompt-caching)，持续更新文档，核验于 2026-10-22；核验日期：2026-12-09（仅复核：相同前缀与缓存查找边界；不固化滚动价格或保留时间）。
+32. <a id="ref-32"></a> Anthropic，[Prompt caching](https://platform.claude.com/docs/en/build-with-claude/prompt-caching)，持续更新；核验于 2026-10-24；核验日期：2026-12-09（仅复核：缓存写入/读取计费桶与前缀匹配条件）。
+33. <a id="ref-33"></a> OpenAI，[Batch](https://developers.openai.com/api/docs/guides/batch)，持续更新文档，核验于 2026-10-22；核验日期：2026-12-09（仅复核：Batch 的 custom_id 与非输入顺序输出）。
+34. <a id="ref-34"></a> OpenAI，[Your data](https://developers.openai.com/api/docs/guides/your-data)，持续更新文档，核验于 2026-10-22；核验日期：2026-12-09（仅复核：滥用监控留存、应用状态及适用的数据控制范围）。
+35. <a id="ref-35"></a> go-openai maintainers，[chat.go, v1.43.0](https://github.com/sashabaranov/go-openai/blob/v1.43.0/chat.go)，固定版本源码核验于 2026-10-26；核验日期：2026-12-09（仅复核：v1.43.0 的 Content/MultiContent 与 MarshalJSON 序列化）。
+36. <a id="ref-36"></a> go-openai maintainers，[response.go, v1.43.0](https://github.com/sashabaranov/go-openai/blob/v1.43.0/response.go)，固定版本源码核验于 2026-10-26；核验日期：2026-12-09（仅复核：v1.43.0 的 Responses 内联函数工具结构）。
