@@ -20,6 +20,7 @@ date: 2022-11-07 22:33:15
 - [技术摘抄](https://lianglianglee.com/)：技术文章摘录与资料索引。
 - 吕聘：智能硬件方向，待补链接。
 - 齐俊元（Junyuan Qi）：此间无限（上海）智能科技有限公司，待补链接。
+- 陈冕（Mian Chen）：演语科技（Evoken）创始人，AI 应用创业，待补链接。
 - [高继扬](https://jiyanggao.github.io/)
 - [@huangtongxueh](https://x.com/huangtongxueh)：20 多岁的大厂 Agent 开发者，通过 AI、求职与职场内容做知识付费副业。
 - [@gkxspace](https://x.com/gkxspace)：20 多岁的连续创业者，专注 AI 产品，通过咨询、企业 AI 服务与产品实现商业化。
