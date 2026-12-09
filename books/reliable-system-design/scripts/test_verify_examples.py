@@ -40,6 +40,24 @@ class ExampleExtractionTest(unittest.TestCase):
             with self.subTest(text=text), self.assertRaisesRegex(ValueError, "Lua"):
                 MODULE.inventory_lua(text)
 
+    def test_redis_contract_drives_keys_and_rejects_mixed_hash_tags(self):
+        text = "```text\nrsd-contract: redis-keys\ninventory:{inventory_unit_id}:qty\ninventory:{inventory_unit_id}:reservation:{reservation_id}\ninventory:{inventory_unit_id}:reservation_due\n```\n"
+        self.assertEqual(MODULE.redis_keys(text, "unit7", "r1"), [
+            "inventory:{unit7}:qty", "inventory:{unit7}:reservation:r1", "inventory:{unit7}:reservation_due"])
+        old = text.replace("inventory:{inventory_unit_id}:reservation:{reservation_id}", "inventory:reservation:{reservation_id}")
+        with self.assertRaisesRegex(ValueError, "hash tag"):
+            MODULE.redis_keys(old, "unit7", "r1")
+        for invalid in ("", text + text):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                MODULE.redis_keys(invalid, "unit7", "r1")
+
+    def test_named_sql_requires_exactly_one_matching_fence(self):
+        text = "```sql\n-- rsd-example: reserve-sql\nSELECT 1;\n```\n"
+        self.assertIn("SELECT 1;", MODULE.named_sql(text, "reserve-sql"))
+        for invalid in ("", text + text, text.replace("reserve-sql", "other")):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                MODULE.named_sql(invalid, "reserve-sql")
+
     def test_integration_cannot_silently_use_default_services(self):
         environment = os.environ.copy()
         environment.pop("RSD_EXAMPLE_SERVICES", None)

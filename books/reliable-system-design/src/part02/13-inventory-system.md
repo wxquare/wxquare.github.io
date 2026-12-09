@@ -424,21 +424,54 @@ total_qty =
 
 ```sql
 CREATE TABLE inventory_reservation (
-  reservation_id  VARCHAR(64) PRIMARY KEY,
+  reservation_id    VARCHAR(64) PRIMARY KEY,
   inventory_unit_id BIGINT NOT NULL,
-  order_id        VARCHAR(64) NOT NULL,
-  quantity        BIGINT NOT NULL,
-  inventory_epoch BIGINT NOT NULL,
-  status          VARCHAR(32) NOT NULL,
-  reserve_expire_at DATETIME NULL,
-  request_hash    CHAR(64) NOT NULL,
-  created_at      DATETIME NOT NULL,
-  updated_at      DATETIME NOT NULL,
-  UNIQUE KEY uk_order_unit (order_id, inventory_unit_id),
-  UNIQUE KEY uk_request_hash (request_hash),
-  KEY idx_expire (status, reserve_expire_at)
+  order_intent_id   VARCHAR(64) NOT NULL,
+  demand_line_id    VARCHAR(64) NOT NULL,
+  business_generation BIGINT NOT NULL DEFAULT 1,
+  order_id          VARCHAR(64) NULL,
+  quantity          BIGINT NOT NULL,
+  inventory_epoch   BIGINT NOT NULL,
+  status            VARCHAR(32) NOT NULL,
+  version           BIGINT NOT NULL DEFAULT 0,
+  reserve_expire_at DATETIME(6) NULL,
+  window_closed_at  DATETIME(6) NULL,
+  reserve_operation_id VARCHAR(64) NULL,
+  confirm_operation_id VARCHAR(64) NULL,
+  release_operation_id VARCHAR(64) NULL,
+  lease_owner       VARCHAR(64) NULL,
+  lease_epoch       BIGINT NOT NULL DEFAULT 0,
+  lease_expire_at   DATETIME(6) NULL,
+  request_hash      CHAR(64) NOT NULL,
+  created_at        DATETIME(6) NOT NULL,
+  updated_at        DATETIME(6) NOT NULL,
+  UNIQUE KEY uk_intent_demand_generation (
+    order_intent_id, demand_line_id, inventory_unit_id, business_generation
+  ),
+  KEY idx_order_unit (order_id, inventory_unit_id),
+  KEY idx_expire (status, reserve_expire_at),
+  KEY idx_recovery (status, lease_expire_at),
+  CONSTRAINT ck_reservation_quantity CHECK (quantity > 0),
+  CONSTRAINT ck_reservation_generation CHECK (business_generation > 0)
 ) ENGINE = InnoDB;
 ```
+
+预占在创单前归属 `order_intent_id`，Bind 后补 `order_id`；不以订单是否存在判定预占能否建行。此例在一个数据库路由内以意图、需求行、库存单元、授权业务轮次唯一；多租户部署须先把租户纳入意图作用域。相同内容可以属于不同意图，`request_hash` 只比较同身份的参数，不全局唯一。相同需求的网络重试与 Worker 接管复用轮次，新的购买授权才分配下一轮并保留旧终态；拆出的资源槽使用稳定子需求行号，不能只靠 `order_id + unit` 把多行合并。
+
+Redis 路径先把预占行写为 `RESERVE_PENDING` 并保存原操作号、参数和恢复租约；Lua 之后再完成事实提交。Confirm 也先保存 `confirm_operation_id` 和 `CONFIRMING` 意图，再调用 Redis。SQL 直写路径不经过这两个远程待定阶段。`RELEASING` 必须保存释放操作号、已获准的关闭依据和租约；这些字段使进程退出后仍能发现未完成操作，不表示外部动作已成功。
+
+```sql
+-- rsd-example: bind-sql
+UPDATE inventory_reservation
+SET order_id = :order_id, version = version + 1, updated_at = CURRENT_TIMESTAMP(6)
+WHERE reservation_id = :reservation_id
+  AND order_intent_id = :order_intent_id
+  AND order_id IS NULL AND status = 'RESERVED'
+  AND window_closed_at IS NULL
+  AND reserve_expire_at > CURRENT_TIMESTAMP(6);
+```
+
+Bind 零行时从主库读取原行：归属意图和订单都一致则返回第一次结果，不再递增版本；已绑定他单、已关闭或失效则报告业务冲突。绑定只更新预占行；若同事务还改余额，也必须服从下述锁序。
 
 ```sql
 CREATE TABLE stock_ledger (
@@ -448,6 +481,9 @@ CREATE TABLE stock_ledger (
   reservation_id  VARCHAR(64) NULL,
   aggregate_version BIGINT NOT NULL,
   change_type     VARCHAR(32) NOT NULL,
+  inventory_epoch BIGINT NOT NULL,
+  total_delta     BIGINT NOT NULL DEFAULT 0,
+  invalid_delta   BIGINT NOT NULL DEFAULT 0,
   available_delta BIGINT NOT NULL DEFAULT 0,
   booking_delta   BIGINT NOT NULL DEFAULT 0,
   locked_delta    BIGINT NOT NULL DEFAULT 0,
@@ -463,7 +499,17 @@ CREATE TABLE stock_ledger (
 ) ENGINE = InnoDB;
 ```
 
-stock_ledger 只允许追加，不允许通过 UPDATE 把过去的错误覆盖掉。纠正错误要追加冲正或修复流水，记录原因、操作者和关联任务。这样对账才能区分原始事实、补偿事实和人工调整。
+stock_ledger 只允许追加，不允许通过 UPDATE 把过去的错误覆盖掉。纠正错误要追加冲正或修复流水，记录原因、操作者和关联任务。这样对账才能区分原始事实、补偿事实和人工调整。 六个 delta 覆盖 total、available、booking、locked、sold、invalid；before/after_payload 同时保存版本化完整桶快照用于复核，不能以未定义 JSON 推断恢复正确。
+
+```text
+桶序(total,available,booking,locked,sold,invalid)，初始(10,10,0,0,0,0)
+Reserve 2: (0,-2,+2,0,0,0)
+Confirm 1: (0,0,-1,0,+1,0)
+Release 1: (0,+1,-1,0,0,0)
+Invalid 1: (0,-1,0,0,0,+1)
+Adjust +3: (+3,+3,0,0,0,0)
+结果(13,11,0,0,1,1)，各存量桶之和=13
+```
 
 ```sql
 CREATE TABLE inventory_outbox (
@@ -497,21 +543,63 @@ Outbox 的 event_id 必须稳定。Relay 发送成功但还没来得及标记 SE
 对于不需要 Redis 热路径的数量库存，先校验数量为有上界的正整数。以下为 Reserve 本地事务内的 SQL 片段。冻结、开放和预占采用同一锁序：先锁 `inventory_unit`，核验当前状态为 ACTIVE 且世代相同，再更新 `stock_balance`。冻结须持有同一单元锁才能改变状态。
 
 ```sql
+-- rsd-example: reserve-sql
 SELECT status, inventory_epoch FROM inventory_unit
 WHERE inventory_unit_id = :unit_id FOR UPDATE;
--- 应用在同一事务核验 ACTIVE 与 epoch，拒绝时停止。
-UPDATE stock_balance
-SET available_qty = available_qty - :qty,
-    booking_qty = booking_qty + :qty,
-    balance_version = balance_version + 1,
-    updated_at = CURRENT_TIMESTAMP
-WHERE inventory_unit_id = :unit_id
-  AND inventory_epoch = :epoch
-  AND :qty > 0 AND available_qty >= :qty
-  AND balance_version = :expected_version;
+-- 在同一事务内更新；所有余额写者先持有单元锁。
+UPDATE stock_balance AS b
+JOIN inventory_unit AS u ON u.inventory_unit_id = b.inventory_unit_id
+SET b.available_qty = b.available_qty - :qty,
+    b.booking_qty = b.booking_qty + :qty,
+    b.balance_version = b.balance_version + 1,
+    b.updated_at = CURRENT_TIMESTAMP
+WHERE b.inventory_unit_id = :unit_id
+  AND u.status = 'ACTIVE'
+  AND u.inventory_epoch = :epoch AND b.inventory_epoch = :epoch
+  AND :qty > 0 AND b.available_qty >= :qty;
 ```
 
-冻结在单元锁内返回；余额更新影响一行后，同事务写入预占、流水和 Outbox，提交才是成功。零行更新须区分余额不足、版本或世代冲突。
+冻结在单元锁内返回；余额更新影响一行后，同事务写入预占、流水和 Outbox，提交才是成功。零行更新须区分余额不足、冻结或世代冲突。这里的正常预占已由同一单元锁串行裁决，不再使用锁前取得的客户端余额版本误拒合法请求；管理调账仍可要求显式 expected_version。所有余额写者必须服从同一锁序：单元、余额、预占、操作/流水；跨单元按 ID 升序。若有写者不能遵守此协议，应另给锁内读取版本的 CAS 变体与冲突重试，不能混用前提。
+
+SQL 直写单元的终结片段如下。调用方先在同一事务按单元、余额、预占顺序锁定三行；取得全部锁后，另起一条 `SELECT CURRENT_TIMESTAMP(6)` 取得 `:decision_at`，再绑定下面的命名参数。不要把可能先等锁的 UPDATE 自身的 NOW 当成获锁时刻。应用核验调用主体、原意图、订单归属、数量和授权关闭依据；Release 必须已持久化不可逆的关闭凭据，不能因远程查询一次未付款就签发。以下片段为普通当前世代路径，旧世代按恢复协议隔离处理。
+
+```sql
+-- rsd-example: confirm-sql
+UPDATE stock_balance AS b
+JOIN inventory_reservation AS r ON r.inventory_unit_id = b.inventory_unit_id
+SET b.booking_qty = b.booking_qty - r.quantity,
+    b.sold_qty = b.sold_qty + r.quantity,
+    b.balance_version = b.balance_version + 1,
+    r.status = 'CONFIRMED', r.version = r.version + 1,
+    r.confirm_operation_id = :operation_id,
+    b.updated_at = :decision_at, r.updated_at = :decision_at
+WHERE r.reservation_id = :reservation_id AND r.order_id = :order_id
+  AND r.status = 'RESERVED' AND r.version = :expected_version
+  AND r.window_closed_at IS NULL AND r.reserve_expire_at > :decision_at
+  AND r.inventory_epoch = :epoch AND b.inventory_epoch = :epoch
+  AND b.booking_qty >= r.quantity;
+```
+
+```sql
+-- rsd-example: release-sql
+UPDATE stock_balance AS b
+JOIN inventory_reservation AS r ON r.inventory_unit_id = b.inventory_unit_id
+SET b.booking_qty = b.booking_qty - r.quantity,
+    b.available_qty = b.available_qty + r.quantity,
+    b.balance_version = b.balance_version + 1,
+    r.status = 'RELEASED', r.version = r.version + 1,
+    r.release_operation_id = :operation_id,
+    b.updated_at = :decision_at, r.updated_at = :decision_at
+WHERE r.reservation_id = :reservation_id
+  AND r.status IN ('RESERVED', 'RELEASING') AND r.version = :expected_version
+  AND (r.status = 'RESERVED' OR (r.lease_owner = :lease_owner
+       AND r.lease_epoch = :lease_epoch AND r.lease_expire_at > :decision_at))
+  AND r.window_closed_at IS NOT NULL
+  AND r.inventory_epoch = :epoch AND b.inventory_epoch = :epoch
+  AND b.booking_qty >= r.quantity;
+```
+
+多表 UPDATE 的成功受影响行数按本例连接器语义为两行（余额与预占各一行），零行后锁下重读原终态；相同操作已完成返回历史结果，否则区分冲突与待查。同事务追加对应 Ledger 与 Outbox 后才提交，任一步失败整体回滚。Confirm 与 Release 共享预占状态和版本，一方提交后另一方不能再迁移原版本。已确认后的退款另写逆向流水，不把原预占从 CONFIRMED 改回可确认状态。
 
 如果一次事务需要先读取再更新相关行，可以使用 SELECT ... FOR UPDATE 或 FOR SHARE 这样的锁定读。MySQL 文档明确指出，普通 SELECT 在同一事务中并不自动阻止其他事务修改刚刚读到的行，锁定读提供了额外保护[[11]](#ref-11)；同时，默认隔离级别下的一致性读与锁定读使用不同语义，设计者不能把二者混成一个“读到最新值”的承诺[[12]](#ref-12)。
 
@@ -533,11 +621,13 @@ WHERE inventory_unit_id = :unit_id
 Redis 适合承接高并发读写，但它的定位应是热路径执行层和查询投影。一个数量库存的示例 key 可以是：
 
 ```text
-inventory:qty:{inventory_unit_id}
-inventory:reservation:{reservation_id}
-inventory:guard:{inventory_unit_id}
-inventory:epoch:{inventory_unit_id}
+rsd-contract: redis-keys
+inventory:{inventory_unit_id}:qty
+inventory:{inventory_unit_id}:reservation:{reservation_id}
+inventory:{inventory_unit_id}:reservation_due
 ```
+
+三个键的首对大括号都是同一库存单元的 Redis Cluster hash tag，预占标识只作为第二个键的普通后缀。`rsd-contract` 首行是样例提取标记，不是 Redis key。单元状态与 epoch 保存在主 Hash，不再维护另一套独立 guard/epoch 键。到期索引为 ZSET，只发现候选，不自动释放。
 
 主库存 Hash 至少包含：
 
@@ -546,6 +636,7 @@ available
 booking
 locked
 sold
+status
 epoch
 balance_version
 ```
@@ -553,14 +644,14 @@ balance_version
 Reservation 记录至少包含：
 
 ```text
-reservation_id
-inventory_unit_id
+operation_id
 quantity
 epoch
 status
-reserve_operation_id
-expire_at
+reserve_expires_at
 ```
+
+预占 ID 与单元 ID 编码在键中；脚本写入的五个字段如上，归属意图、绑定订单、版本与终结证据由持久预占保存。`balance_version` 服务于已提交投影水位，Lua 不把它递增当作数据库提交。
 
 酒店房晚在 Redis 的准入检查要同时核对资源世代与重复操作；即使脚本成功，也要查询持久预占是否已经提交，才能向结算证明可支付。Redis 脚本语义和短脚本约束见官方说明[[13]](#ref-13)；分层依据见[快速预处理与最终事实](../part01/10-high-concurrency-hotspot-governance.md#933-快速预处理层不是最终事实源)。
 
@@ -579,6 +670,7 @@ CREATE TABLE inventory_code_00 (
   code_hash        CHAR(64) NOT NULL,
   status           VARCHAR(32) NOT NULL,
   reservation_id   VARCHAR(64) NULL,
+  allocation_slot  BIGINT NULL,
   order_id         VARCHAR(64) NULL,
   inventory_epoch  BIGINT NOT NULL,
   version          BIGINT NOT NULL DEFAULT 0,
@@ -587,27 +679,29 @@ CREATE TABLE inventory_code_00 (
   updated_at       DATETIME NOT NULL,
   UNIQUE KEY uk_batch_hash (batch_id, code_hash),
   KEY idx_pool (batch_id, status, code_id),
-  KEY idx_reservation (reservation_id),
+  UNIQUE KEY uk_reservation_slot (reservation_id, allocation_slot),
   KEY idx_order (order_id)
 ) ENGINE = InnoDB;
 ```
 
-Redis List 只保存 code_id，不保存明文 code_cipher。出码时先用 Lua 从 List 弹出候选 ID，再执行数据库条件更新：
+Redis List 只保存 code_id，不保存明文 code_cipher。预占前先按 `reservation_id + allocation_slot` 查已提交归属并核对请求指纹；同一数量预占的各码位使用稳定槽号 1..quantity。该预占的所有码位路由到同一事实分片，由唯一约束裁决重复并发；若允许跨分片，则必须增加权威分配目录，不能宣称局部唯一约束覆盖全局。不存在原分配时，才从队列弹候选并执行条件更新：
 
 ```sql
+-- rsd-example: code-reserve-sql
 UPDATE inventory_code_00
 SET status = 'BOOKING',
     reservation_id = :reservation_id,
+    allocation_slot = :allocation_slot,
     order_id = :order_id,
-    inventory_epoch = :epoch,
     version = version + 1,
     updated_at = CURRENT_TIMESTAMP
 WHERE code_id = :code_id
+  AND inventory_unit_id = :unit_id
   AND status = 'AVAILABLE'
   AND inventory_epoch = :epoch;
 ```
 
-更新成功才算锁码成功。更新失败说明热队列里存在陈旧候选或世代不一致，应该丢弃候选并继续取码，而不是把 Redis 的弹出结果直接当作发码成功。Redis 丢失后，Worker 可以按批次和状态索引扫描 AVAILABLE 码重新填充热队列。
+更新成功并提交才算该码位锁定。唯一键竞争失败先回滚并锁定读原码位，不能继续锁第二个码。每轮候选最多尝试 32 次（本例的治理参数，不是通用性能结论），耗尽后持久化未完成槽位并返回待重建/重试，不丢失已锁码的责任。陈旧候选进入有界修复记录；世代不一致停止该批次准入并启动重建，而不是弹光整个队列。Redis 丢失后，Worker 可以按批次和状态索引扫描 AVAILABLE 码重新填充热队列。
 
 <a id="1246-台账余额和投影的恢复关系"></a>
 
@@ -618,8 +712,7 @@ Balance 表适合快速判断当前数量，但它的单行数值不一定能解
 
 ```text
 initial_balance
-  + sum(valid ledger deltas)
-  - sum(cancelled or superseded adjustments)
+  + sum(committed unique ledger deltas including reversals)
   = reconstructed balance
 
 reconstructed balance
@@ -641,16 +734,18 @@ reconstructed balance
 
 库存校正命令指定目标绝对值和 expected_version。本例先比较版本，匹配才写入；不匹配则读取当前状态，由管理员重新确认。执行前还要逐项检查 Redis 接口条件。对多个关联键操作时，先用相同 hash tag 确保它们落在同一槽。[[14]](#ref-14) pipeline 可以连续发出多条命令而无需逐条等待响应，因此可用来缩短往返时间；版本比较与写入仍须作为一次条件更新执行。[[15]](#ref-15) 如果用 HINCRBY 调整差额，要在写入前核对原值、增量和结果是否位于 64 位有符号整数范围。[[16]](#ref-16) 恢复记录分别保存脚本版本、数据版本和运行环境，以便复核操作当时采用的约束。
 
-归档策略要区分在线恢复与审计恢复。在线系统可能只保留最近几个月的热台账，并把更早的记录写入低成本归档存储；但查询旧订单时仍应能通过摘要索引定位归档分片。归档前计算校验和，恢复时验证校验和，避免“文件存在”被误认为“事实完整”。对于含有券码明文、供应商凭证或用户信息的记录，归档还要执行脱敏、加密和访问控制，不能为了审计而扩大敏感数据暴露面。
+归档须保留按业务身份查原结果的索引、不可变载荷校验和与恢复版本边界。先验证归档可读取并核对摘要，再清理在线副本；券码、供应商凭证和用户信息按权限加密脱敏，不能以审计名义扩大敏感数据副本。
 
-这套分层的好处是故障时能选择最小恢复范围：只丢 Redis，重建投影；只丢 Outbox Relay，继续补发；只丢一个消费者分区，按 watermark 重放；只有事实库损坏时，才需要进入更高等级的备份恢复。每种恢复都要定义停止条件，防止修复任务在事实不确定时继续写入新承诺。
+世代切换先冻结新 Reserve，再核查全部未决动作。旧世代已付款/已确认与仍有效预占逐笔保留归属，不批量改成新世代；只有已证明可用的额度和 AVAILABLE 码可按迁移记录转入新世代。旧命令不得修改新余额，旧 Confirm/Release 由原世代恢复账裁决，无法履约则移交退款/核查。恢复守恒后才开放新世代。
+
+查询投影与热路径执行 Hash 分开：普通事件只能更新查询键，不能把旧绝对余额写回承接 Lua 的 Hash。执行 Hash 仅在冻结、清空待定意图并取同一权威版本后安装，重放仍校验 epoch/连续版本。第 10 章预处理只是准入，不是第二次权威扣减。
 
 <a id="1247-索引分片与批量导入"></a>
 
 <a id="1327-索引分片与批量导入"></a>
 设计库存表索引时，应先梳理状态迁移和治理任务各自用哪些字段定位记录。在线 Reserve 通常按 inventory_unit_id 读取并条件更新；过期清理按 state、expires_at 和租约字段扫描；对账按 aggregate_id、epoch、version 读取；券码导入按 batch_id、code_hash 和 status 批量处理。索引列顺序应匹配最常用的过滤条件，否则所谓“有索引”仍可能扫描大量无关记录。
 
-热点库存的分片有三种常见语义：
+本章 DDL/Lua 是单库存单元示例；分段属于另一个变体，需要显式 segment 身份、额度转移账与跨段路由，不由当前 uk_unit_scope 自动提供。热点库存的分片有三种常见语义：
 
 | 分片方式 | 优点 | 代价 |
 | --- | --- | --- |
@@ -662,7 +757,7 @@ reconstructed balance
 
 批量导入也应走状态机。文件上传成功只表示原始材料已保存；解析完成、字段校验通过、重复码检查完成、写入事实库、投影预热和发布资格分别对应不同阶段。批量任务需要 batch_operation_id、行号、错误原因、成功数量、失败数量和可重试位置。重试从断点继续时，已经成功的行必须按 code_hash 或行级 operation_id 去重。
 
-大批量写入不能长时间占用在线扣减需要的锁。可以先导入到 staging 表，再分批转入正式表；每批提交后发布版本事件；最后经过数量、校验和与抽样读取校验才把批次置为 ACTIVE。批次半成品不应进入可售投影。若导入中途取消，已写入的码进入 INVALID 或 CANCELLED，并保留导入文件摘要，不能简单删除后让审计记录看起来像从未发生。
+大批量写入不能长时间占用在线扣减需要的锁。可以先导入到 staging 表，再分批转入正式表；每批提交后发布版本事件；最后经过数量、校验和与抽样读取校验才把批次置为 ACTIVE。批次半成品不应进入可售投影。若导入中途取消，已写入的码进入 INVALID 或 CANCELED，并保留导入文件摘要，不能简单删除后让审计记录看起来像从未发生。
 
 分区和归档还会改变查询语义。跨分区的“当前可售总量”可能需要读取多个版本，不能把不同时间的分片结果直接相加；重建任务应先确定快照边界，再在同一个边界内读取各分片。容量、索引和分片选择应通过真实热点和批量恢复压测确认，不应只凭单表基准推导整个库存系统的 SLO。
 
@@ -697,7 +792,7 @@ inventory_unit_id =
   + supplier_id
 ```
 
-不是每个品类都需要所有字段，但字段含义必须先存在于模型中。没有 scope 的数量制模型，接入仓库和渠道隔离时只能新增特判；没有 batch 的券码模型，无法解释码的有效期、来源和导入批次；没有 supplier_id 的外部库存模型，无法在多个供应商之间区分确认结果。
+示例 DDL 用 scope_type/scope_id 表达仓库或渠道配额；若渠道与仓库必须同时独立计量，应增加组合范围目录及唯一维度，不宣称现有单 scope 同时表示两者。不是每个品类都需要所有字段，但字段含义必须先存在于模型中。没有 scope 的数量制模型，接入仓库和渠道隔离时只能新增特判；没有 batch 的券码模型，无法解释码的有效期、来源和导入批次；没有 supplier_id 的外部库存模型，无法在多个供应商之间区分确认结果。
 
 建议把库存单元拆成以下实体：
 
@@ -770,28 +865,39 @@ InventoryStrategy =
 
 图 13-3：库存单元须满足资格才能启用，冻结后需校验事实与投影才能恢复。启用期间，预占可确认或释放，释放未决时由对账裁决，售后回补另受规则约束。
 
+库存单元生命周期：
+
 ```mermaid
 stateDiagram-v2
-    [*] --> INIT
-    INIT --> READY: 创建与校验完成
-    READY --> ACTIVE: 商品/批次/供应商资格满足
-    ACTIVE --> FROZEN: 对账差异或运维门闩
+    [*] --> CREATED
+    CREATED --> READY: 创建与校验完成
+    READY --> ACTIVE: 上线资格满足
+    ACTIVE --> FROZEN: 差异或运维门闩
     FROZEN --> REBUILDING: 领取重建租约
     REBUILDING --> ACTIVE: 事实与投影校验通过
-    ACTIVE --> RETIRED: 下架且不再接受新预占
-
-    state ACTIVE {
-        [*] --> AVAILABLE
-        AVAILABLE --> RESERVED: Reserve
-        RESERVED --> CONFIRMED: Confirm
-        RESERVED --> RELEASING: Cancel/Timeout
-        RELEASING --> RELEASED: Release 明确成功
-        RELEASING --> RECONCILE_REQUIRED: 结果未知/世代冲突
-        RECONCILE_REQUIRED --> RELEASED: 对账确认已释放
-        RECONCILE_REQUIRED --> CONFIRMED: 对账确认已确认
-        CONFIRMED --> REFUNDED: 售后规则允许回补
-    }
+    ACTIVE --> RETIRED: 停止新预占
 ```
+
+单笔预占生命周期（单元冻结不抹掉既有预占）：
+
+```mermaid
+stateDiagram-v2
+    [*] --> RESERVE_PENDING: Redis路径持久意图
+    RESERVE_PENDING --> RESERVED: 热路径与事实确认
+    [*] --> RESERVED: SQL路径Reserve
+    RESERVED --> CONFIRMING: 持久确认意图
+    CONFIRMING --> CONFIRMED: 事实提交
+    RESERVED --> CONFIRMED: SQL路径Confirm
+    RESERVED --> RELEASING: 获授权关闭
+    RELEASING --> RELEASED: 释放明确成功
+    RELEASING --> RECONCILE_REQUIRED: 结果未知
+    CONFIRMING --> RECONCILE_REQUIRED: 核查原确认
+    RECONCILE_REQUIRED --> RELEASED: 释放证据
+    RECONCILE_REQUIRED --> CONFIRMED: 确认证据
+    CONFIRMED --> [*]
+    RELEASED --> [*]
+```
+
 
 FROZEN 不是失败的同义词，而是系统拒绝继续扩大风险的保护状态。冻结期间可以允许查询和对账，但不应继续接受新 Reserve、普通调账或没有证据的 Release。RELEASING 也不能直接解释为“已经加回库存”；它表示释放意图已产生但最终结果尚未确认。
 
@@ -805,7 +911,8 @@ FROZEN 不是失败的同义词，而是系统拒绝继续扩大风险的保护�
 | 命令 | 前置条件 | 后置不变量 |
 | --- | --- | --- |
 | Reserve | ACTIVE、数量足够、版本匹配、操作未完成 | available + booking + locked + sold = total - invalid |
-| Confirm | Reservation=RESERVED、订单归属正确、未过期或有支付例外 | booking 减少、sold/committed 增加、同一资源不能再次确认 |
+| Confirm | Reservation=RESERVED、订单归属正确、确认窗口未关闭且锁内裁决时刻严格早于截止 | booking 减少、sold/committed 增加、同一资源不能再次确认 |
+| Renew | RESERVED、窗口未关闭、锁内未到期，订单有授权续占依据 | 原操作号去重，版本与新截止同事务提交；不重开已关闭轮次 |
 | Release | Reservation=RESERVED 或 RELEASING、释放权限正确 | 释放数量最多回到对应 epoch 的 available |
 | Adjust | 有审批、expected_version 匹配、原因完整 | 调整前后差异有 Ledger，不能绕过负数和上限 |
 | Freeze | 发现漂移或人工门闩打开 | 新 Reserve 被拒绝，查询和恢复路径仍可用 |
@@ -826,7 +933,7 @@ FROZEN 不是失败的同义词，而是系统拒绝继续扩大风险的保护�
 ```text
 CREATED -> IMPORTING -> ACTIVE -> EXPIRED
                          |
-                         +-> INVALID / CANCELLED
+                         +-> INVALID / CANCELED
 ```
 
 只有批次属性有效、商品售卖窗口有效、码导入完成且可售数量大于 0 时，批次才可以进入 ACTIVE。已经产生销售事实的批次不应直接篡改属性；如果有效期或供应商来源发生变化，应创建新版本或新批次，并通过新的命令留下关系。
@@ -873,7 +980,7 @@ SOLD 之后不能凭退款把原码放回 AVAILABLE。数字资源一旦被用�
 | --- | --- | --- | --- | --- |
 | 资源单位 | 数量桶 | 单个码或码段 | 外部批次或配额 | 资格规则 |
 | Reserve 事实 | 数量从 available 移到 reserved | 码状态从 AVAILABLE 到 RESERVED | 外部预留号或本地待确认 | 记录资格占用或直接通过 |
-| Confirm 事实 | reserved 到 committed | 码绑定订单并进入 USED/COMMITTED | 外部确认号 | 订单或权益事实 |
+| Confirm 事实 | RESERVED 到 CONFIRMED | 码绑定订单并进入 SOLD；兑换另记核销事实 | 外部确认号 | 订单或权益事实 |
 | Release 难点 | 版本与数量不能错加 | 原码是否可再次使用 | 外部释放是否成功 | 防止滥用和重复权益 |
 | 主要失败 | 并发扣减、负数 | 重复分配、敏感信息泄露 | 超时、漂移、供应商限流 | 资格绕过、规则不一致 |
 | 可售投影 | available - safety_buffer | AVAILABLE 码数量 | 最近一次确认的可售上限 | 规则计算结果 |
@@ -930,14 +1037,14 @@ CreateInventory
   -> 创建 Document
   -> 初始化 Balance / code pool / supplier snapshot
   -> 写 Ledger（如果有初始数量）
-  -> 写 Outbox: InventoryCreated / InventoryReady
+  -> 写 Outbox: InventoryInitialized / InventoryInitFailed
   -> 异步预热 Redis、导入券码或启动供应商同步
 ```
 
 创建结果应区分：
 
 - CREATED：命令已接受，尚未完成初始化；
-- READY：本地事实和必要投影已完成，可进入发布判断；
+- READY：本地事实和必要投影已完成，可进入上线可售判断；
 - ACTIVE：商品、库存、价格、履约和供应商资格都满足；
 - PARTIAL：部分批次或码导入完成，需要异步继续；
 - FAILED_RETRYABLE：外部或基础设施错误，可以用同一命令重试；
@@ -968,7 +1075,7 @@ sequenceDiagram
     I->>R: Lua check + move available -> booking
     R-->>I: RESERVED or known duplicate
     I->>D: commit Reservation + Ledger + Outbox
-    D-->>I: PAYMENT_ELIGIBLE after durable confirmation
+    D-->>I: 可支付资格 after durable RESERVED confirmation
     I-->>O: reserve success
     O->>P: Create payment after eligibility
     P-->>O: paid callback (may repeat)
@@ -983,7 +1090,7 @@ sequenceDiagram
 
 Redis 与 MySQL 之间没有共同事务：先在事实库以稳定 `operation_id` 保存 PENDING 意图，再调用 Redis，最后由 MySQL 提交 Reservation、流水和 Outbox。此后才允许创建支付单。超时沿用原 reservation_id、operation_id、数量和 epoch；操作标记不可因 TTL 丢失。状态丢失时冻结单元，处理全部待定意图后按事实重建，详见[部分执行决策表](#1371-投影漂移对账与重建)。
 
-支付回调也必须以状态机为准。第一次回调推动 PAYMENT_ELIGIBLE -> CONFIRMING -> CONFIRMED；同一回调重试返回第一次的结果；如果 Reservation 已经 RELEASED，则返回业务冲突并触发订单/支付人工策略，不能因为回调晚到而重新增加 sold。
+支付回调也必须以状态机为准。第一次回调推动 RESERVED -> CONFIRMING -> CONFIRMED；同一回调重试返回第一次的结果；如果 Reservation 已经 RELEASED，则返回业务冲突并触发订单/支付人工策略，不能因为回调晚到而重新增加 sold。
 
 <a id="1254-支付前的最终库存资格"></a>
 
@@ -1016,17 +1123,19 @@ Redis 与 MySQL 之间没有共同事务：先在事实库以稳定 `operation_i
 2. 延时任务，在订单进入待支付时安排一次低延迟触发；
 3. 数据库 Sweep，周期扫描所有 RESERVED 且 reserve_expire_at < now 的记录，作为完整性后盾。
 
-延时任务可以丢失、重复或延迟，所以它不能作为唯一事实来源。Redis 中的 `reserve_expires_at` 只用于到期发现，不设置会自动删除幂等标记的 TTL；操作标记至少保留到数据库已记录终态且超过约定的重试保留期，清理时仍以数据库状态为依据。超过保留期的客户端重试必须先按 `operation_id` 查询数据库终态，不能绕过事实库直接再次调用 Reserve。Sweep 也不能直接把所有过期行加回库存；它需要先用租约领取 Reservation，再用状态 CAS：
+延时任务可以丢失、重复或延迟，所以它不能作为唯一事实来源。Redis 中的 `reserve_expires_at` 只用于到期发现，不设置会自动删除幂等标记的 TTL；操作标记至少保留到数据库已记录终态且超过约定的重试保留期，清理时仍以数据库状态为依据。超过保留期的客户端重试必须先按 `operation_id` 查询数据库终态，不能绕过事实库直接再次调用 Reserve。Sweep 只发现候选，订单/编排所有者先按支付意图与在途尝试制定停止成交、续占或继续等待的决定，再以预占版本向资源域申请。一次“未付款”查询不能与下一秒的扣款原子互斥。关闭决定持久化后写不可逆窗口标记；普通 Confirm 不能绕过它，迟到资金成功由订单安排退款/核查。已过截止不能新建续占来复活旧轮次。
 
 ```text
-RESERVED
-  -> RELEASING(operation_id)
-  -> 查询 Redis booking 记录
-  -> BOOKED 且 epoch 相同：执行幂等 Release
-  -> 已 RELEASED：返回首次成功
+RESERVED + 已授权关闭凭据
+  -> CAS 写 RELEASING、release_operation_id、lease_owner/epoch/expire_at
+  -> 查询同一 epoch 的 Redis 预占
+  -> RESERVED：执行同操作号的幂等 Release
+  -> RELEASED：核对归属后补齐事实
+  -> CONFIRMED：不得加回，转 RECONCILE_REQUIRED 查原确认意图
   -> KEY_MISSING / EPOCH_MISMATCH / timeout：RECONCILE_REQUIRED
 ```
 
+扫描还必须领取租约过期的 RESERVE_PENDING、CONFIRMING、RELEASING；接管递增 lease_epoch，所有结果提交都校验 owner、世代与版本，旧工作者不得结转。Redis 已 Confirm 而数据库未完成时，先恢复原确认事实，不能以 Sweep 把 booking 再释放。核查预算耗尽后登记负责人、下一次检查时点和升级时限；人工态不是删除未决责任。SQL 直写单元直接执行本章释放片段，无需等待 Redis。
 只有 Redis 明确返回释放成功，或者冻结重建已经把该 Reservation 计入权威结果，才能写 RELEASED Ledger。没有证据证明“从未扣减”时，不能直接忽略；没有证据证明“已经扣减”时，也不能再执行一次扣减。结果未知首先是状态，不是失败码。
 
 <a id="1256-降级模式"></a>
@@ -1135,9 +1244,9 @@ flowchart LR
 下面的脚本演示 Redis 热视图中的 Reserve 原子迁移。调用方必须先在事实库持久化 PENDING 意图，且只有 MySQL 随后确认 Reservation、流水和 Outbox 后才可把结果作为支付资格。Redis 中的库存 Hash 由事实库投影初始化，`status` 必须是 `ACTIVE`。操作标记不设置自动过期；超时重试复用同一组参数，Redis 状态重建前冻结该单元并处理完所有待定意图。
 
 ```lua
--- KEYS[1]: inventory:{unit_id}:qty
--- KEYS[2]: inventory:{unit_id}:reservation:{reservation_id}
--- KEYS[3]: inventory:{unit_id}:reservation_due
+-- KEYS[1]: inventory:{inventory_unit_id}:qty
+-- KEYS[2]: inventory:{inventory_unit_id}:reservation:{reservation_id}
+-- KEYS[3]: inventory:{inventory_unit_id}:reservation_due
 -- ARGV[1]: quantity
 -- ARGV[2]: expected_epoch
 -- ARGV[3]: reserve_expires_at (Unix timestamp; for due scanning)
@@ -1242,7 +1351,7 @@ redis.call('ZADD', due_key, reserve_expires_at, reservation_key)
 return {0, 'RESERVED'}
 ```
 
-三个 Redis 键使用相同的 {unit_id} 作为 hash tag。官方文档说明，Lua 脚本运行期间其他命令不能插入。[[13]](#ref-13) 本书于 2026-12-08 用独立 Redis 7.0.8 实例对比两个脚本。令 available 为 10、booking 为字符串 `"0.0"`，尝试预占 3：只用 tonumber 检查的脚本先把 available 减到 7，随后 HINCRBY 在 booking 上报整数错误。读取两字段仍得到 7 和 `"0.0"`，先前的扣减没有撤销。本节所列脚本在首次写入前检查字段类型和值的规范表示，同一输入返回 `-11 CORRUPT_STOCK_BUCKET`，available 保持 10。改用有效计数后首次预占得到 7 和 3，同一操作重放返回已预占结果。该实验只覆盖单实例脚本行为。
+三个 Redis 键使用相同的 {inventory_unit_id} 作为 hash tag。官方文档说明，Lua 脚本运行期间其他命令不能插入。[[13]](#ref-13) 本书于 2026-12-08 用独立 Redis 7.0.8 实例对比两个脚本。令 available 为 10、booking 为字符串 `"0.0"`，尝试预占 3：只用 tonumber 检查的脚本先把 available 减到 7，随后 HINCRBY 在 booking 上报整数错误。读取两字段仍得到 7 和 `"0.0"`，先前的扣减没有撤销。本节所列脚本在首次写入前检查字段类型和值的规范表示，同一输入返回 `-11 CORRUPT_STOCK_BUCKET`，available 保持 10。改用有效计数后首次预占得到 7 和 3，同一操作重放返回已预占结果。该实验只覆盖单实例脚本行为。
 
 `reservation_due` 只发现到期项；Confirm、Release 进入终态时须同时移除索引。执行异常不能当作明确未扣减，应转入未知结果恢复。上述校验不能消除全部运行故障，也不提供与 MySQL 的原子提交。Redis Cluster 对多键操作有同槽约束。[[14]](#ref-14) 热路径的阻塞成本则应在实际数据量下测量，不能按脚本行数估算。
 
@@ -1566,7 +1675,9 @@ Reserve、Confirm、Release 需要不同的权限。普通调用方可以发起�
 
 错误码不能把“库存不足”伪装成“系统异常”，也不能把“系统异常”伪装成“库存不足”。前者会让用户错误地放弃仍然可用的其他资源，后者会让运营误以为需求不足。错误响应应包含 trace_id、operation_id、可安全执行的 next_action 和必要的重试窗口，但不暴露内部实现细节。
 
-## 13.6 完整案例：日期库存的交易闭环
+<a id="136-完整案例日期库存的交易闭环"></a>
+
+## 13.6 完整案例：权益码与日期库存的交易闭环
 
 <a id="1291-限量权益码的完整链路"></a>
 ### 13.6.1 限量权益码的完整链路
@@ -1575,19 +1686,19 @@ Reserve、Confirm、Release 需要不同的权限。普通调用方可以发起�
 
 **创建与入库。** 管理员创建 inventory_id，选择 CODE 类型，配置渠道范围、有效期、总量和供应商批次。服务写入 InventoryDocument 与 CodeItem，不直接发布到前台。每条 CodeItem 以加密或不可逆保护方式保存，状态为 AVAILABLE；原始码只允许在兑换边界读取。导入任务通过 operation_id 防止同一文件重复导入，并对批次号、码值摘要和数量做唯一检查。
 
-**发布与投影。** 发布操作在事实库中把商品状态从 DRAFT 转为 PUBLISHED，同时追加一条 InventoryEvent。Outbox 在同一事务中生成，消费者收到事件后建立可售投影。由于投影可能延迟，发布接口返回“已发布，展示正在同步”比假设所有读模型已经完成更准确。若投影没有在 SLO 内更新，告警和对账任务负责推进，而不是让运营重复点击发布。
+**发布与投影。** 商品域消费冻结候选并提交 ItemPublished，库存域随后初始化码池并写 InventoryInitialized；Item 本身不经过 DRAFT。Outbox 在同一事务中生成，消费者收到事件后建立可售投影。由于投影可能延迟，发布接口返回“已发布，展示正在同步”比假设所有读模型已经完成更准确。若投影没有在 SLO 内更新，告警和对账任务负责推进，而不是让运营重复点击发布。
 
 **Check。** 用户打开页面时调用 Check。服务根据 audience、渠道、时间和资格规则查询可售投影；投影结果包含 source_version 和 snapshot_time。若缓存显示有库存但版本已落后超过阈值，服务返回“库存确认中”或进入事实库兜底查询；如果商品处于冻结状态，不再把旧的“可兑换”状态展示为确定承诺。
 
 **Reserve。** 用户提交兑换请求，客户端生成 operation_id。服务先校验商品状态和资格，再执行代码池的原子取码或带版本的状态更新。成功后写入 Reservation，状态为 RESERVED，记录 reservation_id、code_item_id、expires_at、request_hash 和 source_version。这个动作必须能在同一个事实事务内重放：相同 operation_id 返回同一 reservation_id；不同 operation_id 竞争同一 code_item 时只有一个成功。
 
-**支付或资格确认。** 如果需要支付，订单系统创建订单并把 inventory_id、reservation_id 和 operation_id 写入订单元数据。支付结果通过事件或查询回传。库存服务只接受已验证的订单状态，不信任客户端直接调用 Confirm。支付成功后，Confirm 检查预占仍未过期且订单归属一致，把 Reservation 从 RESERVED 转为 CONFIRMED，把 CodeItem 从 RESERVED 转为 COMMITTED，再发出兑换准备事件。若 Confirm 重复到达，读取已确认状态并返回同一个兑换结果。
+**支付或资格确认。** 如果需要支付，订单系统创建订单并把 inventory_id、reservation_id 和 operation_id 写入订单元数据。支付结果通过事件或查询回传。库存服务只接受已验证的订单状态，不信任客户端直接调用 Confirm。支付成功后，Confirm 检查预占仍未过期且订单归属一致，把 Reservation 从 RESERVED 转为 CONFIRMED，把 CodeItem 从 BOOKING 转为 SOLD，再发出兑换准备事件。若 Confirm 重复到达，读取已确认状态并返回同一个兑换结果。
 
 **超时释放。** 单次渠道尝试失败不终止订单。订单合法关闭后发出取消；扫描发现到期时，先按预占归属查询订单及在途支付，依据本章约定的释放守卫裁决。释放动作带新的 operation_id，只有当 Reservation 仍是 RESERVED 时才把它改为 RELEASED，并把 CodeItem 恢复为 AVAILABLE。若 Confirm 与释放竞争，二者必须由同一事实状态机裁决：先提交 Confirm 的记录不能被后续释放覆盖；先提交 Release 的记录不能被旧的 Confirm 重新确认。
 
 **供应商延迟。** 如果某个批次由供应商提供，供应商接口超时不能直接把数量记为 0，也不能把未确认的数量写入可售。系统为批次建立 SUPPLIER_PENDING 状态，保留请求和幂等键；后台查询供应商状态，收到明确结果后才转为 AVAILABLE 或 REJECTED。多次未知后，批次进入人工复核，前台只展示已确认数量。
 
-**缓存未知与重建。** 如果 Redis 扣减成功后响应丢失，服务按 operation_id 查询 Reservation；若查不到，则比较事实版本和投影版本，再决定是重放相同动作还是把投影标记为待对账。不能根据 Redis 当前数量再执行一次“减一”。如果缓存被清空，重建任务按照 PUBLISHED、未过期、未被确认或有效预占的事实重算 available，生成新的 rebuild_epoch，并拒绝旧 epoch 事件。
+**缓存未知与重建。** 如果 Redis 扣减成功后响应丢失，服务按 operation_id 查询 Reservation；若查不到，则比较事实版本和投影版本，再决定是重放相同动作还是把投影标记为待对账。不能根据 Redis 当前数量再执行一次“减一”。如果缓存被清空，重建任务按照 PUBLISHED、未过期、未被确认或有效预占的事实重算 available，递增 inventory_epoch 并按旧预占逐笔处置，并拒绝旧 epoch 事件。
 
 这个案例说明，代码池、支付、供应商、缓存和消息并不需要共享一个全局事务，但每个跨边界动作都需要一个可查询的业务状态。用户看到的“成功”应对应已确认的事实；看到的“处理中”应对应可继续推进的状态；看到的“失败”应对应不会再产生有效承诺，或明确进入人工处理。
 
@@ -1636,7 +1747,7 @@ flowchart LR
 | --- | --- |
 | source_version | 标识事实库已经推进到哪个版本 |
 | projection_version | 标识投影已经应用到哪个版本 |
-| rebuild_epoch | 区分重建前后的同名事件 |
+| inventory_epoch | 区分库存世代，重建任务只引用此值，不另建一套资源世代 |
 | watermark | 记录事件读取进度 |
 | last_reconciled_at | 判断对账是否停滞 |
 | checksum | 发现数量、范围或批次的差异 |
@@ -1644,7 +1755,7 @@ flowchart LR
 投影写入应带版本条件。例如，版本 105 的事实不能覆盖已经应用到 106 的投影；重建任务也不能把旧 epoch 的延迟消息重新写回新投影。伪代码如下：
 
 ```text
-if event.epoch != projection.rebuild_epoch:
+if event.epoch != projection.inventory_epoch:
     send_to_stale_event_queue(event)
 elif event.version <= projection.source_version:
     ignore_as_duplicate(event)
@@ -1681,7 +1792,7 @@ else:
 
 展示可降级为“紧张”，供应商未知可展示“待确认”；都不能授权购买。过载时削减新预占，保留释放、对账和基本资格校验[[4]](#ref-4)。
 
-恢复顺序建议为：
+恢复顺序建议为：先停止新预占并保留终结资源，再确认事实库和未决意图，随后核查原世代终态、重建投影和到期索引，最后通过守恒与抽样对账分批开放准入。
 
 恢复受争议的券码池时，先冻结新领取，查清仍在途的发码与支付确认单。重建只纳入已经证明可发的实例；对已展示、已核销或仍依赖外部确认的码单独隔离。最后抽查原预占能否安全恢复，再按池放开交易。通用的放量依据见[准入与恢复阈值](../part01/10-high-concurrency-hotspot-governance.md#10711-从积压推导准入与恢复阈值)。
 

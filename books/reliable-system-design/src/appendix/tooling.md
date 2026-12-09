@@ -41,6 +41,6 @@ python3 -I -m unittest discover -s tools -p 'test_check_reliable_system_design.p
 
 ## 代码样例验证
 
-样例验证直接提取活动章节的代码围栏，不维护第二份 SQL 或 Lua。`npm run check:reliable-system-design:examples` 严格解析完整 JSON，并确认库存章待验证 DDL 和 Lua 存在；加 `-- --integration` 后，在专用 MySQL、Redis 实例执行建表、约束与预占行为用例。具体环境配置和覆盖范围见仓库中的 `books/reliable-system-design/labs/README.md`。CI 使用 MySQL 8.0.44 与 Redis 7.0.8；本轮本地验证使用 MySQL 8.0.24 与 Redis 7.0.8，未把本地通过等同于已经完成托管运行。
+样例验证直接提取活动章节的代码围栏，不维护第二份 SQL 或 Lua。`npm run check:reliable-system-design:examples` 严格解析完整 JSON，并确认库存章待验证 DDL 和 Lua 存在；加 `-- --integration` 后，在专用 MySQL、Redis 实例执行建表、身份/绑定、并发预占、终结互斥/租约接管、券码槽位、六桶恢复及截止/可见性用例。具体环境配置和覆盖范围见仓库中的 `books/reliable-system-design/labs/README.md`。CI 使用 MySQL 8.0.44 与 Redis 7.0.8；2026-12-09 本地验证使用 MySQL 8.0.24（REPEATABLE READ）与 Redis 7.0.8，未把本地通过等同于已经完成托管运行。
 
-测试区分完整代码与需要应用上下文的片段：DDL 验证建表、日期唯一性与负数约束；Lua 验证语法、正常预占、幂等重放及拒绝分支不写入。SQL 事务片段和 Go 教学骨架不作为独立程序编译。单实例检查不能证明 Redis Cluster 故障恢复、跨系统原子提交或生产环境性能。
+测试区分完整代码与需要应用上下文的片段：DDL 验证建表、日期唯一性与负数约束；Lua 验证语法、正常预占、幂等重放及拒绝分支不写入。五个命名 SQL 片段由验证器提供固定参数、表和事务上下文执行；它们不是独立应用。Go 教学骨架和其他未命名事务片段不宣称已运行。单实例检查不能证明 Redis Cluster 故障恢复、跨系统原子提交或生产环境性能。

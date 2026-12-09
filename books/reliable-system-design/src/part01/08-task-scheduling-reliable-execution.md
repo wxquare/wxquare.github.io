@@ -122,12 +122,21 @@ Checkpoint 必须在副作用与状态事实都落地后推进。正确顺序通
 
 <a id="624-状态迁移与版本契约"></a>
 <a id="824-状态迁移与版本契约"></a>
-Run 可以经历 `PENDING`、`PLANNED`、`RUNNING`、`PAUSED`、`SUCCEEDED`、`FAILED`、`CANCELLED`、`MANUAL_REVIEW`；Shard 可以经历 `PENDING`、`RUNNING`、`RETRYABLE`、`UNKNOWN`、`SUCCEEDED`、`FAILED` 和 `CANCELLED`。状态不是为了增加字段，而是为了避免把“已入队”误判成“已完成”，也避免把“一个分片失败”误判成“整次运行已经无价值”。
+Run 可以经历 `PENDING`、`PLANNED`、`RUNNING`、`PAUSED`、`SUCCEEDED`、`FAILED`、`CANCELED`、`MANUAL_REVIEW`；Shard 可以经历 `PENDING`、`RUNNING`、`RETRYABLE`、`UNKNOWN`、`SUCCEEDED`、`FAILED` 和 `CANCELED`。状态不是为了增加字段，而是为了避免把“已入队”误判成“已完成”，也避免把“一个分片失败”误判成“整次运行已经无价值”。
 
 每次迁移都应携带原因、发生时间、操作者或执行器标识、关联错误、版本号和审计引用。状态历史最好追加保存，当前状态服务于调度，历史服务于审计、复盘和容量优化。任务定义、分片规则、质量阈值和发布策略发生变化时，新的 Run 必须固化配置版本；历史 Run 按创建时的版本解释，不能在重试时悄悄读取一份已经变化的全局配置。
 
 <a id="825-任务模型把长流程变成可恢复对象"></a>
 供给平台另有业务对象 `Task`，表示用户的一次提交，例如此处的文件导入请求。它引用执行层的任务定义，并关联首次执行与后续修复的各个 `run_id`。每轮执行的租约和检查点以 Run 内的 Shard 为单位存储，下表中的这些字段是查询时汇集的执行信息。供应商批次同步和批量下架也可使用该业务模型；`Task Item` 表示任务中的一行或一个对象。两者不能只用一张任务表，因为任务级成功和行级成功不是同一件事。
+
+| 对象 | 权威状态/查询口径 | 推进与恢复 |
+| --- | --- | --- |
+| Task | QUEUED、RUNNING、SUCCEEDED、PARTIAL_SUCCESS、FAILED、CANCELED | 原业务提交；终结后修复另建关联 Run，不覆盖原报告 |
+| Run | PENDING、PLANNED、RUNNING、PAUSED、SUCCEEDED、FAILED、CANCELED、MANUAL_REVIEW | PAUSED 只属于执行轮次，已在途 Shard 保留原结果查询责任 |
+| Shard | PENDING、RUNNING、RETRYABLE、UNKNOWN、SUCCEEDED、FAILED、CANCELED | owner/epoch/截止/检查点版本共同守卫；UNKNOWN只查原动作 |
+| Item | PENDING、PROCESSING、SUCCEEDED、SKIPPED_NOOP、FAILED_VALIDATION、FAILED_TRANSIENT、WAITING_MANUAL | 人工等待在行级；任务通过 waiting_manual_count 汇总，不另造 Task 同名状态 |
+
+对外 PARTIAL_FAILURE 是“存在失败项”的报告视角，可映射到内部 PARTIAL_SUCCESS；CANCELED_WITH_PARTIAL_SUCCESS 是取消与成功计数的组合展示，不替代 Run 的 CANCELED。映射与计数一同返回，不能凭拼写相似合并不同对象。
 
 任务记录至少包含以下信息：
 
@@ -145,7 +154,7 @@ Run 可以经历 `PENDING`、`PLANNED`、`RUNNING`、`PAUSED`、`SUCCEEDED`、`F
 | `success_count` / `failure_count` | 汇总结果 | 无法给运营准确反馈 |
 | `error_file_uri` | 保存行级错误 | 失败无法修复和重提 |
 
-`Task Item` 需要有自己的状态、输入指纹、目标对象、错误码、重试次数、最后一次处理时间和结果版本。任务可以是 `PARTIAL_SUCCESS`，报告须区分已结束的 `SUCCEEDED`、`FAILED_VALIDATION`、`SKIPPED_DUPLICATE` 与仍需处置的 `FAILED_TRANSIENT`、`WAITING_MANUAL`。后两类若不阻止本轮结束，须先持久登记下一次尝试或人工接手人，并保留原行的查询入口。
+`Task Item` 需要有自己的状态、输入指纹、目标对象、错误码、重试次数、最后一次处理时间和结果版本。任务可以是 `PARTIAL_SUCCESS`，报告须区分已结束的 `SUCCEEDED`、`FAILED_VALIDATION`、`SKIPPED_NOOP` 与仍需处置的 `FAILED_TRANSIENT`、`WAITING_MANUAL`。后两类若不阻止本轮结束，须先持久登记下一次尝试或人工接手人，并保留原行的查询入口。
 
 ### 8.2.4 批次、任务项与整体完成条件
 
@@ -210,7 +219,7 @@ sequenceDiagram
 
 ### 8.3.2 使用权威时间领取、续期和接管
 
-下面以 PostgreSQL 的 Read Committed 隔离级别表达协议，其他数据库应核验等价的锁、时间和返回结果语义。`shard` 保存 `shard_id`、`state`、`lease_owner`、非空递增整数 `lease_epoch`、`lease_expire_at`、`checkpoint` 和 `checkpoint_version`。新建行的世代为零，输入身份在本次 Run 内冻结。数据库是租约时间的裁决者，工作者时钟只用于提前停止，不用于决定过期。`clock_timestamp()` 读取数据库当前时间，避免用长事务开始时的时间判断权限。[[4]](#ref-4)
+下面以 PostgreSQL 的 Read Committed 隔离级别表达协议，其他数据库应核验等价的锁、时间和返回结果语义。`shard` 保存 `shard_id`、`state`、`lease_owner`、非空递增整数 `lease_epoch`、`lease_expire_at`、`checkpoint`、`checkpoint_version` 和非空 JSONB `pending_operations`（初值 []）。新建行的世代为零，输入身份在本次 Run 内冻结。数据库是租约时间的裁决者，工作者时钟只用于提前停止，不用于决定过期。`clock_timestamp()` 读取数据库当前时间，避免用长事务开始时的时间判断权限。[[4]](#ref-4)
 
 ```sql
 -- 领取或接管：独立短事务。锁定查询须返回一行，否则回滚。
@@ -230,7 +239,7 @@ WHERE shard_id = :shard_id
           AND lease_expire_at <= decision.at_time)
   )
 RETURNING lease_epoch, lease_expire_at,
-          checkpoint, checkpoint_version;
+          checkpoint, checkpoint_version, pending_operations;
 -- 恰好返回一行才提交，否则回滚。
 COMMIT;
 
@@ -272,6 +281,7 @@ SELECT shard_id FROM shard WHERE shard_id = :shard_id FOR UPDATE;
 UPDATE shard
 SET checkpoint = :new_checkpoint,
     checkpoint_version = checkpoint_version + 1,
+    pending_operations = :pending_operations,
     state = :next_state
 WHERE shard_id = :shard_id
   AND state = 'RUNNING'
@@ -281,7 +291,9 @@ WHERE shard_id = :shard_id
   AND checkpoint_version = :expected_checkpoint_version
 RETURNING checkpoint_version;
 -- 应用必须确认恰好更新一行，否则 ROLLBACK，禁止继续写证据。
--- next_state 仅允许 RUNNING 或满足完成谓词的 SUCCEEDED。
+-- next_state 允许 RUNNING、UNKNOWN、RETRYABLE 或满足完成谓词的 SUCCEEDED。
+-- UNKNOWN须保留原操作身份且不进入普通重做；RETRYABLE要求已证明可重试。
+-- 若没有终态结果，不插入下面的shard_result，仍以同一事务保存pending_operations。
 INSERT INTO shard_result (
     shard_id, operation_id, input_version, result_ref, committed_epoch
 ) VALUES (
@@ -373,7 +385,7 @@ Worker 领取 Shard 时写入 `lease_owner`、递增的 `lease_epoch` 和 `lease
 
 任务系统通常需要三类接口：提交接口、查询接口和管理接口。提交接口返回 `run_id`、受理状态和查询地址；查询接口返回 Run、Step、Shard 的进度、最近错误、下一次动作和是否需要人工处理；管理接口支持暂停、取消、恢复、范围重试、跳过和回滚，但每个动作都要受权限、状态机和审计约束。
 
-对外暴露的状态不能只返回 `success / failed`。至少要区分 `ACCEPTED`、`RUNNING`、`PARTIAL_FAILURE`、`SUCCEEDED`、`FAILED`、`PAUSED`、`CANCELLED` 和 `MANUAL_REVIEW`。调用方得到的是受理结果，还是业务完成结果，必须在接口命名、字段和文档中明确，否则任务系统会把后端的异步不确定性转化成前端的错误承诺。
+对外暴露的状态不能只返回 `success / failed`。至少要区分 `ACCEPTED`、`RUNNING`、`PARTIAL_FAILURE`、`SUCCEEDED`、`FAILED`、`PAUSED`、`CANCELED` 和 `MANUAL_REVIEW`。调用方得到的是受理结果，还是业务完成结果，必须在接口命名、字段和文档中明确，否则任务系统会把后端的异步不确定性转化成前端的错误承诺。
 
 **检查点的粒度决定恢复代价。** 一次导入可以每行提交、每批提交或在阶段结束时提交。每行提交使重试范围小，但增加数据库写入和网络往返；每批提交降低开销，却使中断后需要重新确认更多操作；阶段级检查点最简单，但长阶段可能让恢复成本接近重新执行。比较检查点粒度时，除正常运行的总耗时，还应量化输入读取成本、目标副作用成本以及查询副作用结果的难易程度。外部调用昂贵或难以查询时，更细的持久结果通常比更大的吞吐数字更有价值。
 
@@ -559,17 +571,16 @@ DLQ 不是“失败数据垃圾桶”，而是带有处置策略的待治理集�
 
 ## 8.7 暂停、取消、重试与交付恢复
 
-图 8-7：未知结果经确认后才能重试，暂停需持久安全点。
+图 8-7：Shard 未知结果经确认后才能重试；暂停属于 Run，不能凭空给 Shard 增加 PAUSED。
 
 ```mermaid
 stateDiagram-v2
  [*] --> 待领取
  待领取 --> 运行中: 条件领取
- 运行中 --> 暂停: 安全点持久化
- 暂停 --> 待领取: 恢复
  运行中 --> 未知: 外部结果无法确认
- 未知 --> 待领取: 已确认可安全重试
- 未知 --> 人工处理: 无法确认
+ 未知 --> 可重试: 已确认可安全重试
+ 可重试 --> 运行中: 重新条件领取
+ 未知 --> 未知: 登记人工责任，保留原操作
  运行中 --> 完成: 输出与状态已提交
 ```
 
@@ -579,7 +590,7 @@ stateDiagram-v2
 
 <a id="671-幂等重复和结果未知"></a>
 <a id="871-幂等重复和结果未知"></a>
-任何 Shard、Tool Call 或消息都可能被重复执行：消息至少一次投递、租约超时、进程在提交确认前重启，都可能造成重复。数据库写操作可以用唯一约束、条件更新或 `UPSERT`；外部接口应携带稳定请求号并支持按请求号查询。幂等键必须表达业务意图，而不是简单使用随机消息 ID。例如 `run_id + shard_id + source_object_id` 能识别同一次同步对象处理，`order_id + operation_type` 能识别同一次业务动作。
+任何 Shard、Tool Call 或消息都可能被重复执行：消息至少一次投递、租约超时、进程在提交确认前重启，都可能造成重复。数据库写操作可以用唯一约束、条件更新或 `UPSERT`；外部接口应携带稳定请求号并支持按请求号查询。幂等键必须表达业务意图，而不是简单使用随机消息 ID。例如 `action + source_object_id + input_version + demand_scope + business_generation` 标识一次授权副作用；run_id 只关联执行历史，修复 Run 复用原键，`order_id + operation_type` 能识别同一次业务动作。
 
 最危险的是“结果未知”。一次调用超时只说明调用方没有在截止时间内收到响应，并不说明下游没有执行。正确顺序是：把步骤写成 `UNKNOWN`，记录外部请求号；优先查询同一幂等键；确认已完成则补写执行事实；确认未执行才允许使用同一键重试；仍无法确认则进入延迟查询、对账或人工队列。直接生成一个新请求号重发，可能造成重复扣费、重复发布或两份资源占用。
 
@@ -653,7 +664,7 @@ WHERE supplier_id = :supplier_id
 
 正在运行的任务项不能保证立即停止。Worker 可能已经调用外部供应商或写入本地事实，因此取消协议要有安全点：读取输入前、写入正式事实前、发送外部命令前和提交本地事务前。安全点发现取消后可以结束；已经越过安全点则记录“取消待确认”，完成查询确认或补偿后再把任务项置为终止。
 
-批量任务取消后，成功任务项不应被回滚成失败，已发布商品也不应因为任务被取消而自动删除。任务最终状态可以是 `CANCELLED_WITH_PARTIAL_SUCCESS`，并列出成功、失败、未处理和未知数量。运营人员需要从结果中知道哪些对象已经产生业务影响，工程人员需要知道哪些对象还应由对账或修复任务处理。
+批量任务取消后，成功任务项不应被回滚成失败，已发布商品也不应因为任务被取消而自动删除。任务最终状态可以是 `CANCELED_WITH_PARTIAL_SUCCESS`，并列出成功、失败、未处理和未知数量。运营人员需要从结果中知道哪些对象已经产生业务影响，工程人员需要知道哪些对象还应由对账或修复任务处理。
 
 | 动作 | 允许对象 | 是否产生业务副作用 | 结果记录 |
 | --- | --- | --- | --- |

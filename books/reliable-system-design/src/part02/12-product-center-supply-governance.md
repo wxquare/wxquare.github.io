@@ -56,7 +56,7 @@ Evans 用限界上下文界定模型含义，用聚合组织需共同维持的�
 
 商品中心负责正式商品主数据和交易前契约。它维护 Resource、Item、SPU、SKU、Offer、Rate Plan、类目属性、履约规则、退款规则、发布版本和商品快照模板。商品中心可以拒绝不符合模型不变量的发布命令，但不应承担 Excel 解析、供应商租约、人工审核队列或库存流水账。
 
-供给平台负责流程控制面。它接收多种供给入口，创建 Draft、Task、Task Item、Staging、QC 和错误文件，维护来源、操作人、任务进度、字段主导权和审核记录。供给平台可以发起发布，但不应绕过商品中心直接写正式商品表。
+供给平台负责流程控制面。它接收多种供给入口，通过商品写侧命令创建 Draft/Staging，自己持有 Task、Task Item、QC 队列和错误文件，维护来源、操作人、任务进度、字段主导权和审核记录。供给平台可以发起发布，但不应绕过商品中心直接写正式商品表。
 
 库存系统负责可售资源事实。数量制库存、券码库存、房态库存和日期时段库存的扣减、预占、确认、释放、过期和对账属于库存语义。供给平台可以创建库存配置或发起库存任务，但不应把库存余额当作商品属性写入商品中心。
 
@@ -64,8 +64,8 @@ Evans 用限界上下文界定模型含义，用聚合组织需共同维持的�
 
 | 边界 | 权威对象 | 允许的输入 | 禁止的越权 |
 | --- | --- | --- | --- |
-| 供给平台 | Draft、Task、QC、Change Request | 人工、文件、API、供应商 | 直接写正式商品和库存余额 |
-| 商品中心 | Item、SPU、SKU、Offer、Publish Version | 受校验的发布命令 | 读取所有流程细节并代替供给平台执行任务 |
+| 供给平台 | Task、QC 队列、Change Request | 人工、文件、API、供应商 | 直接写正式商品和库存余额 |
+| 商品中心 | Draft/Staging、Item、SPU、SKU、Offer、Publish Version | 受校验的发布命令 | 读取所有流程细节并代替供给平台执行任务 |
 | 库存系统 | 可售数量、券码、资源格、预占记录 | 库存命令和履约事件 | 用商品编辑接口修改库存事实 |
 | 搜索 / 缓存 | 查询投影 | 版本化事件、批量重建命令 | 反向成为商品状态来源 |
 | 订单系统 | 订单合同和商品快照 | 下单时的确认结果 | 事后依赖商品当前版本解释历史订单 |
@@ -246,13 +246,13 @@ erDiagram
 
 | 状态机 | 所有者 | 状态示例 | 允许推进的主体 |
 | --- | --- | --- | --- |
-| Draft | 供给平台 / 商品写侧 | `DRAFT`、`SUBMITTED`、`WITHDRAWN` | 创建者、编辑者、供给服务 |
-| Staging | 商品写侧或发布协调域 | `FROZEN`、`READY`、`MERGED`、`EXPIRED` | 发布协调器 |
+| Draft | 商品写侧；供给提供入口 | `DRAFT`、`SUBMITTED`、`WITHDRAWN` | 创建者、编辑者、供给服务 |
+| Staging | 商品写侧 | `FROZEN`、`READY`、`MERGED`、`EXPIRED` | 发布协调器 |
 | QC | 质量与风险治理域 | `PENDING`、`PASSED`、`REJECTED`、`REVIEWING` | 规则引擎、审核员 |
-| Task | 任务平台 | `QUEUED`、`RUNNING`、`PAUSED`、`SUCCEEDED`、`FAILED` | Task Worker、管理员 |
+| Task | 任务平台 | `QUEUED`、`RUNNING`、`PARTIAL_SUCCESS`、`SUCCEEDED`、`FAILED` | Task Worker、管理员 |
 | Task Item | 任务平台 | `PENDING`、`PROCESSING`、`SUCCEEDED`、`FAILED` | Item Worker |
 | Item | 商品中心 | `PUBLISHED`、`ONLINE`、`OFFLINE`、`ENDED`、`BANNED` | 商品中心命令 |
-| Sellability | 商品 / 库存 / 交易协同 | `SELLABLE`、`SOLD_OUT`、`NOT_IN_WINDOW` | 交易前校验和库存域 |
+| Sellability | 商品 / 库存 / 交易协同 | `SELLABLE`、`SOLD_OUT`、`NOT_IN_WINDOW`、`NOT_READY`、`FORBIDDEN` | 交易前校验和库存域 |
 | Outbox | 业务服务 | `NEW`、`SENT`、`RETRYING`、`DEAD` | 发布器、补偿任务 |
 
 流程守卫与规则版本沿用[长生命周期流程](../part01/07-long-lifecycle-business-process.md#73-状态迁移权限与守卫条件)。供给审核另须绑定具体候选，发布前重新核对内容、基线与规则；冲突时创建新轮次。
@@ -265,20 +265,20 @@ erDiagram
 图 12-2：提交的草稿先冻结为审核快照，审核通过后以本地事务提交正式版本。可售时间窗和资源就绪共同决定能否上线。
 
 ```mermaid
-stateDiagram-v2
-    [*] --> Draft
-    Draft --> Submitted: submit
-    Submitted --> Staging: freeze snapshot
-    Staging --> QC_Pending: create review
-    QC_Pending --> Rejected: rule or manual reject
-    QC_Pending --> QC_Passed: review passed
-    QC_Passed --> Publishing: publish command
-    Publishing --> Published: local transaction committed
-    Published --> Online: sell window and resource ready
-    Published --> Offline: policy or operator command
-    Online --> Offline: offline / ban / end
-    Offline --> Online: approved republish
+flowchart TD
+    D["Draft: SUBMITTED"] --> S["Staging: FROZEN"]
+    S --> Q["QC: PENDING"]
+    Q -->|通过并导入证据| R["Staging: READY"]
+    Q -->|拒绝| X["QC: REJECTED，新候选重审"]
+    R -->|商品本地事务消费候选| M["Staging: MERGED + Item: PUBLISHED"]
+    M --> C["独立上线命令与可售校验"]
+    C --> O["Item: ONLINE"]
+    O --> F["独立下架/封禁/结束命令"]
+    F --> T["Item: OFFLINE / BANNED / ENDED"]
 ```
+
+生命周期 ONLINE 必须由授权命令推进；时间窗、资源、价格等决定的 Sellability 是派生结果，不反向覆盖 Item 状态。已 ONLINE 的商品也可能暂时 NOT_READY 或 SOLD_OUT；BANNED 不得由资源恢复自动变回 ONLINE。
+
 
 ### 12.2.5 Schema、字段主导权与兼容
 
@@ -289,7 +289,7 @@ stateDiagram-v2
 
 假设供应商把房型面积从默认以平方米计的数值改成带单位的对象。转换器按原始快照记录的来源格式版本读取面积。新版用 JSON Schema 声明面积值和单位均为必填字段[[8]](#ref-8)。若缺少单位，暂停该房型发布，并按 OpenAPI 定义的错误响应返回原始字段路径[[9]](#ref-9)。重放旧快照时仍按平方米换算；若映射修正后面积发生变化，差异进入新一轮审核，既有发布快照保留原值。兼容性判断见[第 4.2.3 节](../part01/04-data-modeling-evolution.md#423-schema字段主导权与版本兼容)。
 
-字段主导权表是治理的关键。例如，商品中心主导标题、类目和正式属性；供给平台主导来源、任务、审核和操作记录；供应商只主导约定的外部字段；运营人员可能主导人工标签；库存系统主导可售数量。发生冲突时，系统不是简单采用“最后写入”，而是依据字段主导权、来源可信度、版本和人工覆盖规则决策。
+字段主导权表是治理的关键。例如，商品中心裁决已发布标题的写入；运营主导平台展示标题；商品治理主导类目和正式属性；供给平台主导来源、任务、审核和操作记录；供应商只主导约定的外部字段；运营人员可能主导人工标签；库存系统主导可售数量。发生冲突时，系统不是简单采用“最后写入”，而是依据字段主导权、来源可信度、版本和人工覆盖规则决策。
 
 ### 12.2.6 对象关系与上下文契约
 
@@ -345,21 +345,20 @@ flowchart LR
 
 ```mermaid
 stateDiagram-v2
-    [*] --> ACCEPTED
-    ACCEPTED --> QUEUED: persist task
-    QUEUED --> RUNNING: worker claims lease
-    RUNNING --> PAUSED: rate limit or maintenance
-    PAUSED --> QUEUED: resume
-    RUNNING --> SUCCEEDED: all items converge
-    RUNNING --> PARTIAL_SUCCESS: some items terminal failed
-    RUNNING --> RETRYING: transient failure
-    RETRYING --> QUEUED: backoff elapsed
-    RUNNING --> WAITING_MANUAL: conflict or policy decision
-    RUNNING --> FAILED: non-retryable task failure
-    FAILED --> QUEUED: explicit replay
-    PARTIAL_SUCCESS --> QUEUED: retry failed items
-    WAITING_MANUAL --> QUEUED: operator decision
+    [*] --> QUEUED: 受理任务已持久化
+    QUEUED --> RUNNING: 关联执行Run开始
+    RUNNING --> SUCCEEDED: 必要项均收敛
+    RUNNING --> PARTIAL_SUCCESS: 已结束且部分项失败
+    RUNNING --> FAILED: 任务无法继续且责任已移交
+    RUNNING --> CANCELED: 授权取消并登记在途处置
+    note right of RUNNING
+        Run可PAUSED；Item可WAITING_MANUAL
+        Task仍报告当前进度与未决计数
+    end note
 ```
+
+历史 Task 终态不因修复而回退；显式修复建立关联 Run，以原稳定副作用身份查证已成功项，报告同时保留原结果和修复进度。
+
 
 任务状态必须由状态转移规则保护。Worker 不能通过“更新 status”随意跳到成功；它要带上租约令牌、任务版本和处理批次，使用条件更新确认自己仍然拥有执行权。否则，旧 Worker 在网络分区恢复后可能继续写入，覆盖新 Worker 已经得到的结果。Kubernetes Job 对完成次数、失败重试和并行任务的建模也说明，批处理的成功条件不能只依赖一个进程是否退出，而要与任务目标和失败策略绑定。[[10]](#ref-10)[[11]](#ref-11)
 
@@ -435,7 +434,7 @@ flowchart LR
 <a id="1159-任务-api进度语义和用户体验"></a>
 ### 12.3.6 任务 API、进度语义和用户体验
 
-任务身份、逐项结果和恢复规则见[任务执行模型](../part01/08-task-scheduling-reliable-execution.md#82-taskrunstepshard-与结果记录)。供给任务另须分别报告输入接收、审核、正式发布与资源就绪，不能把解析完成当成可售。
+创建接口接收 operation_id、来源对象摘要、输入版本、任务类型和范围；返回 task_id、受理阶段及查询地址。同键异参拒绝，同键重试返回原任务。GET /v1/supply/tasks/{task_id} 返回 task_state、当前 run_id、各行状态计数、已发布/投影待定/库存待定数量、last_progress_at、errors_uri 和 next_action。人工等待属于 Item，Task 通过 waiting_manual_count 汇总，不新增另一种同名状态。百分比必须标注分母是输入行、发布候选还是已收敛对象；历史 Run 与修复 Run 分开查询，不覆写旧执行证据。
 
 ## 12.4 审核、驳回与变更治理
 
@@ -534,7 +533,7 @@ publish(staging_id=S7, content_version=42, base_publish_version=8)
 
 审计记录不是业务日志的复制品。业务日志说明服务做了什么，审计记录说明谁以什么身份、基于哪份输入、在什么规则版本下、对哪个对象做了什么改变，以及结果是什么。审计记录应尽量不可变，包含前后摘要、关联任务、请求 ID、追踪 ID、客户端来源和人工备注。
 
-人工接管必须有明确入口和退出条件。进入 `WAITING_MANUAL` 的任务要有队列、优先级、责任人、超时提醒和最终动作。人工操作不能直接改数据库状态，而应产生受审计的命令。命令成功后，系统回到正常状态机；如果人工确认“关闭此异常”，也要留下关闭理由和不再重试的依据。
+人工接管必须有明确入口和退出条件。进入 `WAITING_MANUAL` 的任务项要有队列、优先级、责任人、超时提醒和最终动作。人工操作不能直接改数据库状态，而应产生受审计的命令。命令成功后，系统回到正常状态机；如果人工确认“关闭此异常”，也要留下关闭理由和不再重试的依据。
 
 <a id="11710-失败后的人工与自动边界"></a>
 <a id="1248-失败后的人工与自动边界"></a>
@@ -575,7 +574,7 @@ publish(staging_id=S7, content_version=42, base_publish_version=8)
 | Outbox / Event bus | `event_id` | 发送延迟 | 扫描 Outbox 重发 |
 | Supplier / Platform | 外部 ID + source version | 批次窗口内延迟 | 拉取确认或生成差异 |
 | Task / Item | `task_id` + item key | 行级处理中 | 续租、重试或人工关闭 |
-| Order / Product | snapshot ID + publish version | 只允许引用关系差异 | 不修改订单快照，补充解释 |
+| Order / Product | order_snapshot_id 引用 publish_snapshot_id + publish_version | 只允许引用关系差异 | 不修改订单快照，补充解释 |
 
 补偿不是把系统恢复到某个想象中的“正确状态”，而是把当前状态推进到符合不变量的新状态。例如搜索索引落后，可以重放当前商品版本；库存初始化失败，可以重新申请资源；错误的商品发布，需要生成反向变更并重新审核；供应商误删，需要先恢复来源映射，再决定是否重新上架。
 
@@ -595,7 +594,7 @@ publish(staging_id=S7, content_version=42, base_publish_version=8)
 
 商品供给平台的测试不能只验证“接口返回 200”。它需要覆盖模型不变量、状态迁移、异步投递、版本冲突、部分成功和恢复路径。测试对象可以分为五层。
 
-第五层是故障演练。主动注入 Worker 宕机、租约过期、数据库死锁、消息重复、消息乱序、供应商分页缺失、对象存储不可用、搜索 mapping 冲突、库存资源创建未知结果和 DLQ 堆积。演练分别测量发现、隔离、恢复和人工接管的耗时，并检查每个阶段是否保留足够的结果证据。
+交易前权威校验层是故障演练。主动注入 Worker 宕机、租约过期、数据库死锁、消息重复、消息乱序、供应商分页缺失、对象存储不可用、搜索 mapping 冲突、库存资源创建未知结果和 DLQ 堆积。演练分别测量发现、隔离、恢复和人工接管的耗时，并检查每个阶段是否保留足够的结果证据。
 
 | 测试类型 | 示例输入 | 期待结果 |
 | --- | --- | --- |
@@ -734,12 +733,13 @@ flowchart LR
 <a id="1168-api-设计"></a>
 <a id="12515-api-设计"></a>
 
-商品中心和供给平台 API 可以分为 Command、Query 和 Event 三组。Command API 采用幂等键，Query API 返回版本和新鲜度，Event API 只描述已经提交的事实。
+商品中心和供给平台 API 可以分为 Command、Query 和 Event 三组。Command API 的 operation_id 是带租户/动作作用域的唯一幂等身份；旧接口 command_id/idempotency_key 映射到同一身份并校验指纹，Query API 返回版本和新鲜度，Event API 只描述已经提交的事实。
 
 ```text
 POST /v1/supply/drafts
 POST /v1/supply/drafts/{draft_id}/submit
 POST /v1/supply/stagings/{staging_id}/approve
+POST /v1/items                         # 首次创建，返回item_id
 POST /v1/items/{item_id}/publish
 POST /v1/items/{item_id}/offline
 POST /v1/inventory-tasks
@@ -769,6 +769,8 @@ GET  /v1/items/{item_id}/publish-status
 
 审核结果只对冻结的草稿和模板版本生效。发布时核对正式商品仍处于审核基线，按字段归属合并允许的差异，再将商品新版本、快照、审计及发布事件同事务提交。若运营改名使基线变化，返回冲突供重新审核。见[发布快照与版本指针](../part01/04-data-modeling-evolution.md#45-发布快照版本指针与回滚)。
 
+本例的 Draft/Staging 由商品写侧权威保存，与正式表同事务；供给域持有审核任务。通过审核后，商品写侧导入绑定候选摘要、QC 版本、规则版本、有效期与字段主导权世代的冻结批准凭据。批准撤回必须通过商品写侧命令与发布竞争同一 Staging 行；供给队列里改一个状态不构成已经撤回。发布先消费批准成功时，后到撤回须成为下架/修订命令；撤回先提交时发布必须拒绝。远程审核服务不参与本地数据库锁。
+
 下面是面向 MySQL 8.4 InnoDB 的应用侧事务片段，命名参数由调用适配器绑定。执行需预建表、检查更新行数并处理冲突回滚；提交前不等待酒店配额或索引刷新。MySQL 8.4 建议应用准备在死锁后重试事务。[[18]](#ref-18) 锁定读可在读取待修改行时加锁。[[19]](#ref-19) 本例重试整笔发布并重新核对酒店发布基线，避免旧条款覆盖新审核结果。
 
 ```sql
@@ -779,30 +781,48 @@ FROM product_item
 WHERE item_id = :item_id
 FOR UPDATE;
 
+SELECT staging_id, content_digest, qc_version, ownership_generation
+FROM product_staging
+WHERE staging_id = :staging_id FOR UPDATE;
+-- 应用比较下列守卫和权限；decision_at在两行获锁后以新语句取得。
 -- 本例更新已有商品的内容，保留原有生命周期；解禁、重新上线须另行授权。
--- 应用层确认当前基线、冻结内容、审核通过状态及发布权限。
-UPDATE product_item
-SET title = :title,
-    publish_version = publish_version + 1,
-    updated_at = CURRENT_TIMESTAMP
-WHERE item_id = :item_id
-  AND publish_version = :base_publish_version;
+UPDATE product_item AS i
+JOIN product_staging AS s ON s.staging_id = :staging_id
+SET i.title = :title,
+    i.publish_version = i.publish_version + 1,
+    i.updated_at = :decision_at
+WHERE i.item_id = :item_id AND i.publish_version = :base_publish_version
+  AND s.item_id = i.item_id AND i.ownership_generation = s.ownership_generation
+  AND s.status = 'READY' AND s.base_publish_version = :base_publish_version
+  AND s.content_digest = :approved_digest AND s.qc_version = :qc_version
+  AND s.ownership_generation = :ownership_generation
+  AND s.expires_at > :decision_at;
+-- 影响行数必须为1，否则回滚且不消费候选。
+UPDATE product_staging SET status = 'MERGED'
+WHERE staging_id = :staging_id AND status = 'READY';
+-- 同样要求恰好一行；title等字段必须取摘要验证过的冻结载荷，而非任意客户端值。
 
 -- 检查 UPDATE 恰好修改一行，否则回滚；新版本为基线加一。
-INSERT INTO product_snapshot (snapshot_id, item_id, version, content)
-VALUES (:snapshot_id, :item_id, :new_version, :approved_snapshot);
+INSERT INTO product_publish_snapshot (
+    publish_snapshot_id, item_id, version, content, template_version, rule_version, content_digest
+) VALUES (:publish_snapshot_id, :item_id, :new_version, :approved_snapshot,
+          :template_version, :rule_version, :approved_digest);
 
 -- 同事务登记原发布身份、请求指纹与结果，供提交响应丢失时查询。
 INSERT INTO product_publish_audit (operation_id, request_fingerprint, item_id, version)
 VALUES (:operation_id, :request_fingerprint, :item_id, :new_version);
 
 INSERT INTO product_publish_version (
-    item_id, version, snapshot_id, source_staging_id
-) VALUES (:item_id, :new_version, :snapshot_id, :staging_id);
+    item_id, version, publish_snapshot_id, source_staging_id,
+    template_version, rule_version, content_digest, operator_id
+) VALUES (:item_id, :new_version, :publish_snapshot_id, :staging_id,
+          :template_version, :rule_version, :approved_digest, :operator_id);
 
 INSERT INTO product_outbox (
-    event_id, aggregate_id, aggregate_version, event_type, payload
-) VALUES (:event_id, :item_id, :new_version, 'ItemPublished', :payload);
+    event_id, aggregate_id, version_domain, aggregate_version,
+    prev_version, payload_kind, event_type, payload
+) VALUES (:event_id, :item_id, 'content', :new_version,
+          :base_publish_version, 'FULL', 'ItemPublished', :payload);
 
 COMMIT;
 ```
@@ -825,13 +845,23 @@ COMMIT;
 <a id="1144-版本驱动的投影"></a>
 <a id="1254-版本驱动的投影"></a>
 
+版本域按来源隔离：content 用 publish_version，lifecycle 用 lifecycle_version，inventory 用 inventory_unit_id + inventory_epoch + source_version。下架事务递增 lifecycle_version、更新状态、写状态日志与 ItemOffline Outbox；库存初始化事件沿库存域版本推进。发布快照名为 publish_snapshot_id，订单合同快照名为 order_snapshot_id，对账不能用无作用域的“snapshot ID”互相比较。
+
+| 事件 | 版本域与载荷 | 消费边界 |
+| --- | --- | --- |
+| ItemPublished | content；完整发布快照，带 prev_version 和 payload_kind=FULL | 只替换内容域字段，保留其他域的状态 |
+| ItemOffline / ItemOnline / ItemBanned | lifecycle；单调状态版本 | 即使 content 仍是 v9，也必须处理新生命周期事实 |
+| InventoryInitialized / InventoryInitFailed | inventory；单元、epoch、来源版本 | 不拿库存版本与商品发布版本比较 |
+
+事件共同包含 event_id、aggregate_id、version_domain、version、发生时间、来源与 schema_version；增量额外要求 prev_version。event_id 去重与来源版本推进同事务提交。合成文档需要整体修订号时，由唯一合成者分配，不能对各来源计数取最大值。
+
 每个投影记录业务聚合和已应用版本。完整替换快照包含该投影所需的全部字段及删除语义，可以在原子版本条件下跨过中间版本；只携带价格或名称差异的增量必须能证明其前置版本恰好是本地版本。第八版之后先收到第十版价格差异，直接应用会漏掉第九版名称变更。消费者应保存缺口，补齐缺失事件或读取有版本的权威快照；回补并发到达时同样执行版本条件。
 
 ```text
-事务伪代码，按商品标识锁定投影及其进度
-如果事件版本不高于投影版本，返回已处理
-如果是完整替换，或增量的前置版本等于投影版本：
-    在同一事务写入新投影和已应用版本
+事务伪代码，按来源/聚合/版本域锁定投影进度；先核对event_id及载荷
+如果事件版本不高于该来源同域版本，返回已处理
+如果是该域完整替换，或增量的前置版本等于同域已应用版本：
+    在同一事务仅更新该域拥有字段及其进度，登记已处理event_id
 否则：
     在同一事务登记需回补的商品、目标版本和事件
     保持当前投影版本；提交后唤醒补齐任务，持久扫描也可重新发现未完成项
@@ -870,7 +900,7 @@ COMMIT;
 
 表模型应让关键不变量同时获得数据库约束和应用逻辑的保护，按需要保留身份、版本及操作证据。建议将表分为身份表、内容表、流程表、版本表、事件表、资源表和审计表。
 
-身份表保存 `resource_tab`、`product_item_tab`、`product_spu_tab`、`product_sku_tab` 和 `product_offer_tab` 的稳定关系。身份表中的外部 ID、平台 ID 和租户键需要有明确的唯一约束；如果同一个供应商可以在不同渠道重复使用外部编码，唯一键就不能只放 `external_id`，而应放在 `supplier_id + external_id + namespace` 上。
+身份表保存 `resource_tab`、`product_item_tab`、`product_spu_tab`、`product_sku_tab` 和 `product_offer_tab` 的稳定关系。身份表中的外部 ID、平台 ID 和租户键需要有明确的唯一约束；如果同一个供应商可以在不同渠道重复使用外部编码，唯一键就不能只放 `external_id`，而应放在 `tenant_id + supplier_id + namespace + external_id` 上。
 
 内容表保存标题、描述、类目属性和规则引用。长文本可以拆到独立表，减少列表和状态更新对主表的影响；但拆分不能让读取正式商品时需要无边界地调用十几个服务。核心读模型可以在发布时物化必要字段，保留原始内容和规范化内容的关系。
 
@@ -882,7 +912,7 @@ COMMIT;
 
 | 表组 | 关键唯一键 | 关键外键 / 引用 | 典型归档策略 |
 | --- | --- | --- | --- |
-| 身份表 | 租户 + 命名空间 + 外部 ID | Resource、Item 关系 | 长期保留 |
+| 身份表 | 租户 + 供应商 + 命名空间 + 外部 ID | Resource、Item 关系 | 长期保留 |
 | 流程表 | Task ID、Item ID、版本 | Draft、Staging、QC | 完成后冷热分层 |
 | 版本表 | Item ID + publish version | Snapshot、Staging | 线上版本长期保留摘要 |
 | 事件表 | Event ID | 聚合 ID、版本 | 成功事件按保留策略归档 |
@@ -915,16 +945,16 @@ COMMIT;
 <a id="1166-库存创建补货和发布协同"></a>
 <a id="12513-库存创建补货和发布协同"></a>
 
-库存任务不能被写成商品发布事务中的同步远程调用。推荐让商品中心在本地事务内记录库存配置和发布事件，库存系统根据配置创建库存资源。库存资源创建成功后，再产生 `InventoryReady` 或 `InventoryInitialized` 事件；商品可售投影根据商品状态、销售窗口和库存状态计算。
+库存任务不能被写成商品发布事务中的同步远程调用。推荐让商品中心在本地事务内记录库存配置和发布事件，库存系统根据配置创建库存资源。库存资源创建成功后，再产生 `InventoryInitialized` 事件；商品可售投影根据商品状态、销售窗口和库存状态计算。
 
 数量制库存的补货通常是一个独立命令。运营人员提交“增加 100 件”时，系统必须记录操作原因、操作者、来源任务和幂等键，并在库存系统内用版本或 CAS 更新。券码制库存则需要先上传原始批次、做重复码和格式校验，再激活可用券码。日期和时段库存需要按照资源格处理，不能把总量库存的加减模型直接套用。
 
-库存协同要特别处理四种异常：商品发布成功但库存初始化失败，库存初始化成功但商品发布回滚，库存已经可售但商品被合规下架，商品版本已更新但库存配置尚未刷新。每一种异常都应有明确的可售结果、补偿动作和审计记录。
+库存协同要特别处理四种异常：商品发布成功但库存初始化失败，库存初始化成功但商品随后被反向发布/下架，库存已经可售但商品被合规下架，商品版本已更新但库存配置尚未刷新。每一种异常都应有明确的可售结果、补偿动作和审计记录。
 
 | 异常 | 商品中心状态 | 库存状态 | 用户可见结果 | 恢复动作 |
 | --- | --- | --- | --- | --- |
-| 发布成功、库存初始化失败 | `PUBLISHED` | `INIT_FAILED` | 不可交易或显示暂不可售 | 修复库存任务并重试 |
-| 发布回滚、库存命令已发出 | 旧版本 | 可能已创建资源 | 不允许新版本交易 | 用版本事件撤销或标记孤儿资源 |
+| 发布成功、库存初始化失败 | `PUBLISHED` | 初始化任务 `FAILED` | 不可交易或显示暂不可售 | 修复库存任务并重试 |
+| 发布已提交后反向发布、初始化仍在途 | 新的撤销决定 | 可能已创建资源 | 不允许新版本交易 | 用版本事件撤销或标记孤儿资源 |
 | 商品下架、已有预占 | `OFFLINE` | 有预占 | 新订单拒绝，存量订单按策略处理 | 按原意图查订单、支付及预占归属；合同已终止且支付不能再成功时才释放，已收款转履约或售后裁决 |
 | 配置变更、旧库存仍在售 | 新版本 | 旧资源 | 交易前校验重新确认 | 版本化迁移或人工对账 |
 
@@ -1088,8 +1118,7 @@ QC 通过后，发布协调器生成 `PublishCommand`：
 
 ```json
 {
-  "command_id": "cmd-publish-77",
-  "idempotency_key": "supplier-17:H-88921-R-03:version-5",
+  "operation_id": "supplier-17:H-88921-R-03:version-5",
   "staging_id": "staging-502",
   "content_version": 5,
   "item_id": null,
@@ -1108,7 +1137,7 @@ QC 通过后，发布协调器生成 `PublishCommand`：
 
 库存协调器消费 `ItemPublished`，读取商品中心的库存配置。对于酒店房型，库存配置说明它按入住日期、房型和人数管理资源格；协调器创建未来九十天的资源格或向供应商申请可查询的外部资源引用。
 
-初始化任务使用 `inventory_batch_id`，每个日期格有自己的 Task Item。某一天供应商返回超时，不应让九十天全部失败；该日期标记为 `INIT_RETRYING`，其他成功日期可以进入 `AVAILABLE`。可售投影计算的是“商品状态 + 销售窗口 + 资源状态”的组合，而不是简单复制库存数量。
+初始化任务使用 `inventory_batch_id`，每个日期格有自己的 Task Item。某一天供应商返回超时，不应让九十天全部失败；该初始化任务项标记为 `RETRYING`，其他任务项可为 `SUCCEEDED`；对应库存单元仍按 CREATED/READY/ACTIVE 推进，可用桶称 available。可售投影计算的是“商品状态 + 销售窗口 + 资源状态”的组合，而不是简单复制库存数量。
 
 图 12-10：商品中心提交发布版本后，库存系统按日期初始化资源，搜索索引按版本与资源就绪事实投影。交易侧还需校验商品并预占所需日期的库存。
 
@@ -1128,8 +1157,8 @@ sequenceDiagram
     P-->>S: item_id + publish_version
     P-->>I: ItemPublished(version=1)
     I->>I: 创建日期资源与库存任务
-    I-->>P: InventoryReady 或 InventoryInitFailed
-    P-->>X: ItemPublished + InventoryReady
+    I-->>P: InventoryInitialized 或 InventoryInitFailed
+    P-->>X: ItemPublished + InventoryInitialized
     X->>X: 版本检查与索引投影
     T->>P: 交易前商品校验
     T->>I: 交易前库存预占
@@ -1270,7 +1299,7 @@ flowchart LR
 
 第三阶段是影子投影。新模型接收旧系统变更或历史快照，但暂时不成为交易权威。比较旧读模型和新读模型的标题、类目、可售状态、价格引用和库存配置，差异进入对账队列。对于允许差异的字段，如排序标签或搜索分词，可以建立容忍规则；对于交易字段，必须人工确认。
 
-第四阶段是分域切换。先切换详情查询，再切换搜索投影，然后切换供给写入口，最后切换交易前校验。每次切换都要有回滚开关、双读对比、版本指标和明确的停止条件。不要把所有领域在同一个发布窗口中切换，否则出现差异时无法判断是商品、库存、搜索还是订单适配造成。
+第四阶段是分域切换。先灰度详情查询和搜索投影，再让交易前校验读取新权威或接入可证明的同步门闩，最后切换供给权威写入口。每次切换都要有回滚开关、双读对比、版本指标和明确的停止条件。不要把所有领域在同一个发布窗口中切换，否则出现差异时无法判断是商品、库存、搜索还是订单适配造成。
 
 | 迁移对象 | 迁移策略 | 关键校验 | 回滚方式 |
 | --- | --- | --- | --- |

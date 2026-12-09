@@ -97,6 +97,16 @@
 | 退款在途占款 | Pending-refund allocation | 已受理但未确证终结的退款仍占用可退额度；未知不是释放额度的依据。 | [第 16 章](../part02/16-ecommerce-order-fulfillment.md) | [第 16 章](../part02/16-ecommerce-order-fulfillment.md) |
 | 报价分摊 | Price allocation | 将成交优惠按约定规则分配到订单行和单位，退款沿历史分摊解释，不能重新试算替代。 | [第 11 章](../part02/11-ecommerce-overview.md) | [第 14 章](../part02/14-marketing-pricing-system.md) |
 
+## 跨章协议的权威位置
+
+| 对象 | 完整协议 | 阅读时需要区分的边界 |
+| --- | --- | --- |
+| 交易意图、创单与绑定 | [第 16 章交易协议](../part02/16-ecommerce-order-fulfillment.md#transaction-contract) | 受理不等于创单，创单不等于资源绑定或可支付 |
+| 预占、终结与截止 | [第 5 章可靠写入](../part01/05-reliable-write-invariants.md)、[第 13 章库存](../part02/13-inventory-system.md) | 资源单元、预占、券码分别有状态；重试尝试号不是业务轮次 |
+| 商品发布与读模型 | [第 12 章版本化投影](../part02/12-product-center-supply-governance.md#1254-版本驱动的投影) | 发布内容、生命周期与库存就绪在各自来源版本内比较 |
+| 调度任务与执行 | [第 8 章执行契约](../part01/08-task-scheduling-reliable-execution.md) | Task、Run、Shard、Item 分别拥有状态，修复 Run 不重建已成功副作用 |
+| 报价与退款额度 | [第 14 章计价](../part02/14-marketing-pricing-system.md)、[第 16 章退款](../part02/16-ecommerce-order-fulfillment.md#1529-退款状态与逆向交易) | 报价准入有效期、订单合同金额、商品/费用退款额度分别定义 |
+
 ## 参考资料
 
 <a id="ref-1"></a>[1] Werner Vogels，[Eventually Consistent - Revisited](https://www.allthingsdistributed.com/2008/12/eventually_consistent.html)，2008。用于最终一致性与不一致窗口的概念边界；本书的告警、修复和人工接管要求是工程推导。

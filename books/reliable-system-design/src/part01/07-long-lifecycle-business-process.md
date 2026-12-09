@@ -210,10 +210,10 @@ flowchart LR
 
 | 状态机 | 所有者 | 状态示例 | 允许推进的主体 |
 | --- | --- | --- | --- |
-| Draft | 供给平台 / 商品写侧 | `DRAFT`、`SUBMITTED`、`WITHDRAWN` | 创建者、编辑者、供给服务 |
-| Staging | 商品写侧或发布协调域 | `FROZEN`、`READY`、`MERGED`、`EXPIRED` | 发布协调器 |
+| Draft | 商品写侧；供给提供入口 | `DRAFT`、`SUBMITTED`、`WITHDRAWN` | 创建者、编辑者、供给服务 |
+| Staging | 商品写侧 | `FROZEN`、`READY`、`MERGED`、`EXPIRED` | 发布协调器 |
 | QC | 质量与风险治理域 | `PENDING`、`PASSED`、`REJECTED`、`REVIEWING` | 规则引擎、审核员 |
-| Task | 任务平台 | `QUEUED`、`RUNNING`、`PAUSED`、`SUCCEEDED`、`FAILED` | Task Worker、管理员 |
+| Task | 任务平台 | `QUEUED`、`RUNNING`、`PARTIAL_SUCCESS`、`SUCCEEDED`、`FAILED` | Task Worker、管理员 |
 | Task Item | 任务平台 | `PENDING`、`PROCESSING`、`SUCCEEDED`、`FAILED` | Item Worker |
 | Item | 商品中心 | `PUBLISHED`、`ONLINE`、`OFFLINE`、`ENDED`、`BANNED` | 商品中心命令 |
 | Sellability | 商品 / 库存 / 交易协同 | `SELLABLE`、`SOLD_OUT`、`NOT_IN_WINDOW` | 交易前校验和库存域 |
@@ -397,21 +397,20 @@ flowchart LR
 ```text
 CREATED
   → PENDING_PAYMENT
-  → PAYMENT_CONFIRMED
-  → FULFILLMENT_PENDING
+  → PAID
   → FULFILLING
+  → SHIPPED
   → DELIVERED
-  → COMPLETED
 ```
 
 另外存在取消和售后分支：
 
 ```text
 PENDING_PAYMENT ──用户取消/支付超时──► CLOSING ──关闭义务完成或已依约移交──► CLOSED
-PAYMENT_CONFIRMED ──申请售后──► AFTER_SALE_PROCESSING ──退款/换货──► COMPLETED 或 CLOSED
+PAID ──申请退款──► REFUNDING；履约与售后单独推进，不覆盖原交付事实
 ```
 
-正常链路中，订单服务先在本地事务里创建订单和本域的支付意图，写入 `PENDING_PAYMENT`，并记录支付截止时间。订单服务不应该在 HTTP 请求里等待支付成功。支付服务受理请求后，以支付单号和客户端幂等键保证重复提交不会产生第二笔扣款；成功后写入支付权威事实，并通过 Outbox 或可靠消息传播 `PaymentSucceeded`。支付服务的 Outbox 将本地支付事实与待发通知一并提交，但消息 relay 仍可能重复发送，消费者仍需要幂等。[[10]](#ref-10)[[11]](#ref-11)[[8]](#ref-8)
+正常链路中，订单服务先在本地事务里创建订单和绑定 Outbox，进入 `RESOURCE_PREPARING`；必要 Bind 完成后写入 `PENDING_PAYMENT`，由支付域创建其权威支付意图，并记录支付截止时间。订单服务不应该在 HTTP 请求里等待支付成功。支付服务受理请求后，以支付单号和客户端幂等键保证重复提交不会产生第二笔扣款；成功后写入支付权威事实，并通过 Outbox 或可靠消息传播 `PaymentSucceeded`。支付服务的 Outbox 将本地支付事实与待发通知一并提交，但消息 relay 仍可能重复发送，消费者仍需要幂等。[[10]](#ref-10)[[11]](#ref-11)[[8]](#ref-8)
 
 订单消费者收到 `PaymentSucceeded` 时，先检查支付单号、金额、币种、支付状态和订单当前版本，再执行订单状态迁移。迁移成功后，订单服务可以发起履约单创建；履约单创建本身又可能是一个由第 6 章讨论的局部大事务。订单完成支付，并不意味着履约、开票、通知和推荐投影都同步完成，它只表示订单域的支付事实已经确认。
 
@@ -421,7 +420,7 @@ PAYMENT_CONFIRMED ──申请售后──► AFTER_SALE_PROCESSING ──退款
 2. 状态机以条件更新竞争 `PENDING_PAYMENT` 的版本。
 3. 先成功的命令获得状态迁移权，另一个命令读取新的权威状态。
 4. 如果支付成功先落库，取消命令不能直接关闭订单，而要进入“支付后取消”的业务规则；如果取消先落库，支付回调需要查询渠道或根据支付事实决定是否触发退款。
-5. 任何外部结果未知，都进入 `PAYMENT_UNKNOWN`、`CLOSING` 或人工复核，而不是用超时猜测结果。
+5. 任何外部结果未知，都进入 原订单状态配合支付未决标记、`CLOSING` 或人工复核，而不是用超时猜测结果。
 
 这里没有一个脱离业务的“绝对正确顺序”。电商订单可能规定“支付成功优先，取消需要退款”；票务系统可能规定“座位过期优先，迟到支付自动退款”；金融业务则可能要求进入人工复核。技术实现只能确保竞态被显式记录、只允许合法迁移，并把每种选择绑定到业务规则版本。
 
@@ -439,20 +438,13 @@ PAYMENT_CONFIRMED ──申请售后──► AFTER_SALE_PROCESSING ──退款
 商品生命周期更适合说明人工任务和流程定义版本：
 
 ```text
-DRAFT
-  → SUBMITTED
-  → UNDER_REVIEW
-  → APPROVED
-  → PUBLISHING
-  → PUBLISHED
+Draft: DRAFT -> SUBMITTED；撤回为 WITHDRAWN
+Staging: FROZEN -> READY -> MERGED；失效为 EXPIRED
+QC: PENDING -> PASSED / REJECTED；新审核轮次为 REVIEWING
+Item: PUBLISHED -> ONLINE -> OFFLINE；BANNED、ENDED由独立授权命令进入
 ```
 
-拒绝和下线分支如下：
-
-```text
-UNDER_REVIEW ──资料不足/规则不符──► REJECTED ──补件重提──► UNDER_REVIEW
-PUBLISHED ──违规/商家下架──► UNPUBLISHED ──重新审核──► UNDER_REVIEW
-```
+以上分别由供给、商品写侧与审核所有者推进，箭头不能跨对象拼成一个 Item 枚举。QC 拒绝后补件产生新的冻结候选与审核轮次；Item 下架后重新上线必须通过商品命令与可售守卫，不把正式商品退回 Draft。
 
 商家编辑草稿可以持续几天，系统不需要为它创建一个长期占用线程的执行任务。提交时生成一次流程实例和版本快照；审核员看到的是该版本对应的资料、规则命中原因和证据链接。审核通过只使本轮候选进入待发布。商品中心执行发布命令时，重新校验冻结候选、审核依据和当前正式基线；若基线已被其他发布推进，返回冲突，原正式版本继续对外生效。校验通过后，商品中心在本地事务内提交新正式版本、当前指针与发布事件的 Outbox。搜索、推荐、详情和运营活动收到该发布事实后更新各自的投影。主数据是权威事实，索引和缓存是可重建投影；投影延迟需要被监控，但不应该让流程引擎把所有下游都当成同一个原子事务。
 

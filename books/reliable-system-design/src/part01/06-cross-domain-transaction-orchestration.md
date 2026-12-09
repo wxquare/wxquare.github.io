@@ -102,6 +102,8 @@ erDiagram
  STEP }o--|| PARTICIPANT : queries
 ```
 
+图6-1是逻辑关系：ATTEMPT、COMPENSATION 与 PARTICIPANT 可实现为步骤的追加记录、审计字段或参与方目录，不宣称下面四类记录就是完整物理 DDL。实例应明确查询键与归属；若拆表也不改变事务和步骤账本的协调器所有权。
+
 大事务设计的起点不是“先选 Saga 框架”，而是先定义一个可以被持久化、查询、重试和审计的业务动作模型。
 
 <a id="431-业务动作事务单和步骤账本"></a>
@@ -147,6 +149,7 @@ RUNNING
   -> UNKNOWN
   -> COMPENSATING
   -> SUCCEEDED
+  -> REJECTED
 
 UNKNOWN
   -> RUNNING
@@ -176,7 +179,9 @@ COMPENSATING
 | `outbox_event` | 事件 ID、业务主键、版本、投递状态、重试时间 | 本地事实提交后应该发出的事件是否可重放？ |
 | `operation_audit` | 操作者、动作、前后状态、原因、时间 | 谁在什么依据下推进或修复了状态？ |
 
-事务单和步骤账本必须有明确的所有者。协调器可以负责事务单和步骤推进，库存服务负责库存事实，营销服务负责权益事实，订单服务负责订单事实。不要让协调器为了“方便查询”直接修改库存服务的状态字段。
+事务单和步骤账本必须有明确的所有者。协调器可以负责事务单和步骤推进，库存服务负责库存事实，营销服务负责权益事实，订单服务负责订单事实。不要让协调器为了“方便查询”直接修改库存服务的状态字段。 协调器步骤记录不与远端订单表共享一个本地事务；订单域同事务写自己的操作结果和 Outbox，再由协调器查询/消费推进步骤。进入 COMPENSATING 以前必须取得禁止正向继续的持久决定；仅仅查单未找到或返回超时仍是 UNKNOWN。没有已生效步骤的明确拒绝可直接 REJECTED；待对账是 UNKNOWN 的处置类别，不另造含义漂移的终态。
+
+业务轮次由原意图所有者在新授权时分配并持久化，同一命令重试、协调者接管或修复 Run 均复用它。需求行区分同一订单下的多个资源需求，不能只靠资源 ID 去重。
 
 <a id="435-幂等键的作用域"></a>
 ### 6.2.5 幂等键的作用域
@@ -185,9 +190,9 @@ COMPENSATING
 
 ```text
 业务意图键 = client_request_id + user_id + action_type
-步骤执行键 = transaction_id + step_name + resource_id
-补偿执行键 = transaction_id + compensate_step_name + resource_id
-外部业务请求号 = service_name + transaction_id + step_name + resource_id
+步骤执行键 = transaction_id + demand_line_id + business_generation + step_name + resource_id
+补偿执行键 = transaction_id + demand_line_id + business_generation + compensate_step_name + resource_id
+外部业务请求号 = service_name + transaction_id + demand_line_id + business_generation + step_name + resource_id
 调用尝试号 = 外部业务请求号 + attempt_number
 ```
 
@@ -324,7 +329,7 @@ Outbox 解决的是“本地事实如何可靠产生事件”，没有解决：
 ```text
 BEGIN
   update order status
-  insert transaction_step
+  insert participant_operation_result  # 订单域本地操作结果，不是协调器步骤表
   insert outbox_event
 COMMIT
 
@@ -470,11 +475,12 @@ stateDiagram-v2
  [*] --> RUNNING
  RUNNING --> SUCCEEDED: 所需事实确认
  RUNNING --> UNKNOWN: 外部结果未明
+ RUNNING --> REJECTED: 未发生副作用且明确拒绝
  UNKNOWN --> RUNNING: 查询确认已执行
  UNKNOWN --> COMPENSATING: 已知业务拒绝且前序需回收
- UNKNOWN --> MANUAL: 超过安全查询窗口
+ UNKNOWN --> MANUAL_REVIEW: 超过安全查询窗口
  COMPENSATING --> COMPENSATED: 补偿事实确认
- COMPENSATING --> MANUAL: 无法安全自动收敛
+ COMPENSATING --> MANUAL_REVIEW: 无法安全自动收敛
 ```
 
 最危险的工程错误，是把所有失败都理解成“再试一次”。不同失败对应完全不同的动作。
@@ -646,6 +652,8 @@ sequenceDiagram
 <a id="463-步骤账本示例"></a>
 ### 6.6.3 步骤账本示例
 
+表中 tx:* 是包含需求行、资源与授权轮次的完整步骤键的缩写，不能省略这些判重维度。对“返回可支付订单”的默认契约，创单成功还需订单域接管并核实必要 Bind；未完成时返回原订单资源准备中，不把订单号存在等同可支付。
+
 | 顺序 | 步骤 | 幂等键 | 成功判据 | 补偿动作 | 失败后的去向 |
 | --- | --- | --- | --- | --- | --- |
 | 1 | 校验价格与资格 | `tx:validate` | 快照版本有效 | 无副作用 | 明确拒绝 |
@@ -669,7 +677,7 @@ sequenceDiagram
 | 重复请求 | 可能是同一业务意图 | 按事务单和幂等键返回第一次结果 | 创建第二笔订单 | 吸收重复 |
 | 迟到回调 | 当前状态可能已取消或补偿 | 校验版本和权威状态，必要时生成退款 | 用最后消息覆盖当前状态 | 维持现状或人工 |
 
-库存成功、订单失败时，事务单转为 `COMPENSATING`，先按 `tx:order` 查询订单；确认创建意图已封闭或不可能再生效后，以补偿派生键释放库存，释放未知则进入补偿队列。若订单其实已创建，协调者必须恢复订单事实，不能释放库存后再把订单标成失败。
+库存成功、创单结果未知时，事务单保持 `UNKNOWN` 并按 `tx:order` 查询订单；确认创建意图已封闭或不可能再生效后，才转 `COMPENSATING` 并以补偿派生键释放库存，释放未知则进入补偿队列。若订单其实已创建，协调者必须恢复订单事实，不能释放库存后再把订单标成失败。
 
 优惠或支付结果未知时，都遵循“记录未知—查询—同键重试—对账 / 人工”的顺序。是否允许订单继续，取决于价格承诺和资损风险，而不是技术框架。本例要求支付上下文在值班查单时可独立查询。若某参与方只支持同键重投并返回原决定，重投可以安全，但无法在不发出写请求的情况下独立查证；接入时应说明这一运维限制。
 
