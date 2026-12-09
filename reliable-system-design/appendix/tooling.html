@@ -35,7 +35,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-33a6339f.js";
+            window.path_to_searchindex_js = "../searchindex-c437070a.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-cb078a04.js"></script>
@@ -194,11 +194,14 @@ mdbook build books/reliable-system-design
 <h2 id="mermaid-与构建验证"><a class="header" href="#mermaid-与构建验证">Mermaid 与构建验证</a></h2>
 <p><code>book.toml</code> 的 <code>[preprocessor.mermaid]</code> 调用 <code>python3 ../../tools/mermaid-preprocessor.py</code>，把 Mermaid 围栏转成 HTML 容器。<code>additional-js</code> 再加载书稿目录中的 <code>mermaid.min.js</code> 和 <code>mermaid-init.js</code>，由浏览器渲染。预处理命令的相对路径按书稿根目录解释。</p>
 <p>mdBook 构建成功只能证明 HTML 生成成功，不能代替浏览器里的 Mermaid 验证。若页面显示原始 Mermaid 代码，检查 Python 和预处理器是否可用；若容器已生成但图为空，检查脚本加载、浏览器错误与图形语法。配置允许预处理器可选执行，因此不能忽略构建日志中的预处理警告。</p>
-<p>章节检查器会提示首个二级标题前缺少带正文的「本章结论」或「一页结论」引用块、缺少清单或反模式标题、代码围栏未标语言，以及核心正文字数距该章下限不足 500 字。引用块可写作 <code>&gt; **本章结论**：先持久化业务事实，再确认处理结果。</code>。这些提示出现在 JSON 的 <code>warnings</code> 中，单独出现时命令返回 0。标题关键词只帮助定位评审材料，内容是否可执行、反例能否推翻错误假设，仍须结合正文判断。</p>
+<p>章节检查器将两项确定格式作为错误：首个二级标题前缺少带可见正文的「本章结论」或「一页结论」引用块，以及代码围栏未标语言。引用块可写作 <code>&gt; **本章结论**：先持久化业务事实，再确认处理结果。</code>，纯文本围栏使用 <code>text</code>。这些错误进入 JSON 的 <code>errors</code>，命令返回非零。清单、反模式、表格、ADR 的启发式检查，以及核心字数距下限不足 500 字的提示，仍进入 <code>warnings</code>，单独出现时返回 0；标题关键词不能证明内容可执行或技术判断正确。</p>
 <p>修改校验器时执行：</p>
 <pre><code class="language-bash">python3 -I -m unittest discover -s tools -p 'test_check_reliable_system_design.py' -v
 </code></pre>
 <p>发布前还需按仓库 <code>AGENTS.md</code> 执行站点测试、两本书的构建与生成链接检查。书稿源码、图表与静态资源是构建输入，生成目录不作为另一份正文维护。</p>
+<h2 id="代码样例验证"><a class="header" href="#代码样例验证">代码样例验证</a></h2>
+<p>样例验证直接提取活动章节的代码围栏，不维护第二份 SQL 或 Lua。<code>npm run check:reliable-system-design:examples</code> 严格解析完整 JSON，并确认库存章待验证 DDL 和 Lua 存在；加 <code>-- --integration</code> 后，在专用 MySQL、Redis 实例执行建表、约束与预占行为用例。具体环境配置和覆盖范围见仓库中的 <code>books/reliable-system-design/labs/README.md</code>。CI 使用 MySQL 8.0.44 与 Redis 7.0.8；本轮本地验证使用 MySQL 8.0.24 与 Redis 7.0.8，未把本地通过等同于已经完成托管运行。</p>
+<p>测试区分完整代码与需要应用上下文的片段：DDL 验证建表、日期唯一性与负数约束；Lua 验证语法、正常预占、幂等重放及拒绝分支不写入。SQL 事务片段和 Go 教学骨架不作为独立程序编译。单实例检查不能证明 Redis Cluster 故障恢复、跨系统原子提交或生产环境性能。</p>
 
                     </main>
 

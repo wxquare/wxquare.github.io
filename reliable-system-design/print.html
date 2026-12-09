@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-33a6339f.js";
+            window.path_to_searchindex_js = "searchindex-c437070a.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-cb078a04.js"></script>
@@ -892,7 +892,7 @@ Relay 可靠投递事件（允许至少一次）
 <h3 id="领域建模内部结构与读写分离"><a class="header" href="#领域建模内部结构与读写分离">领域建模、内部结构与读写分离</a></h3>
 <ol start="10">
 <li>
-<p><a id="ref-10"></a> Brown S. <a href="https://c4model.com/">The C4 Model for Visualising Software Architecture</a>[EB/OL]. 重点参考 <a href="https://c4model.com/diagrams">diagram levels</a> 与 <a href="https://c4model.com/diagrams/checklist">review checklist</a>，按受众选择必要视图。</p>
+<p><a id="ref-10"></a> Brown S. <a href="https://c4model.com/">The C4 Model for Visualising Software Architecture</a>[EB/OL]. 重点参考 <a href="https://c4model.com/diagrams">diagram levels</a>（核验日期：2026-12-09；按受众选择有价值的视图层次） 与 <a href="https://c4model.com/diagrams/checklist">review checklist</a>，按受众选择必要视图。</p>
 </li>
 <li>
 <p><a id="ref-11"></a> Clements P, Bachmann F, Bass L, et al. <a href="https://www.informit.com/store/documenting-software-architectures-views-and-beyond-9780132488594"><em>Documenting Software Architectures: Views and Beyond</em></a>[M]. 2nd ed. Addison-Wesley Professional, 2010（出版社标注版权年为 2011）. 适合系统学习架构文档的视图、受众与记录方式。</p>
@@ -916,13 +916,13 @@ Relay 可靠投递事件（允许至少一次）
 <p><a id="ref-16"></a> Carnegie Mellon Software Engineering Institute. <a href="https://www.sei.cmu.edu/library/architecture-tradeoff-analysis-method-collection/">Architecture Tradeoff Analysis Method Collection</a>[EB/OL]. SEI. 用于质量属性场景、敏感点、权衡点和风险分析。</p>
 </li>
 <li>
-<p><a id="ref-17"></a> Google. <a href="https://google.github.io/eng-practices/review/">Engineering Practices: Code Review Guide</a>[EB/OL]. 重点参考 <a href="https://google.github.io/eng-practices/review/reviewer/looking-for.html">What to look for in a code review</a>，将设计、正确性、测试和可维护性纳入日常评审。</p>
+<p><a id="ref-17"></a> Google. <a href="https://google.github.io/eng-practices/review/">Engineering Practices: Code Review Guide</a>[EB/OL]. 重点参考 <a href="https://google.github.io/eng-practices/review/reviewer/looking-for.html">What to look for in a code review</a>（核验日期：2026-12-09；设计、正确性与测试评审项），将设计、正确性、测试和可维护性纳入日常评审。</p>
 </li>
 <li>
 <p><a id="ref-18"></a> Fowler M. <a href="https://martinfowler.com/bliki/CQRS.html">CQRS</a>[EB/OL]. 2011. 说明读写模型分离的价值与额外复杂度，适合作为 CQRS 选型的反过度设计提醒。</p>
 </li>
 <li>
-<p><a id="ref-19"></a> Richardson C. <a href="https://microservices.io/patterns/data/saga.html">Saga</a>；<a href="https://microservices.io/patterns/data/transactional-outbox">Transactional Outbox</a>[EB/OL]. <em>Microservices Patterns</em>. 用于理解跨服务本地事务、补偿、可靠发布和幂等消费的关系。 另见<a href="https://microservices.io/patterns/communication-style/idempotent-consumer.html">Chris Richardson，Idempotent Consumer</a>。</p>
+<p><a id="ref-19"></a> Richardson C. <a href="https://microservices.io/patterns/data/saga.html">Saga</a>（核验日期：2026-12-09；本地事务序列及失败后的补偿）；<a href="https://microservices.io/patterns/data/transactional-outbox">Transactional Outbox</a>（核验日期：2026-12-09；业务与Outbox同事务、Relay重复投递及消费幂等）[EB/OL]. <em>Microservices Patterns</em>. 用于理解跨服务本地事务、补偿、可靠发布和幂等消费的关系。 另见<a href="https://microservices.io/patterns/communication-style/idempotent-consumer.html">Chris Richardson，Idempotent Consumer</a>。</p>
 </li>
 </ol>
 <div style="break-before: page; page-break-before: always;"></div>
@@ -934,7 +934,7 @@ Relay 可靠投递事件（允许至少一次）
 <p>本章的 Go 代码采用 Go 1.20 及以上的常用语法，各段聚焦一个评审问题。协议类型、导入、驱动与依赖注入按段落省略，同名类型对应重构的不同阶段。标注为伪代码的流程用于核对事务和恢复顺序。</p>
 <h2 id="21-问题定义架构在代码中失真"><a class="header" href="#21-问题定义架构在代码中失真">2.1 问题定义：架构在代码中失真</a></h2>
 <h3 id="211-架构不是画出来的是提交出来的"><a class="header" href="#211-架构不是画出来的是提交出来的">2.1.1 架构不是画出来的，是提交出来的</a></h3>
-<p>系统设计常常失败，不是因为没人知道应该分层、隔离依赖、控制一致性，而是因为这些原则没有被持续写进代码。架构图表达的是目标形态，代码库体现的才是真实形态。</p>
+<p>系统设计中的分层、依赖隔离和一致性原则，需要落实到持续的代码变更中。团队即使认同这些原则，也可能在提交和评审中逐渐偏离它们。架构图表达目标形态，代码库则提供检查实际边界的依据。</p>
 <p>如果一个团队长期容忍下面这些现象，再好的技术方案也会被慢慢掏空：</p>
 <ul>
 <li>Handler 直接拼 SQL；</li>
@@ -942,7 +942,7 @@ Relay 可靠投递事件（允许至少一次）
 <li>“临时”分支逻辑逐步堆成主流程；</li>
 <li>为了赶需求，把异常处理、超时控制、回滚语义留给“后面补”。</li>
 </ul>
-<p>时间一长，团队面对的就不再是“如何实现新需求”，而是“改一行为什么会炸三处”。这类问题本质上不是功能问题，而是<strong>代码结构已经不再承载架构意图</strong>。</p>
+<p>时间一长，一次局部需求也可能牵动多个模块，团队需要反复排查“改一行为什么会炸三处”。此时应检查<strong>代码结构能否继续承载架构意图</strong>，找到变化跨越边界的位置。</p>
 <h3 id="212-代码质量差的真实代价"><a class="header" href="#212-代码质量差的真实代价">2.1.2 代码质量差的真实代价</a></h3>
 <p>很多人把代码质量理解成审美问题，仿佛只是“优雅不优雅”。但对业务系统来说，代码质量的代价非常具体：</p>
 <div class="table-wrapper">
@@ -978,7 +978,7 @@ flowchart LR
 	E --&gt; A
 </pre>
 
-<p>这条闭环里，编码和 Review 不是末端动作，而是把设计变成现实、再把现实反馈给设计的关键环节。</p>
+<p>在这条闭环里，编码将设计落到具体依赖与状态变化，Review 再根据实现证据检验设计。发现原有边界无法承载需求时，评审结果应反馈到设计决策中。</p>
 <h3 id="214-ai-辅助编码时代的架构防守"><a class="header" href="#214-ai-辅助编码时代的架构防守">2.1.4 AI 辅助编码时代的架构防守</a></h3>
 <p>AI 辅助编码改变的是代码生产速度，不是业务约束本身。它很擅长生成重复性高、局部上下文充分的代码，例如请求对象、数据访问适配器、序列化逻辑和测试样板；但它很难仅凭一个函数或一个文件判断以下问题：</p>
 <ul>
@@ -1016,7 +1016,7 @@ flowchart TB
 
 <h3 id="221-职责归属与用例编排"><a class="header" href="#221-职责归属与用例编排">2.2.1 职责归属与用例编排</a></h3>
 <p><a id="221-先问职责再写函数"></a>
-很多坏代码并不是因为工程师不会写，而是因为下笔前没先回答一个问题：<strong>这段代码到底属于哪一层、承担什么职责。</strong></p>
+落笔前应先回答：<strong>这段代码属于哪一层、承担什么职责。</strong> 如果归属尚未确定，即使用熟悉的语法和框架实现，业务规则也容易进入不合适的位置，后续变化便需要跨层修改。</p>
 <p>以电商下单为例，至少有几类不同职责：</p>
 <ul>
 <li>Handler：接收请求、参数绑定、鉴权、返回协议；</li>
@@ -1379,7 +1379,7 @@ func (s *ProductService) CreateProduct(ctx context.Context, req *dto.CreateProdu
 <h3 id="235-小步提交与可逆变更"><a class="header" href="#235-小步提交与可逆变更">2.3.5 小步提交与可逆变更</a></h3>
 <p><a id="245-小步提交优于大爆炸提交"></a>
 <a id="235-小步提交优于大爆炸提交"></a>
-许多 Review 效率低，不是 Reviewer 不负责，而是提交本身已经不可评审。一个同时包含“重命名、重构、修 bug、加新功能、顺手格式化全目录”的 PR，几乎不可能被认真看完。</p>
+提交范围会直接影响 Review 的有效性。一个 PR 同时包含重命名、重构、修 bug、新功能和全目录格式化时，评审者很难把行为变化与机械变化对应起来，也难以定位需要重点验证的风险。</p>
 <p>高质量提交通常有三个特征：</p>
 <ul>
 <li>主题单一：一个 PR 只解决一类问题；</li>
@@ -1424,7 +1424,7 @@ flowchart LR
 <li>先把边界收口，让调用关系清楚，职责归属明确。</li>
 <li>沿着收拢后的边界，逐步替换内部实现。</li>
 </ol>
-<p>换句话说，重构优先级往往不是“把代码写得更优雅”，而是“让未来的改动先有一个正确的落点”。</p>
+<p>据此安排重构优先级时，应先为即将发生的变化建立清晰落点：哪一层协调流程、哪个对象维护规则、哪个适配器接触外部副作用。后续需求才能沿既定边界推进。</p>
 <p><a id="233-小步重构的常用路径"></a></p>
 <h3 id="243-小步重构的常用路径"><a class="header" href="#243-小步重构的常用路径">2.4.3 小步重构的常用路径</a></h3>
 <p>对线上系统来说，最有价值的不是理想化重构，而是能在真实交付节奏里落地的重构路径。下面几种方式最常见，也最实用：</p>
@@ -2643,7 +2643,7 @@ sequenceDiagram
 <p><a id="ref-11-1"></a> 周志明. <a href="https://icyfenix.cn/architect-perspective/general-architecture/transaction/distributed.html">《凤凰架构：构建可靠的大型分布式系统》：分布式事务</a>. 凤凰架构，2022。</p>
 </li>
 <li>
-<p><a id="ref-12-1"></a> Richardson C. <a href="https://microservices.io/patterns/data/transactional-outbox">Pattern: Transactional outbox</a>. <em>Microservices Patterns</em> companion site.</p>
+<p><a id="ref-12-1"></a> Richardson C. <a href="https://microservices.io/patterns/data/transactional-outbox">Pattern: Transactional outbox</a>（核验日期：2026-12-09；业务与Outbox同事务、Relay重复投递及消费幂等）. <em>Microservices Patterns</em> companion site.</p>
 </li>
 <li>
 <p><a id="ref-13-1"></a> Amazon Web Services. <a href="https://docs.aws.amazon.com/zh_cn/prescriptive-guidance/latest/cloud-design-patterns/transactional-outbox.html">事务性发件箱模式</a>. AWS Prescriptive Guidance 中文文档。</p>
@@ -2652,10 +2652,10 @@ sequenceDiagram
 <p><a id="ref-14-1"></a> <a href="https://principlesofchaos.org/">Principles of Chaos Engineering，实验步骤与 Minimize Blast Radius</a>。</p>
 </li>
 <li>
-<p><a id="ref-15-1"></a> Google SRE，<a href="https://sre.google/sre-book/postmortem-culture/">Postmortem Culture: Learning from Failure</a>；John Graham-Cumming，<a href="https://blog.cloudflare.com/details-of-the-cloudflare-outage-on-july-2-2019/">Details of the Cloudflare outage on July 2, 2019</a>，2019-07-12。</p>
+<p><a id="ref-15-1"></a> Google SRE，<a href="https://sre.google/sre-book/postmortem-culture/">Postmortem Culture: Learning from Failure</a>；John Graham-Cumming，<a href="https://blog.cloudflare.com/details-of-the-cloudflare-outage-on-july-2-2019/">Details of the Cloudflare outage on July 2, 2019</a>（核验日期：2026-12-09；UTC时间线、27分钟中断与防护恢复的区别），2019-07-12。</p>
 </li>
 <li>
-<p><a id="ref-16-1"></a> Richardson C. <a href="https://microservices.io/patterns/data/saga.html">Pattern: Saga</a>. <em>Microservices Patterns</em> companion site.</p>
+<p><a id="ref-16-1"></a> Richardson C. <a href="https://microservices.io/patterns/data/saga.html">Pattern: Saga</a>（核验日期：2026-12-09；本地事务序列及失败后的补偿）. <em>Microservices Patterns</em> companion site.</p>
 </li>
 <li>
 <p><a id="ref-17-1"></a> 美团技术团队. <a href="https://tech.meituan.com/2018/03/21/balance-accounts.html">美团配送资金安全治理之对账体系建设</a>. 美团技术团队，2018。</p>
@@ -3179,16 +3179,16 @@ flowchart TD
 <h2 id="49-参考资料"><a class="header" href="#49-参考资料">4.9 参考资料</a></h2>
 <ol>
 <li>
-<p><a id="ref-1-3"></a> JSON Schema Organization, <em>JSON Schema Specification</em>, Draft 2020-12, <a href="https://json-schema.org/specification">原始资料</a>.</p>
+<p><a id="ref-1-3"></a> JSON Schema Organization, <em>JSON Schema Specification</em>, Draft 2020-12, <a href="https://json-schema.org/specification">原始资料</a>（核验日期：2026-12-09；Draft 2020-12；required另按该版Validation规范核对）.</p>
 </li>
 <li>
-<p><a id="ref-2-3"></a> OpenAPI Initiative, <em>OpenAPI Specification 3.1.0</em>, <a href="https://spec.openapis.org/oas/v3.1.0.html">原始资料</a>.</p>
+<p><a id="ref-2-3"></a> OpenAPI Initiative, <em>OpenAPI Specification 3.1.0</em>, <a href="https://spec.openapis.org/oas/v3.1.0.html">原始资料</a>（核验日期：2026-12-09；3.1.0固定版；响应对象与状态码定义）.</p>
 </li>
 <li>
-<p><a id="ref-3-3"></a> Oracle, <em>MySQL 8.4 Reference Manual</em>, “How to Minimize and Handle Deadlocks”, <a href="https://dev.mysql.com/doc/refman/8.4/en/innodb-deadlocks-handling.html">原始资料</a>。</p>
+<p><a id="ref-3-3"></a> Oracle, <em>MySQL 8.4 Reference Manual</em>, “How to Minimize and Handle Deadlocks”, <a href="https://dev.mysql.com/doc/refman/8.4/en/innodb-deadlocks-handling.html">原始资料</a>（核验日期：2026-12-09；按<a href="https://docs.oracle.com/cd/E17952_01/mysql-8.4-en/innodb-deadlocks-handling.html">Oracle 官方同版手册</a>核对）。</p>
 </li>
 <li>
-<p><a id="ref-4-3"></a> <a href="https://dev.mysql.com/doc/refman/8.4/en/innodb-transaction-isolation-levels.html">Oracle，MySQL 8.4 Reference Manual，Transaction Isolation Levels</a>。</p>
+<p><a id="ref-4-3"></a> <a href="https://dev.mysql.com/doc/refman/8.4/en/innodb-transaction-isolation-levels.html">Oracle，MySQL 8.4 Reference Manual，Transaction Isolation Levels</a>（核验日期：2026-12-09；按<a href="https://docs.oracle.com/cd/E17952_01/mysql-8.4-en/innodb-transaction-isolation-levels.html">Oracle 官方同版手册</a>核对）。</p>
 </li>
 <li>
 <p><a id="ref-5-3"></a> Apache Software Foundation, <em>Apache Kafka Documentation 4.0</em>, “Design” and “Producer Configs”, <a href="https://kafka.apache.org/40/design/design/">原始资料</a>；<a href="https://kafka.apache.org/40/configuration/producer-configs/">原始资料</a>。</p>
@@ -3696,10 +3696,10 @@ flowchart TB
 <p><a id="ref-6-3"></a> Pat Helland, <a href="https://www.cidrdb.org/cidr2007/papers/cidr07p15.pdf">“Life beyond Distributed Transactions: an Apostate’s Opinion”</a>, <em>CIDR</em>, 2007。</p>
 </li>
 <li>
-<p><a id="ref-7-3"></a> Stripe, <a href="https://docs.stripe.com/api/idempotent_requests">“Idempotent requests”</a>, Stripe API Reference。</p>
+<p><a id="ref-7-3"></a> Stripe, <a href="https://docs.stripe.com/api/idempotent_requests">“Idempotent requests”</a>（核验日期：2026-12-09；滚动API文档；同键请求的参数一致性）, Stripe API Reference。</p>
 </li>
 <li>
-<p><a id="ref-8-3"></a> Oracle, <a href="https://dev.mysql.com/doc/refman/8.4/en/innodb-transaction-isolation-levels.html">“InnoDB Transaction Isolation Levels”</a>, <em>MySQL 8.4 Reference Manual</em>。</p>
+<p><a id="ref-8-3"></a> Oracle, <a href="https://dev.mysql.com/doc/refman/8.4/en/innodb-transaction-isolation-levels.html">“InnoDB Transaction Isolation Levels”</a>（核验日期：2026-12-09；按<a href="https://docs.oracle.com/cd/E17952_01/mysql-8.4-en/innodb-transaction-isolation-levels.html">Oracle 官方同版手册</a>核对）, <em>MySQL 8.4 Reference Manual</em>。</p>
 </li>
 <li>
 <p><a id="ref-9-2"></a> PingCAP, <a href="https://docs.pingcap.com/zh/tidbcloud/transaction-isolation-levels/">“TiDB 事务隔离级别”</a>, TiDB 文档中心。</p>
@@ -3717,7 +3717,7 @@ flowchart TB
 <p><a id="ref-13-2"></a> Google SRE, <a href="https://sre.google/sre-book/handling-overload/">“Handling Overload”</a>, <em>Site Reliability Engineering</em>。</p>
 </li>
 <li>
-<p><a id="ref-14-2"></a> Malcolm Featonby, <a href="https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/">“Making retries safe with idempotent APIs”</a>, Amazon Builders’ Library, 2021。</p>
+<p><a id="ref-14-2"></a> Malcolm Featonby, <a href="https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/">“Making retries safe with idempotent APIs”</a>（核验日期：2026-12-09；调用方稳定请求标识与重复请求语义）, Amazon Builders’ Library, 2021。</p>
 </li>
 <li>
 <p><a id="ref-15-2"></a> <a href="https://opentelemetry.io/docs/concepts/context-propagation/">OpenTelemetry，Context propagation</a>。</p>
@@ -4442,7 +4442,7 @@ sequenceDiagram
 <p><a id="ref-7-4"></a> AWS Prescriptive Guidance, <a href="https://docs.aws.amazon.com/en_en/prescriptive-guidance/latest/cloud-design-patterns/transactional-outbox.html">“Transactional outbox pattern”</a>。</p>
 </li>
 <li>
-<p><a id="ref-8-4"></a> Chris Richardson, <a href="https://microservices.io/patterns/data/transactional-outbox">“Transactional Outbox”</a>, Microservices Patterns。</p>
+<p><a id="ref-8-4"></a> Chris Richardson, <a href="https://microservices.io/patterns/data/transactional-outbox">“Transactional Outbox”</a>（核验日期：2026-12-09；业务与Outbox同事务、Relay重复投递及消费幂等）, Microservices Patterns。</p>
 </li>
 <li>
 <p><a id="ref-9-3"></a> Chris Richardson, <a href="https://microservices.io/patterns/communication-style/idempotent-consumer.html">“Idempotent Consumer”</a>, Microservices Patterns。</p>
@@ -4451,10 +4451,10 @@ sequenceDiagram
 <p><a id="ref-10-3"></a> Apache RocketMQ, <a href="https://rocketmq.apache.org/zh/docs/featureBehavior/04transactionmessage/">“事务消息”</a>, Apache RocketMQ 官方文档。</p>
 </li>
 <li>
-<p><a id="ref-11-3"></a> Chris Richardson, <a href="https://microservices.io/patterns/data/saga.html">“Saga Pattern”</a>, Microservices Patterns。</p>
+<p><a id="ref-11-3"></a> Chris Richardson, <a href="https://microservices.io/patterns/data/saga.html">“Saga Pattern”</a>（核验日期：2026-12-09；本地事务序列及失败后的补偿）, Microservices Patterns。</p>
 </li>
 <li>
-<p><a id="ref-12-3"></a> Malcolm Featonby, <a href="https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/">“Making retries safe with idempotent APIs”</a>, Amazon Builders’ Library, 2021。</p>
+<p><a id="ref-12-3"></a> Malcolm Featonby, <a href="https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/">“Making retries safe with idempotent APIs”</a>（核验日期：2026-12-09；调用方稳定请求标识与重复请求语义）, Amazon Builders’ Library, 2021。</p>
 </li>
 </ol>
 <div style="break-before: page; page-break-before: always;"></div>
@@ -5073,7 +5073,7 @@ process_definition_version
 <p><a id="ref-5-6"></a> 中国信息通信研究院云计算与大数据研究所，《分布式系统稳定性建设指南（2022年）》，2022。<a href="https://www.caict.ac.cn/kxyj/qwfb/ztbg/202206/P020220621683623705917.pdf">中国信通院官方 PDF</a>。</p>
 </li>
 <li>
-<p><a id="ref-6-5"></a> Malcolm Featonby, “Making retries safe with idempotent APIs”, <em>Amazon Builders’ Library</em>, 2021. <a href="https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/">Amazon Builders’ Library</a>。</p>
+<p><a id="ref-6-5"></a> Malcolm Featonby, “Making retries safe with idempotent APIs”, <em>Amazon Builders’ Library</em>, 2021. <a href="https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/">Amazon Builders’ Library</a>（核验日期：2026-12-09；调用方稳定请求标识与重复请求语义）。</p>
 </li>
 <li>
 <p><a id="ref-7-5"></a> Martin Fowler, “Event Sourcing”, 2005. <a href="https://martinfowler.com/eaaDev/EventSourcing.html">martinfowler.com</a>.</p>
@@ -5085,10 +5085,10 @@ process_definition_version
 <p><a id="ref-9-4"></a> Apache RocketMQ，〈基本最佳实践〉，<a href="https://rocketmq.apache.org/zh/docs/4.x/bestPractice/01bestpractice/">Apache RocketMQ 中文文档</a>，访问日期：2026-09-21。</p>
 </li>
 <li>
-<p><a id="ref-10-4"></a> AWS Prescriptive Guidance, “Transactional outbox pattern”, <a href="https://docs.aws.amazon.com/prescriptive-guidance/latest/cloud-design-patterns/transactional-outbox.html">AWS Prescriptive Guidance</a>，访问日期：2026-09-21。</p>
+<p><a id="ref-10-4"></a> AWS Prescriptive Guidance, “Transactional outbox pattern”, <a href="https://docs.aws.amazon.com/prescriptive-guidance/latest/cloud-design-patterns/transactional-outbox.html">AWS Prescriptive Guidance</a>（核验日期：2026-12-09；滚动文档；数据库与消息双写边界），访问日期：2026-09-21。</p>
 </li>
 <li>
-<p><a id="ref-11-4"></a> Chris Richardson, “Pattern: Transactional outbox”, <em>Microservices Patterns</em>, <a href="https://microservices.io/patterns/data/transactional-outbox">microservices.io</a>，访问日期：2026-09-21。</p>
+<p><a id="ref-11-4"></a> Chris Richardson, “Pattern: Transactional outbox”, <em>Microservices Patterns</em>, <a href="https://microservices.io/patterns/data/transactional-outbox">microservices.io</a>（核验日期：2026-12-09；业务与Outbox同事务、Relay重复投递及消费幂等），访问日期：2026-09-21。</p>
 </li>
 <li>
 <p><a id="ref-12-4"></a> Apache RocketMQ，〈事务消息〉，<a href="https://rocketmq.apache.org/zh/docs/featureBehavior/04transactionmessage/">Apache RocketMQ 中文文档</a>，访问日期：2026-09-21。</p>
@@ -5784,7 +5784,7 @@ WHERE supplier_id = :supplier_id
 <p><a id="ref-9-5"></a> Richardson C. <a href="https://microservices.io/patterns/communication-style/idempotent-consumer.html">Idempotent Consumer</a>[EB/OL]. Microservices Patterns. 用于说明至少一次投递下的重复消费处理。</p>
 </li>
 <li>
-<p><a id="ref-10-5"></a> Richardson C. <a href="https://microservices.io/patterns/data/saga.html">Saga Pattern</a>[EB/OL]. Microservices Patterns. 用于区分跨服务流程协调、补偿和全局原子提交。</p>
+<p><a id="ref-10-5"></a> Richardson C. <a href="https://microservices.io/patterns/data/saga.html">Saga Pattern</a>（核验日期：2026-12-09；本地事务序列及失败后的补偿）[EB/OL]. Microservices Patterns. 用于区分跨服务流程协调、补偿和全局原子提交。</p>
 </li>
 <li>
 <p><a id="ref-11-5"></a> Kubernetes. <a href="https://kubernetes.io/zh-cn/docs/concepts/workloads/controllers/job/">Job 中文文档</a>[EB/OL]. Cloud Native Computing Foundation, 2026. 中文官方资料，用于说明一次性任务、并行 Job、工作队列和挂起恢复。</p>
@@ -7041,7 +7041,7 @@ flowchart LR
 <p><a id="ref-5-9"></a> Alibaba，<a href="https://sentinelguard.io/zh-cn/docs/introduction.html">“Sentinel 介绍”</a>，Sentinel 中文文档，访问：2026-09-21。</p>
 </li>
 <li>
-<p><a id="ref-6-8"></a> Redis，<a href="https://redis.io/docs/latest/develop/programmability/eval-intro/">“Scripting with Lua”</a>，Redis Documentation，访问：2026-09-21。</p>
+<p><a id="ref-6-8"></a> Redis，<a href="https://redis.io/docs/latest/develop/programmability/eval-intro/">“Scripting with Lua”</a>（核验日期：2026-12-09；滚动文档；脚本执行隔离，运行期错误边界另见本书实验），Redis Documentation，访问：2026-09-21。</p>
 </li>
 <li>
 <p><a id="ref-7-8"></a> Redis，<a href="https://redis.io/docs/latest/develop/data-types/streams/">“Redis Streams”</a>，Redis Documentation，访问：2026-09-21。</p>
@@ -7053,13 +7053,13 @@ flowchart LR
 <p><a id="ref-9-7"></a> Chris Richardson，<a href="https://microservices.io/patterns/communication-style/idempotent-consumer.html">“Idempotent Consumer”</a>，Microservices.io，访问：2026-09-21。</p>
 </li>
 <li>
-<p><a id="ref-10-7"></a> Chris Richardson，<a href="https://microservices.io/patterns/data/transactional-outbox">“Transactional Outbox”</a>，Microservices.io，访问：2026-09-21。</p>
+<p><a id="ref-10-7"></a> Chris Richardson，<a href="https://microservices.io/patterns/data/transactional-outbox">“Transactional Outbox”</a>（核验日期：2026-12-09；业务与Outbox同事务、Relay重复投递及消费幂等），Microservices.io，访问：2026-09-21。</p>
 </li>
 <li>
 <p><a id="ref-11-7"></a> Apache RocketMQ，<a href="https://rocketmq.apache.org/zh/docs/featureBehavior/03fifomessage/">“顺序消息”</a>，Apache RocketMQ 中文文档，访问：2026-09-21。</p>
 </li>
 <li>
-<p><a id="ref-12-7"></a> <a href="https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/">Redis，Redis Cluster specification，Hash tags</a>。</p>
+<p><a id="ref-12-7"></a> <a href="https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/">Redis，Redis Cluster specification，Hash tags</a>（核验日期：2026-12-09；滚动文档；多键同槽与hash tag）。</p>
 </li>
 <li>
 <p><a id="ref-13-6"></a> Google SRE，<a href="https://sre.google/sre-book/addressing-cascading-failures/">“Addressing Cascading Failures”</a>，<em>Site Reliability Engineering</em>，Google，2017。</p>
@@ -7068,7 +7068,7 @@ flowchart LR
 <p><a id="ref-14-6"></a> <a href="https://icyfenix.cn/architect-perspective/general-architecture/transaction/distributed.html">周志明，《凤凰架构·分布式事务》，可靠事件队列与补偿事务</a>。</p>
 </li>
 <li>
-<p><a id="ref-15-6"></a> Malcolm Featonby，<a href="https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/">“Making Retries Safe with Idempotent APIs”</a>，Amazon Builders’ Library，访问：2026-09-21。</p>
+<p><a id="ref-15-6"></a> Malcolm Featonby，<a href="https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/">“Making Retries Safe with Idempotent APIs”</a>（核验日期：2026-12-09；调用方稳定请求标识与重复请求语义），Amazon Builders’ Library，访问：2026-09-21。</p>
 </li>
 <li>
 <p><a id="ref-16-5"></a> Unmesh Joshi，<a href="https://martinfowler.com/articles/patterns-of-distributed-systems/idempotent-receiver.html">“Idempotent Receiver”</a>，<em>Patterns of Distributed Systems</em>，Martin Fowler，2023。</p>
@@ -7906,7 +7906,7 @@ flowchart LR
 <p><a id="ref-1-10"></a> <a href="https://www.domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf">Eric Evans，Domain-Driven Design Reference: Definitions and Pattern Summaries，2015-03，Bounded Context、Ubiquitous Language 与 Aggregates</a>。</p>
 </li>
 <li>
-<p><a id="ref-2-10"></a> Martin Fowler, “BoundedContext”, martinfowler.com, <a href="https://martinfowler.com/bliki/BoundedContext.html">原始资料</a>。</p>
+<p><a id="ref-2-10"></a> Martin Fowler, “BoundedContext”, martinfowler.com, <a href="https://martinfowler.com/bliki/BoundedContext.html">原始资料</a>（核验日期：2026-12-09；模型适用边界与上下文关系）。</p>
 </li>
 <li>
 <p><a id="ref-3-10"></a> <a href="https://blog.cleancoder.com/uncle-bob/2012/08/13/the-clean-architecture.html">Robert C. Martin，The Clean Architecture，2012，The Dependency Rule</a>。</p>
@@ -7923,11 +7923,12 @@ flowchart LR
 <blockquote>
 <p><strong>本章结论</strong>：多来源输入先成为可审核的草稿，正式商品由商品域按基线版本发布。库存就绪、搜索可见和既有订单合同各有独立证据；下架保护新交易时，历史合同仍按原快照履行。</p>
 </blockquote>
+<p>阅读提示：设计模型时先读<a href="#122-商品模型字段归属与版本">字段归属与版本</a>，再读<a href="#124-审核驳回与变更治理">审核治理</a>和<a href="#125-正式发布库存协同与下游投影">正式发布</a>。排查线上问题可先沿<a href="#126-完整案例供应商输入到正式可售">完整案例</a>定位事实交接，再按<a href="#127-下线保护异常修复与生产治理">异常修复</a>核对恢复证据；入口适配细节可在确认失败阶段后查阅。</p>
 <h2 id="121-问题定义边界与规模约束"><a class="header" href="#121-问题定义边界与规模约束">12.1 问题定义、边界与规模约束</a></h2>
 <h3 id="1211-业务对象与典型场景"><a class="header" href="#1211-业务对象与典型场景">12.1.1 业务对象与典型场景</a></h3>
 <p><a id="1111-先定义平台真正要交付的对象"></a>
 <a id="1211-先定义平台真正要交付的对象"></a></p>
-<p>商品平台最终交付的不是“商品编辑页面”，而是一组可以被其他业务可靠消费的事实和契约。至少要区分以下四类对象：</p>
+<p>商品平台通过编辑、审核和发布形成可被其他业务可靠消费的事实与契约。页面只是其中一个操作入口；判断模型是否完整，还需区分以下四类对象：</p>
 <div class="table-wrapper">
 <table>
 <thead>
@@ -8173,7 +8174,7 @@ stateDiagram-v2
 <h3 id="1226-对象关系与上下文契约"><a class="header" href="#1226-对象关系与上下文契约">12.2.6 对象关系与上下文契约</a></h3>
 <p><a id="1138-对象关系边界上下文与契约"></a>
 <a id="1227-对象关系边界上下文与契约"></a></p>
-<p>商品供给领域中最容易被忽略的不是对象数量，而是对象之间的关系语义。<code>Resource</code> 表示可被售卖或履约的资源，<code>Item</code> 表示平台面向用户展示和交易的商品对象，<code>SKU</code> 表示可区分的规格或权益单元，<code>Offer</code> 表示在某个渠道、时间或销售规则下的售卖条件。它们可以在数据库中有关联，但不能因为关系紧密就合并成一个对象。</p>
+<p>商品供给建模需要明确对象之间的关系语义，分别检查资源身份、展示对象、规格单元与售卖条件如何关联。<code>Resource</code> 表示可被售卖或履约的资源，<code>Item</code> 表示平台面向用户展示和交易的商品对象，<code>SKU</code> 表示可区分的规格或权益单元，<code>Offer</code> 表示在某个渠道、时间或销售规则下的售卖条件。它们可以在数据库中有关联，但不能因为关系紧密就合并成一个对象。</p>
 <p>例如，一个酒店房型可以对应多个销售计划；同一个销售计划可以在不同日期使用不同库存策略；一个门票商品可以有多个场次；同一个课程可以有多个班次和价格计划。如果把这些关系压缩成 <code>product_id + price</code>，系统短期内看似简单，长期却无法表达价格生效窗口、库存资源、退改规则和订单快照。对象模型应优先解释业务事实，再决定关系表、文档或事件中的表示方式。</p>
 <p>领域边界可以按事实变化的节奏和不变量划分。商品中心关注“平台认定的商品是什么以及当前正式版本是什么”；供给平台关注“外部变化如何被接收、校验、审核和发布”；库存系统关注“资源是否可用、是否被预占以及如何恢复”；计价系统关注“在给定上下文下应收多少”；订单系统关注“用户已经确认了什么合同”。这些边界与组织边界可以重合，也可以暂时落在一个模块中，但每个事实只能有一个权威写入者。</p>
 <div class="table-wrapper">
@@ -8390,7 +8391,7 @@ publish(staging_id=S7, content_version=42, base_publish_version=8)
 <p><a id="11710-失败后的人工与自动边界"></a>
 <a id="1248-失败后的人工与自动边界"></a></p>
 <p>自动化适合处理重复、明确、可验证的动作：超时重试、Outbox 扫描、旧版本过滤、索引重建、无副作用的格式转换。人工适合处理语义不确定、影响范围大或需要业务判断的动作：供应商对象映射冲突、大批量下架、退改规则变更、跨版本合并和合规风险解除。</p>
-<p>一个健康的平台不是把所有异常都自动化，而是让自动化在不确定时停下来，并把足够的信息交给人工。自动化越强，审计、模拟、回滚和权限边界越重要。</p>
+<p>自动化遇到无法裁决的异常时应停止推进，保留原操作身份、当前结果和待确认事项，交给具备权限的人员处理。扩大自动化范围时，还需同步完善审计、模拟、回滚与权限边界。</p>
 <h3 id="1244-规则灰度回滚与版本恢复"><a class="header" href="#1244-规则灰度回滚与版本恢复">12.4.4 规则灰度、回滚与版本恢复</a></h3>
 <p><a id="1176-灰度回滚和版本恢复"></a>
 <a id="1246-灰度回滚和版本恢复"></a></p>
@@ -8430,7 +8431,7 @@ publish(staging_id=S7, content_version=42, base_publish_version=8)
 <p><a id="11711-测试和演练策略"></a>
 <a id="1249-测试和演练策略"></a></p>
 <p>商品供给平台的测试不能只验证“接口返回 200”。它需要覆盖模型不变量、状态迁移、异步投递、版本冲突、部分成功和恢复路径。测试对象可以分为五层。</p>
-<p>第五层是故障演练。主动注入 Worker 宕机、租约过期、数据库死锁、消息重复、消息乱序、供应商分页缺失、对象存储不可用、搜索 mapping 冲突、库存资源创建未知结果和 DLQ 堆积。演练目标不是证明系统永远不失败，而是测量发现、隔离、恢复和人工接管分别需要多长时间。</p>
+<p>第五层是故障演练。主动注入 Worker 宕机、租约过期、数据库死锁、消息重复、消息乱序、供应商分页缺失、对象存储不可用、搜索 mapping 冲突、库存资源创建未知结果和 DLQ 堆积。演练分别测量发现、隔离、恢复和人工接管的耗时，并检查每个阶段是否保留足够的结果证据。</p>
 <div class="table-wrapper">
 <table>
 <thead>
@@ -8664,7 +8665,7 @@ COMMIT;
 <p>模板版本必须进入发布版本和审核记录。若类目规则从“面积必须大于零”变为“面积必须大于五平方米”，历史已发布商品是否重新校验，取决于业务规则；但新发布版本必须使用新规则，且系统需要能回答某个商品在何时依据哪一版模板通过了审核。</p>
 <p><a id="1169-核心表模型与数据完整性"></a>
 <a id="12516-核心表模型与数据完整性"></a></p>
-<p>表模型的目标不是把所有对象都画成表，而是让关键不变量可以被数据库约束和应用逻辑共同保护。建议将表分为身份表、内容表、流程表、版本表、事件表、资源表和审计表。</p>
+<p>表模型应让关键不变量同时获得数据库约束和应用逻辑的保护，按需要保留身份、版本及操作证据。建议将表分为身份表、内容表、流程表、版本表、事件表、资源表和审计表。</p>
 <p>身份表保存 <code>resource_tab</code>、<code>product_item_tab</code>、<code>product_spu_tab</code>、<code>product_sku_tab</code> 和 <code>product_offer_tab</code> 的稳定关系。身份表中的外部 ID、平台 ID 和租户键需要有明确的唯一约束；如果同一个供应商可以在不同渠道重复使用外部编码，唯一键就不能只放 <code>external_id</code>，而应放在 <code>supplier_id + external_id + namespace</code> 上。</p>
 <p>内容表保存标题、描述、类目属性和规则引用。长文本可以拆到独立表，减少列表和状态更新对主表的影响；但拆分不能让读取正式商品时需要无边界地调用十几个服务。核心读模型可以在发布时物化必要字段，保留原始内容和规范化内容的关系。</p>
 <p>流程表保存 <code>draft_tab</code>、<code>staging_tab</code>、<code>qc_record_tab</code>、<code>task_tab</code>、<code>task_item_tab</code>、<code>change_request_tab</code> 和 <code>compensation_task_tab</code>。流程表的状态字段应该配合状态原因、版本和操作人，不要只依赖数据库枚举。对高频 Task Item，可以按任务或创建时间分区、归档已完成数据，但归档仍应保留可追溯索引。</p>
@@ -9141,7 +9142,7 @@ flowchart LR
 <p><a id="ref-1-11"></a> <a href="https://www.domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf">Eric Evans，Domain-Driven Design Reference: Definitions and Pattern Summaries，2015-03，Bounded Context、Ubiquitous Language 与 Aggregates</a>。</p>
 </li>
 <li>
-<p><a id="ref-2-11"></a> <a href="https://martinfowler.com/eaaCatalog/serviceLayer.html">Martin Fowler，Service Layer，Patterns of Enterprise Application Architecture</a>。</p>
+<p><a id="ref-2-11"></a> <a href="https://martinfowler.com/eaaCatalog/serviceLayer.html">Martin Fowler，Service Layer，Patterns of Enterprise Application Architecture</a>（核验日期：2026-12-09；应用边界与操作协调职责）。</p>
 </li>
 <li>
 <p><a id="ref-3-11"></a> <a href="https://www.confluent.io/blog/turning-the-database-inside-out-with-apache-samza/">Martin Kleppmann，Turning the database inside-out with Apache Samza，事务日志与物化视图</a>。</p>
@@ -9159,13 +9160,13 @@ flowchart LR
 <p><a id="ref-7-9"></a> 阿里巴巴，《阿里巴巴 Java 开发手册》，Alibaba P3C，<a href="https://github.com/alibaba/p3c">原始资料</a>。</p>
 </li>
 <li>
-<p><a id="ref-8-9"></a> JSON Schema Organization, <em>JSON Schema Specification</em>, Draft 2020-12, <a href="https://json-schema.org/specification">原始资料</a>.</p>
+<p><a id="ref-8-9"></a> JSON Schema Organization, <em>JSON Schema Specification</em>, Draft 2020-12, <a href="https://json-schema.org/specification">原始资料</a>（核验日期：2026-12-09；Draft 2020-12；required另按该版Validation规范核对）.</p>
 </li>
 <li>
-<p><a id="ref-9-8"></a> OpenAPI Initiative, <em>OpenAPI Specification 3.1.0</em>, <a href="https://spec.openapis.org/oas/v3.1.0">原始资料</a>.</p>
+<p><a id="ref-9-8"></a> OpenAPI Initiative, <em>OpenAPI Specification 3.1.0</em>, <a href="https://spec.openapis.org/oas/v3.1.0">原始资料</a>（核验日期：2026-12-09；按<a href="https://spec.openapis.org/oas/v3.1.0.html">3.1.0固定版页面</a>核对响应对象与状态码定义）。</p>
 </li>
 <li>
-<p><a id="ref-10-8"></a> Kubernetes Authors, “Jobs”, Kubernetes Documentation, <a href="https://kubernetes.io/docs/concepts/workloads/controllers/job/">原始资料</a>。</p>
+<p><a id="ref-10-8"></a> Kubernetes Authors, “Jobs”, Kubernetes Documentation, <a href="https://kubernetes.io/docs/concepts/workloads/controllers/job/">原始资料</a>（核验日期：2026-12-09；滚动文档；同一程序可能重复启动）。</p>
 </li>
 <li>
 <p><a id="ref-11-8"></a> Kubernetes 中文社区，《Job》，Kubernetes 中文文档，<a href="https://kubernetes.io/zh-cn/docs/concepts/workloads/controllers/job/">原始资料</a>。</p>
@@ -9183,19 +9184,19 @@ flowchart LR
 <p><a id="ref-15-7"></a> <a href="https://www.enterpriseintegrationpatterns.com/patterns/messaging/IdempotentReceiver.html">Gregor Hohpe、Bobby Woolf，Idempotent Receiver</a>。</p>
 </li>
 <li>
-<p><a id="ref-16-6"></a> Stripe, “Idempotent requests”, Stripe API Reference, <a href="https://docs.stripe.com/api/idempotent_requests">原始资料</a>。</p>
+<p><a id="ref-16-6"></a> Stripe, “Idempotent requests”, Stripe API Reference, <a href="https://docs.stripe.com/api/idempotent_requests">原始资料</a>（核验日期：2026-12-09；滚动API文档；同键请求的参数一致性）。</p>
 </li>
 <li>
-<p><a id="ref-17-5"></a> <a href="https://microservices.io/patterns/data/transactional-outbox">Chris Richardson，Transactional Outbox</a>；<a href="https://debezium.io/documentation/reference/transformations/outbox-event-router.html">Debezium，Outbox Event Router，事件 ID 与消息去重</a>。</p>
+<p><a id="ref-17-5"></a> <a href="https://microservices.io/patterns/data/transactional-outbox">Chris Richardson，Transactional Outbox</a>（核验日期：2026-12-09；业务与Outbox同事务、Relay重复投递及消费幂等）；<a href="https://debezium.io/documentation/reference/transformations/outbox-event-router.html">Debezium，Outbox Event Router，事件 ID 与消息去重</a>。</p>
 </li>
 <li>
-<p><a id="ref-18-5"></a> Oracle, <em>MySQL 8.4 Reference Manual</em>, “How to Minimize and Handle Deadlocks”, <a href="https://dev.mysql.com/doc/refman/8.4/en/innodb-deadlocks-handling.html">原始资料</a>。</p>
+<p><a id="ref-18-5"></a> Oracle, <em>MySQL 8.4 Reference Manual</em>, “How to Minimize and Handle Deadlocks”, <a href="https://dev.mysql.com/doc/refman/8.4/en/innodb-deadlocks-handling.html">原始资料</a>（核验日期：2026-12-09；按<a href="https://docs.oracle.com/cd/E17952_01/mysql-8.4-en/innodb-deadlocks-handling.html">Oracle 官方同版手册</a>核对）。</p>
 </li>
 <li>
-<p><a id="ref-19-5"></a> <a href="https://dev.mysql.com/doc/refman/8.4/en/innodb-locking-reads.html">Oracle，MySQL 8.4 Reference Manual §17.7.2.4 Locking Reads</a>。</p>
+<p><a id="ref-19-5"></a> <a href="https://dev.mysql.com/doc/refman/8.4/en/innodb-locking-reads.html">Oracle，MySQL 8.4 Reference Manual §17.7.2.4 Locking Reads</a>（核验日期：2026-12-09；按<a href="https://docs.oracle.com/cd/E17952_01/mysql-8.4-en/innodb-locking-reads.html">Oracle 官方同版手册</a>核对）。</p>
 </li>
 <li>
-<p><a id="ref-20-3"></a> Amazon Web Services, AWS Builders’ Library, “Making retries safe with idempotent APIs”, <a href="https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/">原始资料</a>。</p>
+<p><a id="ref-20-3"></a> Amazon Web Services, AWS Builders’ Library, “Making retries safe with idempotent APIs”, <a href="https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/">原始资料</a>（核验日期：2026-12-09；调用方稳定请求标识与重复请求语义）。</p>
 </li>
 </ol>
 <div style="break-before: page; page-break-before: always;"></div>
@@ -9203,6 +9204,7 @@ flowchart LR
 <blockquote>
 <p><strong>本章结论</strong>：库存预占要绑定资源、数量、意图和期限。权威操作记录、余额与流水共同解释承诺；缓存或供应商响应丢失时沿原操作查询，必要时冻结有争议的资源。</p>
 </blockquote>
+<p>阅读提示：首次设计库存时，先读<a href="#132-库存账余额与权威事实">库存账与权威事实</a>和<a href="#133-预占确认释放与过期">预占协议</a>，再选择<a href="#134-并发控制热点与吞吐边界">并发控制路径</a>。排障可从<a href="#136-完整案例日期库存的交易闭环">日期库存案例</a>进入<a href="#137-对账调账与故障恢复">对账恢复</a>，涉及供应商未知结果时再核对<a href="#135-外部库存与供应商协作">外部库存协作</a>；查询与补偿仍须遵守原操作身份及世代边界。</p>
 <h2 id="131-问题定义与资源约束"><a class="header" href="#131-问题定义与资源约束">13.1 问题定义与资源约束</a></h2>
 <p><a id="1211-库存不是一个数字而是一项承诺"></a></p>
 <h3 id="1311-可承诺资源与场景边界"><a class="header" href="#1311-可承诺资源与场景边界">13.1.1 可承诺资源与场景边界</a></h3>
@@ -9252,7 +9254,7 @@ flowchart LR
 <li>如果请求超时但操作可能已经成功，系统如何查明结果？</li>
 <li>如果缓存、消息或外部供应商返回旧数据，哪些操作必须拒绝？</li>
 </ol>
-<p>如果这些问题没有先被写入模型，工程实现通常会把差异堆积为 if category == xxx，再用不同表名、不同缓存 key 和不同定时任务掩盖概念重复。统一模型不是让所有品类共用一个表，而是让它们共用一套判断语言。</p>
+<p>如果这些问题没有先被写入模型，工程实现通常会把差异堆积为 if category == xxx，再用不同表名、不同缓存 key 和不同定时任务掩盖概念重复。统一模型先约定描述资源、承诺与恢复责任的判断语言；各品类仍可采用符合自身约束的表结构。</p>
 <p><a id="1213-库存系统的职责边界"></a></p>
 <h3 id="1312-职责目标与非目标"><a class="header" href="#1312-职责目标与非目标">13.1.2 职责、目标与非目标</a></h3>
 <p><a id="1313-库存系统的职责边界"></a>
@@ -9283,7 +9285,7 @@ flowchart LR
 <p>边界不是为了把系统切得更碎，而是为了避免一个系统同时成为商品、订单、支付、营销和供应商的事实来源。跨域事务可以有编排者，但每个参与者仍然只提交自己的本地事实。Azure 的 Saga 设计资料也把每一步定义为本地事务，并强调失败后的补偿、不可逆步骤和可重试步骤必须被显式建模<a href="#ref-3-12">[3]</a>。</p>
 <p><a id="1214-设计目标与非目标"></a></p>
 <p><a id="1314-设计目标与非目标"></a>
-本章的目标不是承诺“永不超时、绝不失败”，而是让失败变得可分类、可重试、可观测和可修复。</p>
+本章按失败类型说明可重试条件、观测证据与修复入口。超时和部分失败仍会发生，系统需要保留沿原操作身份继续裁决的能力。</p>
 <div class="table-wrapper">
 <table>
 <thead>
@@ -9910,7 +9912,7 @@ stateDiagram-v2
 <p>FROZEN 不是失败的同义词，而是系统拒绝继续扩大风险的保护状态。冻结期间可以允许查询和对账，但不应继续接受新 Reserve、普通调账或没有证据的 Release。RELEASING 也不能直接解释为“已经加回库存”；它表示释放意图已产生但最终结果尚未确认。</p>
 <p><a id="1234-批次有效期和券码状态"></a></p>
 <p><a id="1337-状态迁移的前置条件与后置不变量"></a>
-状态机真正有价值的部分不是状态名称，而是每条边上的前置条件、写入事实和后置不变量。以数量库存为例，Reserve 的前置条件不仅是 available_qty &gt;= quantity，还包括库存单元处于 ACTIVE、epoch 一致、调用方具备资格、operation_id 未被其他参数占用、预占数量不超过单次上限。后置条件则是 available 减少、booking 增加、Reservation 进入 RESERVED、版本递增、Outbox 已生成。</p>
+状态机应为每条迁移列出前置条件、需要提交的事实与后置不变量，评审者据此判断命令能否执行以及结果是否完整。以数量库存为例，Reserve 的前置条件不仅是 available_qty &gt;= quantity，还包括库存单元处于 ACTIVE、epoch 一致、调用方具备资格、operation_id 未被其他参数占用、预占数量不超过单次上限。后置条件则是 available 减少、booking 增加、Reservation 进入 RESERVED、版本递增、Outbox 已生成。</p>
 <p>可以为每个命令写出三元组：</p>
 <div class="table-wrapper">
 <table>
@@ -9928,7 +9930,7 @@ stateDiagram-v2
 </div>
 <p>不变量还需要考虑并发快照。Confirm 读取到 RESERVED 并不等于它可以直接写 CONFIRMED；它必须用状态和版本一起作为条件。Release 也不能只看 expires_at，因为订单可能已经在另一个事务中完成 Confirm。两个命令都使用 state = RESERVED AND version = expected_version，只有一个能够推进，另一个重新读取终态。</p>
 <p>跨库存单元的组合操作需要额外的不变量。例如套餐包含 1 个券码和 1 个服务名额，系统可能允许一段时间内只有券码已预占，但最终进入 CONFIRMED 前两者必须都绑定同一 order_id。Saga 的中间状态要能被查询；如果在超时后只看到一个子 Reservation，没有编排记录就无法知道应当释放它还是等待另一个步骤。</p>
-<p>状态机应禁止“万能更新接口”。允许任意状态互相转换的管理脚本会让所有线上证明失效。即使为了应急，也应提供有限的人工命令，例如 ForceRelease、FreezeUnit、RebuildProjection，并在命令中保存理由、审批和前置版本。人工命令不是绕过模型，而是模型中显式定义的高权限分支。</p>
+<p>状态机应禁止“万能更新接口”。允许任意状态互相转换的管理脚本会让所有线上证明失效。即使为了应急，也应提供有限的人工命令，例如 ForceRelease、FreezeUnit、RebuildProjection，并在命令中保存理由、审批和前置版本。这些人工命令属于模型中显式定义的高权限分支，仍须遵守各自的状态守卫与审计要求。</p>
 <p><a id="1251-端到端架构"></a></p>
 <h3 id="1333-批次券码与组合资源差异"><a class="header" href="#1333-批次券码与组合资源差异">13.3.3 批次、券码与组合资源差异</a></h3>
 <p><a id="1334-批次有效期和券码状态"></a>
@@ -10784,7 +10786,7 @@ else:
 <p>若脚本直接报错，能否证明未扣减？结合第 13.4.1 节解释为何应保留未知并隔离核查，而不能换键重试。</p>
 <p><a id="1294-本章小结八条可迁移判断"></a></p>
 <h3 id="1383-本章小结八条可迁移判断"><a class="header" href="#1383-本章小结八条可迁移判断">13.8.3 本章小结：八条可迁移判断</a></h3>
-<p>第一，库存不是一个数字，而是一组带有范围、状态、时间和责任主体的业务承诺。只要请求可能改变用户能否购买、兑换或履约，就应当把它纳入库存语义。</p>
+<p>第一，库存表示一组带有范围、状态、时间和责任主体的业务承诺，数量需要与这些约束一并解释。只要请求可能改变用户能否购买、兑换或履约，就应当把它纳入库存语义。</p>
 <p>第二，先定义事实和不变量，再选择数据库、缓存和消息系统。组件只能提供局部能力，不能替代业务边界。</p>
 <p>第三，Check 可以接受陈旧，Reserve 不能无条件相信陈旧；展示和承诺需要不同的 SLO 与一致性语义。</p>
 <p>第四，幂等键解决重复意图，版本条件和原子操作解决并发冲突；两者都需要事实库或可审计操作记录兜底。</p>
@@ -10867,28 +10869,28 @@ else:
 <p><a id="ref-10-9"></a> Apache Kafka, “Kafka Design: Message Delivery Guarantees”, Kafka Documentation, <a href="https://kafka.apache.org/40/design/design/">原始资料</a>.</p>
 </li>
 <li>
-<p><a id="ref-11-9"></a> Oracle, “InnoDB Locking Reads”, MySQL 8.4 Reference Manual, <a href="https://dev.mysql.com/doc/refman/8.4/en/innodb-locking-reads.html">原始资料</a>.</p>
+<p><a id="ref-11-9"></a> Oracle, “InnoDB Locking Reads”, MySQL 8.4 Reference Manual, <a href="https://dev.mysql.com/doc/refman/8.4/en/innodb-locking-reads.html">原始资料</a>（核验日期：2026-12-09；按<a href="https://docs.oracle.com/cd/E17952_01/mysql-8.4-en/innodb-locking-reads.html">Oracle 官方同版手册</a>核对）.</p>
 </li>
 <li>
-<p><a id="ref-12-9"></a> Oracle, “InnoDB Transaction Isolation Levels”, MySQL 8.4 Reference Manual, <a href="https://dev.mysql.com/doc/refman/8.4/en/innodb-transaction-isolation-levels.html">原始资料</a>.</p>
+<p><a id="ref-12-9"></a> Oracle, “InnoDB Transaction Isolation Levels”, MySQL 8.4 Reference Manual, <a href="https://dev.mysql.com/doc/refman/8.4/en/innodb-transaction-isolation-levels.html">原始资料</a>（核验日期：2026-12-09；按<a href="https://docs.oracle.com/cd/E17952_01/mysql-8.4-en/innodb-transaction-isolation-levels.html">Oracle 官方同版手册</a>核对）.</p>
 </li>
 <li>
-<p><a id="ref-13-8"></a> Redis, “Introduction to Redis programmability with Lua”, Redis Documentation, <a href="https://redis.io/docs/latest/develop/programmability/eval-intro/">原始资料</a>.</p>
+<p><a id="ref-13-8"></a> Redis, “Introduction to Redis programmability with Lua”, Redis Documentation, <a href="https://redis.io/docs/latest/develop/programmability/eval-intro/">原始资料</a>（核验日期：2026-12-09；滚动文档；脚本执行隔离，运行期错误边界另见本书实验）.</p>
 </li>
 <li>
-<p><a id="ref-14-8"></a> <a href="https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/">Redis，Redis Cluster specification，Hash tags</a>。</p>
+<p><a id="ref-14-8"></a> <a href="https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/">Redis，Redis Cluster specification，Hash tags</a>（核验日期：2026-12-09；滚动文档；多键同槽与hash tag）。</p>
 </li>
 <li>
 <p><a id="ref-15-8"></a> <a href="https://redis.io/docs/latest/develop/using-commands/pipelining/">Redis，Redis pipelining</a>。</p>
 </li>
 <li>
-<p><a id="ref-16-7"></a> <a href="https://redis.io/docs/latest/commands/hincrby/">Redis，HINCRBY</a>。</p>
+<p><a id="ref-16-7"></a> <a href="https://redis.io/docs/latest/commands/hincrby/">Redis，HINCRBY</a>（核验日期：2026-12-09；滚动文档；有符号64位整数范围）。</p>
 </li>
 <li>
 <p><a id="ref-17-6"></a> Apache Seata, “Saga 模式”, Apache Seata 中文文档, <a href="https://seata.apache.org/zh-cn/docs/user/mode/saga/">原始资料</a>.</p>
 </li>
 <li>
-<p><a id="ref-18-6"></a> AWS Builders’ Library, “Making retries safe with idempotent APIs”, Amazon Web Services, <a href="https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/">原始资料</a>.</p>
+<p><a id="ref-18-6"></a> AWS Builders’ Library, “Making retries safe with idempotent APIs”, Amazon Web Services, <a href="https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/">原始资料</a>（核验日期：2026-12-09；调用方稳定请求标识与重复请求语义）.</p>
 </li>
 <li>
 <p><a id="ref-19-6"></a> Microsoft, “Retry pattern”, Azure Architecture Center, <a href="https://learn.microsoft.com/en-us/azure/architecture/patterns/retry">原始资料</a>.</p>
@@ -10897,13 +10899,13 @@ else:
 <p><a id="ref-20-4"></a> Microsoft, “Retry Storm antipattern”, Azure Architecture Center, <a href="https://learn.microsoft.com/en-us/azure/architecture/antipatterns/retry-storm/">原始资料</a>.</p>
 </li>
 <li>
-<p><a id="ref-21-2"></a> Stripe, “Idempotent requests”, Stripe API Documentation, <a href="https://docs.stripe.com/api/idempotent_requests">原始资料</a>.</p>
+<p><a id="ref-21-2"></a> Stripe, “Idempotent requests”, Stripe API Documentation, <a href="https://docs.stripe.com/api/idempotent_requests">原始资料</a>（核验日期：2026-12-09；滚动API文档；同键请求的参数一致性）.</p>
 </li>
 <li>
 <p><a id="ref-22-1"></a> Apache Seata, “Seata 是什么”, Apache Seata 中文文档, <a href="https://seata.apache.org/zh-cn/docs/overview/what-is-seata/">原始资料</a>.</p>
 </li>
 <li>
-<p><a id="ref-23-1"></a> <a href="https://redis.io/docs/latest/develop/using-commands/transactions/">Redis，Transactions，Errors inside a transaction 与 What about rollbacks?</a>。</p>
+<p><a id="ref-23-1"></a> <a href="https://redis.io/docs/latest/develop/using-commands/transactions/">Redis，Transactions，Errors inside a transaction 与 What about rollbacks?</a>（核验日期：2026-12-09；滚动文档；执行期错误与不提供回滚）。</p>
 </li>
 <li>
 <p><a id="ref-24-1"></a> Betsy Beyer, Jennifer Petoff, Chris Jones, Niall Richard Murphy, eds., “Addressing Cascading Failures”, <em>Site Reliability Engineering</em>, Google, <a href="https://sre.google/sre-book/addressing-cascading-failures/">原始资料</a>.</p>
@@ -10917,6 +10919,7 @@ else:
 <blockquote>
 <p><strong>本章结论</strong>：营销确认权益资格与预算，计价解释每项费用，订单保存顾客接受的报价。冻结、核销与退款沿原意图和分摊查询，才能在重复提交或部分退款时守住资金上限。</p>
 </blockquote>
+<p>阅读提示：建模时先对齐<a href="#142-权益模型资格与预算">权益与预算</a>、<a href="#143-价格模型叠加与金额计算">金额计算</a>，再读<a href="#144-试算锁定核销与释放">锁定与核销</a>。处理部分退款可先复算<a href="#146-完整案例结算到部分退款">完整案例</a>，再按<a href="#145-价格快照解释与可复算">价格快照</a>核对原版本及分摊；大促期间的降级、对账和资金风险进入<a href="#147-大促降级对账与资损治理">生产治理</a>查阅。</p>
 <h2 id="141-问题定义与金额权益约束"><a class="header" href="#141-问题定义与金额权益约束">14.1 问题定义与金额、权益约束</a></h2>
 <p><a id="1311-先定义交易事实再定义服务"></a></p>
 <h3 id="1411-先定义交易事实再定义服务"><a class="header" href="#1411-先定义交易事实再定义服务">14.1.1 先定义交易事实，再定义服务</a></h3>
@@ -12141,7 +12144,7 @@ GROUP BY merchant_id, currency;
 <p><a id="ref-2-13"></a> Vaughn Vernon, <em>Implementing Domain-Driven Design</em>, Addison-Wesley Professional / Pearson, 2013, <a href="https://www.pearson.com/en-us/subject-catalog/p/implementing-domain-driven-design/P200000009616/9780321834577">原始资料</a></p>
 </li>
 <li>
-<p><a id="ref-3-13"></a> <a href="https://martinfowler.com/eaaCatalog/domainModel.html">Martin Fowler，Domain Model，Patterns of Enterprise Application Architecture</a>；<a href="https://martinfowler.com/eaaCatalog/serviceLayer.html">Martin Fowler，Service Layer，Patterns of Enterprise Application Architecture</a>。</p>
+<p><a id="ref-3-13"></a> <a href="https://martinfowler.com/eaaCatalog/domainModel.html">Martin Fowler，Domain Model，Patterns of Enterprise Application Architecture</a>（核验日期：2026-12-09；领域对象同时包含数据与行为）；<a href="https://martinfowler.com/eaaCatalog/serviceLayer.html">Martin Fowler，Service Layer，Patterns of Enterprise Application Architecture</a>（核验日期：2026-12-09；应用边界与操作协调职责）。</p>
 </li>
 <li>
 <p><a id="ref-4-13"></a> Nathan Kallus and Angela Zhou, “Fairness, Welfare, and Equity in Personalized Pricing”, arXiv, 2020, <a href="https://arxiv.org/abs/2012.11066">原始资料</a></p>
@@ -12165,19 +12168,19 @@ GROUP BY merchant_id, currency;
 <p><a id="ref-10-10"></a> 美团外卖营销技术团队，《设计模式在外卖营销业务中的实践》，美团技术团队，2020，<a href="https://tech.meituan.com/2020/03/19/Software-design-pattern-practice-in-marketing.html">原始资料</a></p>
 </li>
 <li>
-<p><a id="ref-11-10"></a> Redis Ltd., “Scripting with Lua”, Redis Documentation, <a href="https://redis.io/docs/latest/develop/programmability/eval-intro/">原始资料</a></p>
+<p><a id="ref-11-10"></a> Redis Ltd., “Scripting with Lua”, Redis Documentation, <a href="https://redis.io/docs/latest/develop/programmability/eval-intro/">原始资料</a>（核验日期：2026-12-09；滚动文档；脚本执行隔离，运行期错误边界另见本书实验）</p>
 </li>
 <li>
 <p><a id="ref-12-10"></a> <a href="https://www.confluent.io/blog/turning-the-database-inside-out-with-apache-samza/">Martin Kleppmann，Turning the database inside-out with Apache Samza，事务日志与物化视图</a>；<a href="https://martinfowler.com/eaaDev/EventSourcing.html">Martin Fowler，Event Sourcing，External Updates，2005</a>。</p>
 </li>
 <li>
-<p><a id="ref-13-9"></a> <a href="https://dev.mysql.com/doc/refman/8.0/en/innodb-transaction-isolation-levels.html">Oracle，MySQL 8.0 Reference Manual §17.7.2.1 Transaction Isolation Levels</a>。</p>
+<p><a id="ref-13-9"></a> <a href="https://dev.mysql.com/doc/refman/8.0/en/innodb-transaction-isolation-levels.html">Oracle，MySQL 8.0 Reference Manual §17.7.2.1 Transaction Isolation Levels</a>（核验日期：2026-12-09；按<a href="https://docs.oracle.com/cd/E17952_01/mysql-8.0-en/innodb-transaction-isolation-levels.html">Oracle 官方同版手册</a>核对）。</p>
 </li>
 <li>
-<p><a id="ref-14-9"></a> Chris Richardson, “Pattern: Saga”, microservices.io, 2017, <a href="https://microservices.io/patterns/data/saga.html">原始资料</a></p>
+<p><a id="ref-14-9"></a> Chris Richardson, “Pattern: Saga”, microservices.io, 2017, <a href="https://microservices.io/patterns/data/saga.html">原始资料</a>（核验日期：2026-12-09；本地事务序列及失败后的补偿）</p>
 </li>
 <li>
-<p><a id="ref-15-9"></a> Stripe, “Idempotent requests”, Stripe API Reference, <a href="https://docs.stripe.com/api/idempotent_requests">原始资料</a></p>
+<p><a id="ref-15-9"></a> Stripe, “Idempotent requests”, Stripe API Reference, <a href="https://docs.stripe.com/api/idempotent_requests">原始资料</a>（核验日期：2026-12-09；滚动API文档；同键请求的参数一致性）</p>
 </li>
 <li>
 <p><a id="ref-16-8"></a> <a href="https://doi.org/10.1093/jcr/ucad045">He (Michael) Jia、Yunhui Huang、Qiang Zhang、Zhengyu Shi、Ke Zhang，Final Price Neglect in Multi-Product Promotions，JCR 50(6)，2024，DOI 10.1093/jcr/ucad045（出版方摘要）</a>。</p>
@@ -12208,7 +12211,7 @@ GROUP BY merchant_id, currency;
 <p>浏览、加购、结算和创单对应逐步收紧的业务承诺。前一步返回的候选信息不能替后一步裁决，因此应沿用户动作识别需要重新确认的事实和拒绝条件。</p>
 <p><a id="1411-搜索与导购找商品"></a>
 <a id="1511-搜索与导购找商品"></a>
-用户进入平台后的第一步，通常不是直接下单，而是先找到“值得交易的候选集”。</p>
+用户通常先发现和比较商品，形成值得继续查看的候选集，再逐步确认交易条件。搜索、详情与购物车分别保留这一过程所需的上下文。</p>
 <div class="table-wrapper">
 <table>
 <thead>
@@ -12244,7 +12247,7 @@ GROUP BY merchant_id, currency;
 </tbody>
 </table>
 </div>
-<p>这意味着详情页本质上不是“查一张表”，而是一个 <strong>多域聚合页</strong>。它天然带来两个工程问题：</p>
+<p>详情页需要组合商品资料、价格、权益和资源状态，形成一个 <strong>多域聚合页</strong>。设计时先回答两个工程问题：</p>
 <ol>
 <li>详情页为什么不能直接等于下单事实。</li>
 <li>商品、价格、库存、营销版本不一致时，到底以谁为准。</li>
@@ -12453,7 +12456,7 @@ flowchart LR
 <h3 id="1515-业务对象与权威事实"><a class="header" href="#1515-业务对象与权威事实">15.1.5 业务对象与权威事实</a></h3>
 <p><a id="1429-统一业务模型意愿凭证承诺与事实"></a>
 <a id="15115-统一业务模型意愿凭证承诺与事实"></a>
-把搜索、购物车、结算、订单、支付、履约和售后放在同一张图里观察，可以发现它们并不是七个互相独立的 CRUD 系统，而是在推动四类业务对象依次变形：</p>
+从完整链路观察，搜索、购物车、结算、订单、支付、履约和售后共同推动四类业务对象演进。各环节维护的身份、版本与事实需要能够关联：</p>
 <div class="table-wrapper">
 <table>
 <thead>
@@ -12567,7 +12570,7 @@ flowchart LR
 <li>详情聚合服务解决多域事实聚合。</li>
 </ul>
 <p><strong>哪些字段来自 ES，哪些字段来自商品中心</strong></p>
-<p>这条链路里最关键的设计点，不是”多调了几个下游”，而是：<strong>搜索结果页到底哪些数据应该直接来自搜索中心，哪些数据应该回商品中心 / 计价 / 库存实时补齐</strong>。</p>
+<p>这条链路需要明确数据的组装边界：<strong>搜索结果页哪些字段直接取自搜索中心，哪些字段回商品中心、计价或库存实时补齐</strong>。每种选择都要说明新鲜度、依赖预算与失败后的显示方式。</p>
 <p>决策原则只有三条：</p>
 <ol>
 <li><strong>是否参与召回、过滤、排序</strong>：参与这些能力的字段，优先放到 ES。</li>
@@ -13158,7 +13161,7 @@ flowchart LR
 <li>某些商品规格变了、价格变了，需要提示刷新；</li>
 <li>不同端（H5、App、小程序）带来的本地购物车格式可能不同。</li>
 </ul>
-<p>所以购物车合并的正确语义不是“简单拼数组”，而是：</p>
+<p>购物车合并需要按身份、版本和当前可用性处理选择项，具体规则如下：</p>
 <blockquote>
 <p><strong>以用户账号购物车为权威桶，对匿名购物车做一次规则化并入。</strong></p>
 </blockquote>
@@ -13689,10 +13692,10 @@ flowchart TD
 <p><a id="ref-13-10"></a> Redis, “EXPIRE command”, official documentation, <a href="https://redis.io/docs/latest/commands/expire/">原始资料</a></p>
 </li>
 <li>
-<p><a id="ref-14-10"></a> Stripe, “Idempotent requests”, official API documentation, <a href="https://docs.stripe.com/api/idempotent_requests">原始资料</a></p>
+<p><a id="ref-14-10"></a> Stripe, “Idempotent requests”, official API documentation, <a href="https://docs.stripe.com/api/idempotent_requests">原始资料</a>（核验日期：2026-12-09；滚动API文档；同键请求的参数一致性）</p>
 </li>
 <li>
-<p><a id="ref-15-10"></a> Chris Richardson, “Pattern: Transactional outbox”, microservices.io, <a href="https://microservices.io/patterns/data/transactional-outbox">原始资料</a></p>
+<p><a id="ref-15-10"></a> Chris Richardson, “Pattern: Transactional outbox”, microservices.io, <a href="https://microservices.io/patterns/data/transactional-outbox">原始资料</a>（核验日期：2026-12-09；业务与Outbox同事务、Relay重复投递及消费幂等）</p>
 </li>
 <li>
 <p><a id="ref-16-9"></a> Chris Richardson, “Pattern: Polling publisher”, microservices.io, <a href="https://microservices.io/patterns/data/polling-publisher.html">原始资料</a></p>
@@ -13706,6 +13709,7 @@ flowchart TD
 <blockquote>
 <p><strong>本章结论</strong>：订单保存合同，支付保存收退款事实，履约证明交付。任何一方超时都要按原操作核查；关单、退款、资源恢复和用户进度分别由能证明该结果的领域推进。</p>
 </blockquote>
+<p>阅读提示：建立交易模型时依次阅读<a href="#162-订单模型快照与生命周期">合同与生命周期</a>、<a href="#163-创单编排与资源承诺">创单承诺</a>和<a href="#164-支付确认查单与超时取消">支付裁决</a>。处理支付未知或重复退款时，可先从<a href="#167-完整案例与故障对账治理">故障案例与对账</a>定位原操作，再回查支付、<a href="#165-履约拆分物流与交付确认">履约</a>或<a href="#166-售后退款与权益资源恢复">售后</a>的守卫；实施前仍需核对这些前置模型。</p>
 <h2 id="161-问题定义与事实职责边界"><a class="header" href="#161-问题定义与事实职责边界">16.1 问题定义与事实、职责边界</a></h2>
 <h3 id="1611-场景画像"><a class="header" href="#1611-场景画像">16.1.1 场景画像</a></h3>
 <p>用户点击“提交订单”后，订单中心依据结算凭证落地商品、价格和履约快照，再由支付结果推进状态；原意图明确终止或订单合法关闭后才释放未确认资源；支付未知先查单，已确认资源走售后逆向。</p>
@@ -15456,7 +15460,7 @@ paid_orders   = orders × c_p
 <p><a id="ref-1-15"></a> Apache Kafka, “Design: Message Delivery Semantics / Using Transactions”, 4.1 版本文档, <a href="https://kafka.apache.org/41/design/design/">原始资料</a>，核验日期：2026-10-09。</p>
 </li>
 <li>
-<p><a id="ref-2-15"></a> Chris Richardson, “Pattern: Transactional outbox”, microservices.io, <a href="https://microservices.io/patterns/data/transactional-outbox">原始资料</a></p>
+<p><a id="ref-2-15"></a> Chris Richardson, “Pattern: Transactional outbox”, microservices.io, <a href="https://microservices.io/patterns/data/transactional-outbox">原始资料</a>（核验日期：2026-12-09；业务与Outbox同事务、Relay重复投递及消费幂等）</p>
 </li>
 <li>
 <p><a id="ref-3-15"></a> Oracle, “InnoDB Transaction Model”, MySQL 8.4 Reference Manual, <a href="https://dev.mysql.com/doc/refman/8.4/en/innodb-transaction-model.html">原始资料</a>，核验日期：2026-10-09。</p>
@@ -15477,10 +15481,10 @@ paid_orders   = orders × c_p
 <p><a id="ref-8-13"></a> Apache Seata, “Seata TCC Mode”, v2.6 官方文档, <a href="https://seata.apache.org/docs/user/mode/tcc/">原始资料</a>，核验日期：2026-10-09。</p>
 </li>
 <li>
-<p><a id="ref-9-12"></a> Amazon Web Services, “Making Retries Safe with Idempotent APIs”, Builders’ Library, <a href="https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/">原始资料</a></p>
+<p><a id="ref-9-12"></a> Amazon Web Services, “Making Retries Safe with Idempotent APIs”, Builders’ Library, <a href="https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/">原始资料</a>（核验日期：2026-12-09；调用方稳定请求标识与重复请求语义）</p>
 </li>
 <li>
-<p><a id="ref-10-12"></a> Stripe, “Idempotent requests”, official API documentation, <a href="https://docs.stripe.com/api/idempotent_requests">原始资料</a></p>
+<p><a id="ref-10-12"></a> Stripe, “Idempotent requests”, official API documentation, <a href="https://docs.stripe.com/api/idempotent_requests">原始资料</a>（核验日期：2026-12-09；滚动API文档；同键请求的参数一致性）</p>
 </li>
 <li>
 <p><a id="ref-11-12"></a> <a href="https://www.pcisecuritystandards.org/faq/articles/Frequently_Asked_Question/Can-card-verification-codes-values-be-stored-for-card-on-file-or-recurring-transactions/">PCI Security Standards Council，FAQ 1280，授权后卡验证码的保留限制</a>。</p>
@@ -15801,6 +15805,7 @@ paid_orders   = orders × c_p
 <h2 id="来源核验与维护"><a class="header" href="#来源核验与维护">来源核验与维护</a></h2>
 <p>2026-12-08 核对了 MySQL 8.0 的事务隔离级别、8.4 的锁定读和死锁处理。派生数据条目采用作者公开讨论事务日志与物化视图的演讲稿。Google SRE 的过载与监控案例、Outbox 的可靠发布边界、SRE Workbook 的请求预算与燃烧率、Cloudflare 事故的时间线分别对应各章的具体论点。</p>
 <p>维护时逐项确认：来源是否直接支持相邻断言；版本、年份和标题是否对应；数字属于来源、测量还是教学假设；业务组合是否标为场景推导。新增来源不以条数为目标，删除来源前先检查对应论点是否仍有依据。</p>
+<p>网页条目在实际回读后标注核验日期及支持范围。日期表示对该版本页面的检查时间，不代替文章发布日期、产品版本或实验日期。滚动文档应记录所依赖的API或功能语义；固定版规范保留明确版号。2026-12-09 补核了关键 Schema、OpenAPI、Redis、幂等请求、领域边界与Cloudflare事故页面；MySQL原站本次返回403，相关条目标明实际回读的Oracle官方同版手册入口。未回读的条目不统一填入新日期，书籍与论文继续以出版信息为主。</p>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="附录-c工具与构建说明"><a class="header" href="#附录-c工具与构建说明">附录 C：工具与构建说明</a></h1>
 <h2 id="环境与依赖"><a class="header" href="#环境与依赖">环境与依赖</a></h2>
@@ -15819,11 +15824,14 @@ mdbook build books/reliable-system-design
 <h2 id="mermaid-与构建验证"><a class="header" href="#mermaid-与构建验证">Mermaid 与构建验证</a></h2>
 <p><code>book.toml</code> 的 <code>[preprocessor.mermaid]</code> 调用 <code>python3 ../../tools/mermaid-preprocessor.py</code>，把 Mermaid 围栏转成 HTML 容器。<code>additional-js</code> 再加载书稿目录中的 <code>mermaid.min.js</code> 和 <code>mermaid-init.js</code>，由浏览器渲染。预处理命令的相对路径按书稿根目录解释。</p>
 <p>mdBook 构建成功只能证明 HTML 生成成功，不能代替浏览器里的 Mermaid 验证。若页面显示原始 Mermaid 代码，检查 Python 和预处理器是否可用；若容器已生成但图为空，检查脚本加载、浏览器错误与图形语法。配置允许预处理器可选执行，因此不能忽略构建日志中的预处理警告。</p>
-<p>章节检查器会提示首个二级标题前缺少带正文的「本章结论」或「一页结论」引用块、缺少清单或反模式标题、代码围栏未标语言，以及核心正文字数距该章下限不足 500 字。引用块可写作 <code>&gt; **本章结论**：先持久化业务事实，再确认处理结果。</code>。这些提示出现在 JSON 的 <code>warnings</code> 中，单独出现时命令返回 0。标题关键词只帮助定位评审材料，内容是否可执行、反例能否推翻错误假设，仍须结合正文判断。</p>
+<p>章节检查器将两项确定格式作为错误：首个二级标题前缺少带可见正文的「本章结论」或「一页结论」引用块，以及代码围栏未标语言。引用块可写作 <code>&gt; **本章结论**：先持久化业务事实，再确认处理结果。</code>，纯文本围栏使用 <code>text</code>。这些错误进入 JSON 的 <code>errors</code>，命令返回非零。清单、反模式、表格、ADR 的启发式检查，以及核心字数距下限不足 500 字的提示，仍进入 <code>warnings</code>，单独出现时返回 0；标题关键词不能证明内容可执行或技术判断正确。</p>
 <p>修改校验器时执行：</p>
 <pre><code class="language-bash">python3 -I -m unittest discover -s tools -p 'test_check_reliable_system_design.py' -v
 </code></pre>
 <p>发布前还需按仓库 <code>AGENTS.md</code> 执行站点测试、两本书的构建与生成链接检查。书稿源码、图表与静态资源是构建输入，生成目录不作为另一份正文维护。</p>
+<h2 id="代码样例验证"><a class="header" href="#代码样例验证">代码样例验证</a></h2>
+<p>样例验证直接提取活动章节的代码围栏，不维护第二份 SQL 或 Lua。<code>npm run check:reliable-system-design:examples</code> 严格解析完整 JSON，并确认库存章待验证 DDL 和 Lua 存在；加 <code>-- --integration</code> 后，在专用 MySQL、Redis 实例执行建表、约束与预占行为用例。具体环境配置和覆盖范围见仓库中的 <code>books/reliable-system-design/labs/README.md</code>。CI 使用 MySQL 8.0.44 与 Redis 7.0.8；本轮本地验证使用 MySQL 8.0.24 与 Redis 7.0.8，未把本地通过等同于已经完成托管运行。</p>
+<p>测试区分完整代码与需要应用上下文的片段：DDL 验证建表、日期唯一性与负数约束；Lua 验证语法、正常预占、幂等重放及拒绝分支不写入。SQL 事务片段和 Go 教学骨架不作为独立程序编译。单实例检查不能证明 Redis Cluster 故障恢复、跨系统原子提交或生产环境性能。</p>
 
                     </main>
 

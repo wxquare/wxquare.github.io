@@ -35,7 +35,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-33a6339f.js";
+            window.path_to_searchindex_js = "../searchindex-c437070a.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-cb078a04.js"></script>
@@ -181,6 +181,7 @@
 <blockquote>
 <p><strong>本章结论</strong>：库存预占要绑定资源、数量、意图和期限。权威操作记录、余额与流水共同解释承诺；缓存或供应商响应丢失时沿原操作查询，必要时冻结有争议的资源。</p>
 </blockquote>
+<p>阅读提示：首次设计库存时，先读<a href="#132-库存账余额与权威事实">库存账与权威事实</a>和<a href="#133-预占确认释放与过期">预占协议</a>，再选择<a href="#134-并发控制热点与吞吐边界">并发控制路径</a>。排障可从<a href="#136-完整案例日期库存的交易闭环">日期库存案例</a>进入<a href="#137-对账调账与故障恢复">对账恢复</a>，涉及供应商未知结果时再核对<a href="#135-外部库存与供应商协作">外部库存协作</a>；查询与补偿仍须遵守原操作身份及世代边界。</p>
 <h2 id="131-问题定义与资源约束"><a class="header" href="#131-问题定义与资源约束">13.1 问题定义与资源约束</a></h2>
 <p><a id="1211-库存不是一个数字而是一项承诺"></a></p>
 <h3 id="1311-可承诺资源与场景边界"><a class="header" href="#1311-可承诺资源与场景边界">13.1.1 可承诺资源与场景边界</a></h3>
@@ -230,7 +231,7 @@
 <li>如果请求超时但操作可能已经成功，系统如何查明结果？</li>
 <li>如果缓存、消息或外部供应商返回旧数据，哪些操作必须拒绝？</li>
 </ol>
-<p>如果这些问题没有先被写入模型，工程实现通常会把差异堆积为 if category == xxx，再用不同表名、不同缓存 key 和不同定时任务掩盖概念重复。统一模型不是让所有品类共用一个表，而是让它们共用一套判断语言。</p>
+<p>如果这些问题没有先被写入模型，工程实现通常会把差异堆积为 if category == xxx，再用不同表名、不同缓存 key 和不同定时任务掩盖概念重复。统一模型先约定描述资源、承诺与恢复责任的判断语言；各品类仍可采用符合自身约束的表结构。</p>
 <p><a id="1213-库存系统的职责边界"></a></p>
 <h3 id="1312-职责目标与非目标"><a class="header" href="#1312-职责目标与非目标">13.1.2 职责、目标与非目标</a></h3>
 <p><a id="1313-库存系统的职责边界"></a>
@@ -261,7 +262,7 @@
 <p>边界不是为了把系统切得更碎，而是为了避免一个系统同时成为商品、订单、支付、营销和供应商的事实来源。跨域事务可以有编排者，但每个参与者仍然只提交自己的本地事实。Azure 的 Saga 设计资料也把每一步定义为本地事务，并强调失败后的补偿、不可逆步骤和可重试步骤必须被显式建模<a href="#ref-3">[3]</a>。</p>
 <p><a id="1214-设计目标与非目标"></a></p>
 <p><a id="1314-设计目标与非目标"></a>
-本章的目标不是承诺“永不超时、绝不失败”，而是让失败变得可分类、可重试、可观测和可修复。</p>
+本章按失败类型说明可重试条件、观测证据与修复入口。超时和部分失败仍会发生，系统需要保留沿原操作身份继续裁决的能力。</p>
 <div class="table-wrapper">
 <table>
 <thead>
@@ -888,7 +889,7 @@ stateDiagram-v2
 <p>FROZEN 不是失败的同义词，而是系统拒绝继续扩大风险的保护状态。冻结期间可以允许查询和对账，但不应继续接受新 Reserve、普通调账或没有证据的 Release。RELEASING 也不能直接解释为“已经加回库存”；它表示释放意图已产生但最终结果尚未确认。</p>
 <p><a id="1234-批次有效期和券码状态"></a></p>
 <p><a id="1337-状态迁移的前置条件与后置不变量"></a>
-状态机真正有价值的部分不是状态名称，而是每条边上的前置条件、写入事实和后置不变量。以数量库存为例，Reserve 的前置条件不仅是 available_qty &gt;= quantity，还包括库存单元处于 ACTIVE、epoch 一致、调用方具备资格、operation_id 未被其他参数占用、预占数量不超过单次上限。后置条件则是 available 减少、booking 增加、Reservation 进入 RESERVED、版本递增、Outbox 已生成。</p>
+状态机应为每条迁移列出前置条件、需要提交的事实与后置不变量，评审者据此判断命令能否执行以及结果是否完整。以数量库存为例，Reserve 的前置条件不仅是 available_qty &gt;= quantity，还包括库存单元处于 ACTIVE、epoch 一致、调用方具备资格、operation_id 未被其他参数占用、预占数量不超过单次上限。后置条件则是 available 减少、booking 增加、Reservation 进入 RESERVED、版本递增、Outbox 已生成。</p>
 <p>可以为每个命令写出三元组：</p>
 <div class="table-wrapper">
 <table>
@@ -906,7 +907,7 @@ stateDiagram-v2
 </div>
 <p>不变量还需要考虑并发快照。Confirm 读取到 RESERVED 并不等于它可以直接写 CONFIRMED；它必须用状态和版本一起作为条件。Release 也不能只看 expires_at，因为订单可能已经在另一个事务中完成 Confirm。两个命令都使用 state = RESERVED AND version = expected_version，只有一个能够推进，另一个重新读取终态。</p>
 <p>跨库存单元的组合操作需要额外的不变量。例如套餐包含 1 个券码和 1 个服务名额，系统可能允许一段时间内只有券码已预占，但最终进入 CONFIRMED 前两者必须都绑定同一 order_id。Saga 的中间状态要能被查询；如果在超时后只看到一个子 Reservation，没有编排记录就无法知道应当释放它还是等待另一个步骤。</p>
-<p>状态机应禁止“万能更新接口”。允许任意状态互相转换的管理脚本会让所有线上证明失效。即使为了应急，也应提供有限的人工命令，例如 ForceRelease、FreezeUnit、RebuildProjection，并在命令中保存理由、审批和前置版本。人工命令不是绕过模型，而是模型中显式定义的高权限分支。</p>
+<p>状态机应禁止“万能更新接口”。允许任意状态互相转换的管理脚本会让所有线上证明失效。即使为了应急，也应提供有限的人工命令，例如 ForceRelease、FreezeUnit、RebuildProjection，并在命令中保存理由、审批和前置版本。这些人工命令属于模型中显式定义的高权限分支，仍须遵守各自的状态守卫与审计要求。</p>
 <p><a id="1251-端到端架构"></a></p>
 <h3 id="1333-批次券码与组合资源差异"><a class="header" href="#1333-批次券码与组合资源差异">13.3.3 批次、券码与组合资源差异</a></h3>
 <p><a id="1334-批次有效期和券码状态"></a>
@@ -1762,7 +1763,7 @@ else:
 <p>若脚本直接报错，能否证明未扣减？结合第 13.4.1 节解释为何应保留未知并隔离核查，而不能换键重试。</p>
 <p><a id="1294-本章小结八条可迁移判断"></a></p>
 <h3 id="1383-本章小结八条可迁移判断"><a class="header" href="#1383-本章小结八条可迁移判断">13.8.3 本章小结：八条可迁移判断</a></h3>
-<p>第一，库存不是一个数字，而是一组带有范围、状态、时间和责任主体的业务承诺。只要请求可能改变用户能否购买、兑换或履约，就应当把它纳入库存语义。</p>
+<p>第一，库存表示一组带有范围、状态、时间和责任主体的业务承诺，数量需要与这些约束一并解释。只要请求可能改变用户能否购买、兑换或履约，就应当把它纳入库存语义。</p>
 <p>第二，先定义事实和不变量，再选择数据库、缓存和消息系统。组件只能提供局部能力，不能替代业务边界。</p>
 <p>第三，Check 可以接受陈旧，Reserve 不能无条件相信陈旧；展示和承诺需要不同的 SLO 与一致性语义。</p>
 <p>第四，幂等键解决重复意图，版本条件和原子操作解决并发冲突；两者都需要事实库或可审计操作记录兜底。</p>
@@ -1845,28 +1846,28 @@ else:
 <p><a id="ref-10"></a> Apache Kafka, “Kafka Design: Message Delivery Guarantees”, Kafka Documentation, <a href="https://kafka.apache.org/40/design/design/">原始资料</a>.</p>
 </li>
 <li>
-<p><a id="ref-11"></a> Oracle, “InnoDB Locking Reads”, MySQL 8.4 Reference Manual, <a href="https://dev.mysql.com/doc/refman/8.4/en/innodb-locking-reads.html">原始资料</a>.</p>
+<p><a id="ref-11"></a> Oracle, “InnoDB Locking Reads”, MySQL 8.4 Reference Manual, <a href="https://dev.mysql.com/doc/refman/8.4/en/innodb-locking-reads.html">原始资料</a>（核验日期：2026-12-09；按<a href="https://docs.oracle.com/cd/E17952_01/mysql-8.4-en/innodb-locking-reads.html">Oracle 官方同版手册</a>核对）.</p>
 </li>
 <li>
-<p><a id="ref-12"></a> Oracle, “InnoDB Transaction Isolation Levels”, MySQL 8.4 Reference Manual, <a href="https://dev.mysql.com/doc/refman/8.4/en/innodb-transaction-isolation-levels.html">原始资料</a>.</p>
+<p><a id="ref-12"></a> Oracle, “InnoDB Transaction Isolation Levels”, MySQL 8.4 Reference Manual, <a href="https://dev.mysql.com/doc/refman/8.4/en/innodb-transaction-isolation-levels.html">原始资料</a>（核验日期：2026-12-09；按<a href="https://docs.oracle.com/cd/E17952_01/mysql-8.4-en/innodb-transaction-isolation-levels.html">Oracle 官方同版手册</a>核对）.</p>
 </li>
 <li>
-<p><a id="ref-13"></a> Redis, “Introduction to Redis programmability with Lua”, Redis Documentation, <a href="https://redis.io/docs/latest/develop/programmability/eval-intro/">原始资料</a>.</p>
+<p><a id="ref-13"></a> Redis, “Introduction to Redis programmability with Lua”, Redis Documentation, <a href="https://redis.io/docs/latest/develop/programmability/eval-intro/">原始资料</a>（核验日期：2026-12-09；滚动文档；脚本执行隔离，运行期错误边界另见本书实验）.</p>
 </li>
 <li>
-<p><a id="ref-14"></a> <a href="https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/">Redis，Redis Cluster specification，Hash tags</a>。</p>
+<p><a id="ref-14"></a> <a href="https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/">Redis，Redis Cluster specification，Hash tags</a>（核验日期：2026-12-09；滚动文档；多键同槽与hash tag）。</p>
 </li>
 <li>
 <p><a id="ref-15"></a> <a href="https://redis.io/docs/latest/develop/using-commands/pipelining/">Redis，Redis pipelining</a>。</p>
 </li>
 <li>
-<p><a id="ref-16"></a> <a href="https://redis.io/docs/latest/commands/hincrby/">Redis，HINCRBY</a>。</p>
+<p><a id="ref-16"></a> <a href="https://redis.io/docs/latest/commands/hincrby/">Redis，HINCRBY</a>（核验日期：2026-12-09；滚动文档；有符号64位整数范围）。</p>
 </li>
 <li>
 <p><a id="ref-17"></a> Apache Seata, “Saga 模式”, Apache Seata 中文文档, <a href="https://seata.apache.org/zh-cn/docs/user/mode/saga/">原始资料</a>.</p>
 </li>
 <li>
-<p><a id="ref-18"></a> AWS Builders’ Library, “Making retries safe with idempotent APIs”, Amazon Web Services, <a href="https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/">原始资料</a>.</p>
+<p><a id="ref-18"></a> AWS Builders’ Library, “Making retries safe with idempotent APIs”, Amazon Web Services, <a href="https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/">原始资料</a>（核验日期：2026-12-09；调用方稳定请求标识与重复请求语义）.</p>
 </li>
 <li>
 <p><a id="ref-19"></a> Microsoft, “Retry pattern”, Azure Architecture Center, <a href="https://learn.microsoft.com/en-us/azure/architecture/patterns/retry">原始资料</a>.</p>
@@ -1875,13 +1876,13 @@ else:
 <p><a id="ref-20"></a> Microsoft, “Retry Storm antipattern”, Azure Architecture Center, <a href="https://learn.microsoft.com/en-us/azure/architecture/antipatterns/retry-storm/">原始资料</a>.</p>
 </li>
 <li>
-<p><a id="ref-21"></a> Stripe, “Idempotent requests”, Stripe API Documentation, <a href="https://docs.stripe.com/api/idempotent_requests">原始资料</a>.</p>
+<p><a id="ref-21"></a> Stripe, “Idempotent requests”, Stripe API Documentation, <a href="https://docs.stripe.com/api/idempotent_requests">原始资料</a>（核验日期：2026-12-09；滚动API文档；同键请求的参数一致性）.</p>
 </li>
 <li>
 <p><a id="ref-22"></a> Apache Seata, “Seata 是什么”, Apache Seata 中文文档, <a href="https://seata.apache.org/zh-cn/docs/overview/what-is-seata/">原始资料</a>.</p>
 </li>
 <li>
-<p><a id="ref-23"></a> <a href="https://redis.io/docs/latest/develop/using-commands/transactions/">Redis，Transactions，Errors inside a transaction 与 What about rollbacks?</a>。</p>
+<p><a id="ref-23"></a> <a href="https://redis.io/docs/latest/develop/using-commands/transactions/">Redis，Transactions，Errors inside a transaction 与 What about rollbacks?</a>（核验日期：2026-12-09；滚动文档；执行期错误与不提供回滚）。</p>
 </li>
 <li>
 <p><a id="ref-24"></a> Betsy Beyer, Jennifer Petoff, Chris Jones, Niall Richard Murphy, eds., “Addressing Cascading Failures”, <em>Site Reliability Engineering</em>, Google, <a href="https://sre.google/sre-book/addressing-cascading-failures/">原始资料</a>.</p>
