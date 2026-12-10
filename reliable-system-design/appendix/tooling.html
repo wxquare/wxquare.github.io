@@ -35,7 +35,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-c7d61222.js";
+            window.path_to_searchindex_js = "../searchindex-90db3bae.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-cb078a04.js"></script>
@@ -192,6 +192,7 @@ mdbook build books/reliable-system-design
 </code></pre>
 <p>默认构建产物位于 <code>books/reliable-system-design/book/</code>。其中 <code>index.html</code> 是阅读入口，<code>print.html</code> 是全书打印页面，可用浏览器打印；专门的 PDF 排版和导出工具不属于当前构建链路。</p>
 <h2 id="mermaid-与构建验证"><a class="header" href="#mermaid-与构建验证">Mermaid 与构建验证</a></h2>
+<p>活动章节、读者入口和附录均由书稿校验器检查标题数量：每份文档最多 6 个二级标题，每个二级标题下最多 6 个三级标题；小结和参考资料计入，超限返回非零。代码块和注释中的示例标题不计入。结构通过后，仍需人工检查合并后的论证、故障路径和图文一致性。</p>
 <p><code>book.toml</code> 的 <code>[preprocessor.mermaid]</code> 调用 <code>python3 ../../tools/mermaid-preprocessor.py</code>，把 Mermaid 围栏转成 HTML 容器。<code>additional-js</code> 再加载书稿目录中的 <code>mermaid.min.js</code> 和 <code>mermaid-init.js</code>，由浏览器渲染。预处理命令的相对路径按书稿根目录解释。</p>
 <p>mdBook 构建成功只能证明 HTML 生成成功，不能代替浏览器里的 Mermaid 验证。若页面显示原始 Mermaid 代码，检查 Python 和预处理器是否可用；若容器已生成但图为空，检查脚本加载、浏览器错误与图形语法。配置允许预处理器可选执行，因此不能忽略构建日志中的预处理警告。</p>
 <p>章节检查器将两项确定格式作为错误：首个二级标题前缺少带可见正文的「本章结论」或「一页结论」引用块，以及代码围栏未标语言。引用块可写作 <code>&gt; **本章结论**：先持久化业务事实，再确认处理结果。</code>，纯文本围栏使用 <code>text</code>。这些错误进入 JSON 的 <code>errors</code>，命令返回非零。清单、反模式、表格、ADR 的启发式检查，以及核心字数距下限不足 500 字的提示，仍进入 <code>warnings</code>，单独出现时返回 0；标题关键词不能证明内容可执行或技术判断正确。</p>
