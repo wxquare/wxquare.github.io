@@ -332,58 +332,57 @@ def count_core_chinese_chars(text: str) -> int:
     return sum(1 for char in strip_non_core_content(text) if is_basic_cjk(char))
 
 
-def validate_headings(path: Path, chapter_number: int) -> List[str]:
-    """Validate the active H1/H2 structure for one chapter."""
+def heading_inventory(text: str):
+    """Return visible ATX/Setext headings as (level, title, source line)."""
+    blocks = list(markdown_blocks(text))
+    consumed = set()
+    for index, (kind, _, content, line, _) in enumerate(blocks):
+        if kind != "line" or index in consumed:
+            continue
+        atx = re.match(r"^ {0,3}(#{1,6})\s+(.+?)\s*#*\s*$", content)
+        if atx:
+            yield len(atx.group(1)), atx.group(2), line
+        elif content.strip() and not re.match(r"^ {0,3}(?:[-=*]\s*){3,}$", content) and index + 1 < len(blocks):
+            next_kind, _, underline, _, _ = blocks[index + 1]
+            setext = re.match(r"^ {0,3}(=+|-+)\s*$", underline) if next_kind == "line" else None
+            if setext:
+                consumed.add(index + 1)
+                yield (1 if setext.group(1)[0] == "=" else 2), content.strip(), line
 
-    text = strip_fenced_code_blocks(path.read_text(encoding="utf-8"))
-    h1_lines = [line for line in text.splitlines() if H1_RE.match(line)]
-    h2_lines = [line for line in text.splitlines() if H2_RE.match(line)]
+
+def validate_headings(path: Path, chapter_number: Optional[int] = None) -> List[str]:
+    """Validate chapter numbering and the shared six-H2 document cap."""
+    headings = list(heading_inventory(path.read_text(encoding="utf-8")))
+    h1 = [item for item in headings if item[0] == 1]
+    h2 = [item for item in headings if item[0] == 2]
     errors: List[str] = []
-
-    if len(h1_lines) != 1:
-        errors.append(f"{path}: 一级标题数量必须为 1，实际为 {len(h1_lines)}")
-    if len(h2_lines) > 10:
-        errors.append(f"{path}: 二级标题数量不得超过 10 个，实际为 {len(h2_lines)}")
-
-    for line in h2_lines:
-        match = re.match(r"^##\s+(\d+)\.(\d+)\b", line)
-        if match is None or int(match.group(1)) != chapter_number:
-            errors.append(
-                f"{path}: 二级标题必须使用第 {chapter_number} 章编号：{line.strip()}"
-            )
+    if chapter_number is not None and len(h1) != 1:
+        errors.append(f"{path}: 一级标题数量必须为 1，实际为 {len(h1)}")
+    if len(h2) > 6:
+        errors.append(f"{path}: 二级标题数量不得超过 6 个，实际为 {len(h2)}")
+    if chapter_number is not None:
+        for _, title, line in h2:
+            match = re.match(r"(\d+)\.(\d+)\b", title)
+            if match is None or int(match.group(1)) != chapter_number:
+                errors.append(f"{path}:{line}: 二级标题必须使用第 {chapter_number} 章编号：{title}")
     return errors
 
 
 def validate_h3_limits(path: Path) -> Tuple[List[str], List[str]]:
-    """Enforce a six-heading target and eight-heading cap inside each H2."""
-    errors: List[str] = []
-    warnings: List[str] = []
+    """Enforce a hard six-H3 cap independently inside each H2."""
     sections = []
     current = None
-    blocks = list(markdown_blocks(path.read_text(encoding="utf-8")))
-    for index, (kind, language, content, line, closed) in enumerate(blocks):
-        if kind != "line":
-            continue
-        h2 = H2_RE.match(content)
-        setext = (content.strip() and not content.lstrip().startswith("#")
-                  and index + 1 < len(blocks) and blocks[index + 1][0] == "line"
-                  and re.match(r"^ {0,3}-{3,}\s*$", blocks[index + 1][2]))
-        if h2 or setext:
-            current = {"title": h2.group(1) if h2 else content.strip(),
-                       "line": line, "count": 0}
+    for level, title, line in heading_inventory(path.read_text(encoding="utf-8")):
+        if level == 2:
+            current = {"title": title, "line": line, "count": 0}
             sections.append(current)
-        elif H1_RE.match(content):
+        elif level == 1:
             current = None
-        elif current is not None and re.match(r"^ {0,3}###\s+\S", content):
+        elif level == 3 and current is not None:
             current["count"] += 1
-    for section in sections:
-        count = section["count"]
-        label = f"{path}:{section['line']}: {section['title']}"
-        if count > 8:
-            errors.append(f"{label}: 三级标题数量不得超过 8 个，实际为 {count}；目标不超过 6 个")
-        elif count > 6:
-            warnings.append(f"{label}: 三级标题数量为 {count}，建议合并至 6 个以内，上限为 8 个")
-    return errors, warnings
+    errors = [f"{path}:{section['line']}: {section['title']}: 三级标题数量不得超过 6 个，实际为 {section['count']}"
+              for section in sections if section["count"] > 6]
+    return errors, []
 
 
 def _references(text: str):
@@ -546,6 +545,12 @@ def validate_book(root: Path) -> Tuple[List[str], List[str], Dict[str, int]]:
             errors.append(f"{path}: 核心正文中文汉字数为 {count}，超过上限 {maximum}")
 
     for support in [source_root / "README.md", *sorted((source_root / "appendix").glob("*.md"))]:
+        if not support.is_file():
+            continue
+        errors.extend(validate_headings(support))
+        support_errors, support_warnings = validate_h3_limits(support)
+        errors.extend(support_errors)
+        warnings.extend(support_warnings)
         errors.extend(validate_diagram_coverage(support))
     return errors, warnings, counts
 

@@ -25,6 +25,8 @@ mdbook serve books/reliable-system-design
 
 ## Mermaid 与构建验证
 
+活动章节、读者入口和附录均由书稿校验器检查标题数量：每份文档最多 6 个二级标题，每个二级标题下最多 6 个三级标题；小结和参考资料计入，超限返回非零。代码块和注释中的示例标题不计入。结构通过后，仍需人工检查合并后的论证、故障路径和图文一致性。
+
 `book.toml` 的 `[preprocessor.mermaid]` 调用 `python3 ../../tools/mermaid-preprocessor.py`，把 Mermaid 围栏转成 HTML 容器。`additional-js` 再加载书稿目录中的 `mermaid.min.js` 和 `mermaid-init.js`，由浏览器渲染。预处理命令的相对路径按书稿根目录解释。
 
 mdBook 构建成功只能证明 HTML 生成成功，不能代替浏览器里的 Mermaid 验证。若页面显示原始 Mermaid 代码，检查 Python 和预处理器是否可用；若容器已生成但图为空，检查脚本加载、浏览器错误与图形语法。配置允许预处理器可选执行，因此不能忽略构建日志中的预处理警告。

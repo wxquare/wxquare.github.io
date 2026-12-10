@@ -154,7 +154,8 @@ test('search recovery belongs to chapter 15 and transaction ADR links back to it
   assert.ok(discovery.includes('| 重建索引失败 |'));
   assert.ok(!order.includes('| 重建索引失败 |'));
   assert.ok(order.includes('15-ecommerce-discovery-checkout.md#搜索读链路的故障矩阵'));
-  assert.ok(order.includes('16.8.3 ADR-02：订单保存不可变交易快照'));
+  assert.match(order, /^### 16\.\d+\.\d+ ADR-02：订单保存不可变交易快照$/m);
+  assert.ok(order.includes('<a id="1683-adr-02订单保存不可变交易快照"></a>'));
   assert.ok(!order.includes('**坚决不选 2PC / XA**'));
   assert.ok(!order.includes('**只有金融级资管'));
 });

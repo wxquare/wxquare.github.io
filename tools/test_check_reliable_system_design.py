@@ -150,11 +150,49 @@ class SystemDesignPrimerCheckerTest(unittest.TestCase):
                     path.write_text("# Chapter\n## 1.1 Section\n" +
                                     "### Detail\n" * count, encoding="utf-8")
                     errors, warnings = MODULE.validate_h3_limits(path)
-                    self.assertEqual(bool(errors), count > 8)
-                    self.assertEqual(bool(warnings), 6 < count <= 8)
+                    self.assertEqual(bool(errors), count > 6)
+                    self.assertEqual(warnings, [])
                     if errors or warnings:
                         self.assertIn("1.1 Section", (errors + warnings)[0])
                         self.assertIn(str(count), (errors + warnings)[0])
+
+    def test_h2_limits_share_visible_inventory(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "chapter.md"
+            for count in (6, 7):
+                for setext in (False, True):
+                    with self.subTest(count=count, setext=setext):
+                        headings = "".join(f"1.{i} Section\n---\n" if setext else
+                                           f"  ## 1.{i} Section\n" for i in range(1, count + 1))
+                        path.write_text("---\ntitle: metadata\n---\n# Chapter\n" + headings +
+                                        "```md\n## Hidden\n```\n<!-- ## Hidden -->\n", encoding="utf-8")
+                        errors = MODULE.validate_headings(path, 1)
+                        self.assertEqual(bool(errors), count > 6, errors)
+
+    def test_support_document_heading_limits_reach_cli(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(MODULE, "EXPECTED_CHAPTERS", ()), patch.object(
+                MODULE, "validate_navigation", side_effect=lambda root: []):
+            root = Path(tmp)
+            src = root / MODULE.SOURCE_RELATIVE_ROOT
+            (src / "appendix").mkdir(parents=True)
+            for name in ("README.md", "appendix/glossary.md"):
+                for count in (6, 7):
+                    with self.subTest(name=name, count=count):
+                        path = src / name
+                        path.write_text("# Guide\n" + "## Topic\n" * count, encoding="utf-8")
+                        with redirect_stdout(io.StringIO()) as output:
+                            status = MODULE.main(["--root", str(root), "--json"])
+                        result = json.loads(output.getvalue())
+                        self.assertEqual(status, int(count > 6), result)
+                        path.unlink()
+
+    def test_navigation_and_metadata_do_not_add_headings(self):
+        text = ("---\ntitle: Metadata\n---\n# Chapter\n"
+                "<!-- cross-navigation:start -->\n## Navigation\n"
+                "### Hidden\n<!-- cross-navigation:end -->\n"
+                "  ## 1.1 Visible\n  ### Detail\n")
+        self.assertEqual(list(MODULE.heading_inventory(text)),
+                         [(1, "Chapter", 4), (2, "1.1 Visible", 9), (3, "Detail", 10)])
 
     def test_h3_limits_reset_per_h2_and_ignore_hidden_headings(self):
         with tempfile.TemporaryDirectory() as temp_dir:
