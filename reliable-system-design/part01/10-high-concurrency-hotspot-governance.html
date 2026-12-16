@@ -35,10 +35,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-90db3bae.js";
+            window.path_to_searchindex_js = "../searchindex-90316748.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-cb078a04.js"></script>
+        <script src="../toc-4615e441.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -316,7 +316,7 @@ Google SRE 对过载的总结特别强调，不同请求可能消耗完全不同
 <li>如何处理队列积压、重复消息、快速预处理层故障、写库失败和最终对账。</li>
 </ol>
 <p>上传文件本身更适合使用对象存储和异步媒体处理；本章只讨论上传任务元数据、任务状态和热点任务调度，不把文件传输和数据库写入混成一个问题。实时音视频、搜索索引和大规模数据分析也有各自的写入模型，本章只抽取它们与洪峰、热点和最终收敛相关的共同方法。</p>
-<p>Redis 的数据结构、缓存和集群边界，以及 Kafka 的分区、消费和积压治理，可从<a href="../appendix/references.html">附录 B 的官方资料索引</a>按实际版本深入阅读；库存权威事实则可参见<a href="../part02/13-inventory-system.html">库存系统实战</a>。本章讨论如何组合这些基础设施，让写入链路应对流量洪峰。Hohpe 与 Woolf 的模式目录区分消息通道、路由和转换。<a href="#ref-4">[4]</a> 本例据生产与消费的事务边界选择具体组合：需要持久交接时写入待发事件，需要削减尖峰时为队列设上限。</p>
+<p>Redis 的数据结构、缓存和集群边界，以及 Kafka 的分区、消费和积压治理，可从<a href="../appendix/references.html">附录 B 的官方资料索引</a>按实际版本深入阅读；库存权威事实则可参见<a href="../part02/14-inventory-system.html">库存系统实战</a>。本章讨论如何组合这些基础设施，让写入链路应对流量洪峰。Hohpe 与 Woolf 的模式目录区分消息通道、路由和转换。<a href="#ref-4">[4]</a> 本例据生产与消费的事务边界选择具体组合：需要持久交接时写入待发事件，需要削减尖峰时为队列设上限。</p>
 <h2 id="102-准入限流与公平规则"><a class="header" href="#102-准入限流与公平规则">10.2 准入、限流与公平规则</a></h2>
 <p><a id="103-准入限流与公平规则"></a>
 图 10-3：资格、风控和容量共同决定受理或拒绝。</p>
@@ -360,7 +360,7 @@ flowchart LR
 <p>分片不是万能药。如果所有请求争夺同一个商品的剩余库存，简单把请求分到多个分片可能破坏库存唯一性；必须先改变资源分配模型，例如预发放资格、分段库存或按时间窗口分配令牌。相反，对于点赞计数，写入可以按内容 ID 与桶号打散，展示时再合并；这种方案牺牲的是读取和重算复杂度，而不是库存唯一性。</p>
 <p>热点还会动态变化。活动开始前可以按历史数据预热，但真正开场后 Top Key、Top 分区和最老队列消息可能迅速改变。因此热点观测应同时支持实时 Top K 和历史趋势，隔离策略也要能动态生效。否则为了防止未知热点而给每个资源都配置独立队列，会让系统的运维成本和资源空置率先失控。</p>
 <p><a id="933-快速预处理层不是最终事实源"></a></p>
-<p>本章“预扣”若只是入口准入，不改变库存权威余额；若采用第13章 Lua 热执行层，它就是同一 reservation_id/operation_id 的一次预占阶段，后续持久提交接管结果，不再以另一操作号执行第二次扣减。页面余量与队列名额也不构成支付资格。</p>
+<p>本章“预扣”若只是入口准入，不改变库存权威余额；若采用第 14 章 Lua 热执行层，它就是同一 reservation_id/operation_id 的一次预占阶段，后续持久提交接管结果，不再以另一操作号执行第二次扣减。页面余量与队列名额也不构成支付资格。</p>
 <h3 id="1022-预处理事实边界"><a class="header" href="#1022-预处理事实边界">10.2.2 预处理事实边界</a></h3>
 <p><a id="1033-快速预处理层不是最终事实源"></a>
 Redis、内存令牌和边缘限流适合做快速判断：是否有资格、是否重复、是否还有预分配额度、是否需要进入队列。Redis Lua 脚本在服务器端原子执行，脚本执行期间其效果具有原子性，适合把“检查额度—扣减—记录请求”这类短操作放在同一原子步骤中。<a href="#ref-6">[6]</a> 但原子执行不等于业务事实已经持久化，也不等于跨数据库、消息系统和支付系统的事务已经完成。</p>
@@ -463,7 +463,7 @@ flowchart LR
 <p>Redis 适合承接高并发读写，但它的定位应是热路径执行层和查询投影。数量库存的热视图按库存单元标识；同一段的额度与操作记录应能按该标识定位。</p>
 <p>Redis 脚本可以把“检查可售、检查幂等、检查 epoch、移动桶、记录 Reservation”放在一次服务端执行中。Redis 官方文档保证 Lua 脚本在执行期间具有原子执行语义，但脚本会阻塞其他命令，脚本缓存也可能因重启或故障转移而丢失，因此脚本必须短小、版本化并可重新加载<a href="#ref-6">[6]</a>。原子执行只保证 Redis 内部的操作不被其他 Redis 命令插入，不会自动把 Redis 和 MySQL 变成本地事务。</p>
 <p>评估每段可接收的新预占时，只计入当前 epoch 下处于 <code>ACTIVE</code> 状态的库存单元。某段冻结或正在重建，即使展示缓存仍显示有余量，也要从准入预算中扣除该段额度。</p>
-<p>调用方先在 MySQL 按原操作 ID 登记 <code>PENDING</code> 意图，再进入 Redis 闸门。闸门放行后，MySQL 在同一事务中提交预占记录、库存流水和 Outbox，交易方才有确认支付资格的依据。超时重试和热视图重建见<a href="../part02/13-inventory-system.html#1341-数量制热点库存">第 13.3.1 节</a>。</p>
+<p>调用方先在 MySQL 按原操作 ID 登记 <code>PENDING</code> 意图，再进入 Redis 闸门。闸门放行后，MySQL 在同一事务中提交预占记录、库存流水和 Outbox，交易方才有确认支付资格的依据。超时重试和热视图重建见<a href="../part02/14-inventory-system.html#1341-数量制热点库存">第 14.3.1 节</a>。</p>
 <p>若脚本同时访问库存数量、预占记录和到期索引，可为这些键使用相同的 <code>{unit_id}</code> hash tag，使它们在 Redis Cluster 中落到同一个 slot。Redis 官方文档说明，Lua 脚本执行时会阻塞其他 Redis 活动，因而能把多步条件更新作为一个原子脚本执行<a href="#ref-6">[6]</a>；但这个原子性只覆盖 Redis 内部，不能代替 MySQL 事务。<code>reservation_due</code> 只用于发现到期项；Confirm 或 Release 进入终态时，应在对应脚本中同时从该有序集合移除 Reservation。Redis Cluster 的 hash tag 可以把多键操作需要的键放进同一个槽。<a href="#ref-12">[12]</a> 脚本越长，其他命令等待越久；因此本例只把短小的库存迁移放进 Lua，把外部服务调用和大集合扫描留在脚本之外。</p>
 <ul>
 <li>网关限流和用户维度防刷，减少不会成功的请求进入热路径；</li>
@@ -820,7 +820,7 @@ flowchart LR
                                 <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
                             </a>
 
-                            <a rel="next prefetch" href="../part02/11-ecommerce-overview.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                            <a rel="next prefetch" href="../part01/11-configuration-management.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
                                 <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
                             </a>
 
@@ -834,7 +834,7 @@ flowchart LR
                         <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
                     </a>
 
-                    <a rel="next prefetch" href="../part02/11-ecommerce-overview.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                    <a rel="next prefetch" href="../part01/11-configuration-management.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
                         <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
                     </a>
             </nav>
