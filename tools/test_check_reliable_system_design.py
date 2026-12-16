@@ -217,15 +217,16 @@ class SystemDesignPrimerCheckerTest(unittest.TestCase):
         text = '正文<a id="历史中文锚点"></a><span>可见文字</span>'
         self.assertEqual(MODULE.count_core_chinese_chars(text), 6)
 
-    def test_final_profile_keeps_sixteen_chapters_and_user_budgets(self):
-        self.assertEqual(MODULE.EXPECTED_CHAPTERS, tuple(range(1, 17)))
-        for number in [*range(1, 12), 15]:
+    def test_final_profile_keeps_seventeen_chapters_and_content_budgets(self):
+        self.assertEqual(MODULE.EXPECTED_CHAPTERS, tuple(range(1, 18)))
+        for number in [*range(1, 13), 16]:
             self.assertEqual(MODULE._length_limits(number), (20_000, 25_000))
-        self.assertEqual(MODULE._length_limits(12), (25_000, 32_000))
-        self.assertEqual(MODULE._length_limits(13), (20_000, 28_000))
-        self.assertEqual(MODULE._length_limits(14), (25_000, 32_000))
-        self.assertEqual(MODULE._length_limits(16), (28_000, 35_000))
-        self.assertEqual(MODULE.CHAPTER_SPEC[16][0], 'part02/16-ecommerce-order-fulfillment.md')
+        self.assertEqual(MODULE._length_limits(13), (25_000, 32_000))
+        self.assertEqual(MODULE._length_limits(14), (20_000, 28_000))
+        self.assertEqual(MODULE._length_limits(15), (25_000, 32_000))
+        self.assertEqual(MODULE._length_limits(17), (28_000, 35_000))
+        self.assertEqual(MODULE.CHAPTER_SPEC[11][0], 'part01/11-configuration-management.md')
+        self.assertEqual(MODULE.CHAPTER_SPEC[17][0], 'part02/17-ecommerce-order-fulfillment.md')
 
     def test_core_count_excludes_code_urls_and_reference_section(self):
         text = """# 第 1 章

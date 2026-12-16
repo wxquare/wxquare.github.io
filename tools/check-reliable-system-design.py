@@ -12,7 +12,7 @@ from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 BOOK_RELATIVE_ROOT = Path("books/reliable-system-design")
 SOURCE_RELATIVE_ROOT = BOOK_RELATIVE_ROOT / "src"
-EXPECTED_CHAPTERS = tuple(range(1, 17))
+EXPECTED_CHAPTERS = tuple(range(1, 18))
 CHAPTER_SPEC = {
     1: ('part01/01-system-design-guide-methodology.md', 20000, 25000),
     2: ('part01/02-coding-principles-design-patterns.md', 20000, 25000),
@@ -24,12 +24,13 @@ CHAPTER_SPEC = {
     8: ('part01/08-task-scheduling-reliable-execution.md', 20000, 25000),
     9: ('part01/09-data-flow-complex-read.md', 20000, 25000),
     10: ('part01/10-high-concurrency-hotspot-governance.md', 20000, 25000),
-    11: ('part02/11-ecommerce-overview.md', 20000, 25000),
-    12: ('part02/12-product-center-supply-governance.md', 25000, 32000),
-    13: ('part02/13-inventory-system.md', 20000, 28000),
-    14: ('part02/14-marketing-pricing-system.md', 25000, 32000),
-    15: ('part02/15-ecommerce-discovery-checkout.md', 20000, 25000),
-    16: ('part02/16-ecommerce-order-fulfillment.md', 28000, 35000),
+    11: ('part01/11-configuration-management.md', 20000, 25000),
+    12: ('part02/12-ecommerce-overview.md', 20000, 25000),
+    13: ('part02/13-product-center-supply-governance.md', 25000, 32000),
+    14: ('part02/14-inventory-system.md', 20000, 28000),
+    15: ('part02/15-marketing-pricing-system.md', 25000, 32000),
+    16: ('part02/16-ecommerce-discovery-checkout.md', 20000, 25000),
+    17: ('part02/17-ecommerce-order-fulfillment.md', 28000, 35000),
 }
 CHAPTER_LINK_RE = re.compile(
     r"\[第\s*(\d+)\s*章[^\]]*\]\((part0[12]/[^)]+\.md)\)"
@@ -103,7 +104,7 @@ def validate_navigation(root: Path) -> List[str]:
         numbers = [number for number, _ in entries]
         if numbers != list(EXPECTED_CHAPTERS):
             errors.append(
-                f"{label} 必须按顺序各包含第 1–16 章一次，实际章节编号为：{numbers}"
+                f"{label} 必须按顺序各包含第 1–17 章一次，实际章节编号为：{numbers}"
             )
 
     summary_map = parse_summary(summary_text)
@@ -120,7 +121,7 @@ def validate_navigation(root: Path) -> List[str]:
     source_numbers = sorted(source_chapters)
     if source_numbers != list(EXPECTED_CHAPTERS):
         errors.append(
-            f"活动章节源码必须覆盖第 1–16 章一次，实际源码编号为：{source_numbers}"
+            f"活动章节源码必须覆盖第 1–17 章一次，实际源码编号为：{source_numbers}"
         )
 
     for number in EXPECTED_CHAPTERS:

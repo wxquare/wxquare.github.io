@@ -85,16 +85,16 @@
 | 9／商品发现 | [9.3.3 读模型组合](../part01/09-data-flow-complex-read.md#952-示例-adr商品发现采用索引--物化详情--动态事实校验) | 实时查询、物化模型、索引与动态校验的组合 |
 | 9／Fanout | [9.3.4 写扩散与读扩散](../part01/09-data-flow-complex-read.md#953-fanout-的-adr-判断) | 将计算放在写入、读取或混合路径 |
 | 10／秒杀与公平 | [10.3.3、10.4.4 准入和公平性](../part01/10-high-concurrency-hotspot-governance.md#1052-示例-adr秒杀采用资格准入预扣和异步下单) | 资格准入、资源预扣、公平承诺与利用率 |
-| 11／部署演进 | [11.5 模块化单体与供给隔离](../part02/11-ecommerce-overview.md#117-部署依赖故障域与演进) | 共享部署、先隔离高风险执行器、按证据拆域 |
-| 12／ADR-5 | [12.5.1 供应商无效更新过滤](../part02/12-product-center-supply-governance.md#1271-adr-5供应商无效更新过滤放在哪里) | 尽早过滤与保留原始输入、重放和治理能力 |
-| 13／库存权威 | [13.5.3 事实库与可售投影](../part02/13-inventory-system.md#1381-adr为什么采用事实库可售投影与-outbox) | 热点速度、持久事实、故障恢复和对账成本 |
-| 14／ADR-01 | [14.1.4 营销与计价边界](../part02/14-marketing-pricing-system.md#1414-设计目标与-adr-01) | 规则自治与跨域报价协作成本 |
-| 14／ADR-02 | [14.3.5 价格快照](../part02/14-marketing-pricing-system.md#1451-adr-02快照传递而不是重复重算) | 逐阶段重算、客户端金额、服务端快照传递 |
-| 15／搜索 ADR | [15.5.2 索引与受控 Hydrate](../part02/15-ecommerce-discovery-checkout.md#search-read-adr) | 全实时、全索引、异步骨架加动态校验 |
-| 16／ADR-00 | [16.5.1 支付三级模型](../part02/16-ecommerce-order-fulfillment.md#1681-adr-00支付采用支付意图支付尝试渠道交易三级模型) | 订单绑渠道流水、单表支付、意图与尝试分层 |
-| 16／ADR-01 | [16.5.2 订单与资源协作](../part02/16-ecommerce-order-fulfillment.md#1682-adr-01采用结算凭证--订单本地事务--异步补偿) | 在参与方协议限制下比较 XA、Saga、TCC |
-| 16／ADR-02 | [16.5.3 不可变交易快照](../part02/16-ecommerce-order-fulfillment.md#1683-adr-02订单保存不可变交易快照) | 当前引用、外部快照引用、本地必要快照 |
-| 16／ADR-03 | [16.5.4 订单主状态所有权](../part02/16-ecommerce-order-fulfillment.md#1684-adr-03状态机由订单域拥有支付与履约通过标准事实事件驱动) | 领域事实输入与外部直接改写主状态 |
+| 12／部署演进 | [12.5 模块化单体与供给隔离](../part02/12-ecommerce-overview.md#117-部署依赖故障域与演进) | 共享部署、先隔离高风险执行器、按证据拆域 |
+| 13／ADR-5 | [13.5.1 供应商无效更新过滤](../part02/13-product-center-supply-governance.md#1271-adr-5供应商无效更新过滤放在哪里) | 尽早过滤与保留原始输入、重放和治理能力 |
+| 14／库存权威 | [14.5.3 事实库与可售投影](../part02/14-inventory-system.md#1381-adr为什么采用事实库可售投影与-outbox) | 热点速度、持久事实、故障恢复和对账成本 |
+| 15／ADR-01 | [15.1.4 营销与计价边界](../part02/15-marketing-pricing-system.md#1414-设计目标与-adr-01) | 规则自治与跨域报价协作成本 |
+| 15／ADR-02 | [15.3.5 价格快照](../part02/15-marketing-pricing-system.md#1451-adr-02快照传递而不是重复重算) | 逐阶段重算、客户端金额、服务端快照传递 |
+| 16／搜索 ADR | [16.5.2 索引与受控 Hydrate](../part02/16-ecommerce-discovery-checkout.md#search-read-adr) | 全实时、全索引、异步骨架加动态校验 |
+| 17／ADR-00 | [17.5.1 支付三级模型](../part02/17-ecommerce-order-fulfillment.md#1681-adr-00支付采用支付意图支付尝试渠道交易三级模型) | 订单绑渠道流水、单表支付、意图与尝试分层 |
+| 17／ADR-01 | [17.5.2 订单与资源协作](../part02/17-ecommerce-order-fulfillment.md#1682-adr-01采用结算凭证--订单本地事务--异步补偿) | 在参与方协议限制下比较 XA、Saga、TCC |
+| 17／ADR-02 | [17.5.3 不可变交易快照](../part02/17-ecommerce-order-fulfillment.md#1683-adr-02订单保存不可变交易快照) | 当前引用、外部快照引用、本地必要快照 |
+| 17／ADR-03 | [17.5.4 订单主状态所有权](../part02/17-ecommerce-order-fulfillment.md#1684-adr-03状态机由订单域拥有支付与履约通过标准事实事件驱动) | 领域事实输入与外部直接改写主状态 |
 
 <a id="故障与练习案例定位"></a>
 ### 故障与练习案例
@@ -112,11 +112,11 @@
 | 重叠导入轮次、租约过期、局部重试 | [第 8 章 8.4–8.5](../part01/08-task-scheduling-reliable-execution.md#86-完整案例批量导入与局部恢复) | 当前授权轮次、目标隔离、检查点和旧轮报告 |
 | 店铺冻结与商品事件乱序 | [第 9 章 9.2、9.4–9.5](../part01/09-data-flow-complex-read.md#93-数据准备传播版本与进度水位) | 各来源版本、删除规则与重建截点 |
 | 热点恢复与支付未知 | [第 10 章 10.4–10.5](../part01/10-high-concurrency-hotspot-governance.md#106-方案选型与完整案例) | 准入份额、权威预占、查询与恢复流量 |
-| 供应商输入到正式可售 | [第 12 章 12.4](../part02/12-product-center-supply-governance.md#126-完整案例供应商输入到正式可售) | 原始批次、正式发布、库存就绪与投影进度 |
-| 日期库存交易与供应商确认 | [第 13 章 13.4](../part02/13-inventory-system.md#136-完整案例日期库存的交易闭环) | 各日期资源、预占身份、确认和释放的裁决 |
-| 结算到部分退款 | [第 14 章 14.4](../part02/14-marketing-pricing-system.md#146-完整案例结算到部分退款) | 成交快照、分摊、权益恢复及在途状态 |
-| 发现商品到提交结算 | [第 15 章 15.4](../part02/15-ecommerce-discovery-checkout.md#156-完整案例发现商品到提交结算) | 展示值、报价凭证、逐份资源绑定 |
-| 创单、支付、履约与售后 | [第 16 章 16.4](../part02/16-ecommerce-order-fulfillment.md#167-完整案例与故障对账治理) | 各域权威与迟到支付、部分履约、退款上限 |
+| 供应商输入到正式可售 | [第 13 章 13.4](../part02/13-product-center-supply-governance.md#126-完整案例供应商输入到正式可售) | 原始批次、正式发布、库存就绪与投影进度 |
+| 日期库存交易与供应商确认 | [第 14 章 14.4](../part02/14-inventory-system.md#136-完整案例日期库存的交易闭环) | 各日期资源、预占身份、确认和释放的裁决 |
+| 结算到部分退款 | [第 15 章 15.4](../part02/15-marketing-pricing-system.md#146-完整案例结算到部分退款) | 成交快照、分摊、权益恢复及在途状态 |
+| 发现商品到提交结算 | [第 16 章 16.4](../part02/16-ecommerce-discovery-checkout.md#156-完整案例发现商品到提交结算) | 展示值、报价凭证、逐份资源绑定 |
+| 创单、支付、履约与售后 | [第 17 章 17.4](../part02/17-ecommerce-order-fulfillment.md#167-完整案例与故障对账治理) | 各域权威与迟到支付、部分履约、退款上限 |
 
 ## 来源核验与维护
 
