@@ -8,14 +8,14 @@
 
 | 作者或机构、资料 | 版本或年份 | 对应章节与用途 |
 | --- | --- | --- |
-| Martin Kleppmann：[Turning the database inside-out with Apache Samza](https://www.confluent.io/blog/turning-the-database-inside-out-with-apache-samza/) | 作者公开演讲稿 | 第 9、12、14、15 章：从日志构建物化视图与派生读模型 |
-| Eric Evans：[Domain-Driven Design](https://www.domainlanguage.com/ddd/) | 2003 | 第 1、4、11 章：领域语言与模型边界 |
-| Vaughn Vernon：[Implementing Domain-Driven Design](https://www.informit.com/store/implementing-domain-driven-design-9780321834577) | 2013 | 第 4、11、12 章：聚合和实现边界 |
-| Sam Newman：[Building Microservices](https://samnewman.io/books/building_microservices_2nd_edition/) | 第 2 版，2021 | 第 6、11 章：服务边界与协作成本 |
+| Martin Kleppmann：[Turning the database inside-out with Apache Samza](https://www.confluent.io/blog/turning-the-database-inside-out-with-apache-samza/) | 作者公开演讲稿 | 第 9、14、16、17 章：从日志构建物化视图与派生读模型 |
+| Eric Evans：[Domain-Driven Design](https://www.domainlanguage.com/ddd/) | 2003 | 第 1、4、13 章：领域语言与模型边界 |
+| Vaughn Vernon：[Implementing Domain-Driven Design](https://www.informit.com/store/implementing-domain-driven-design-9780321834577) | 2013 | 第 4、13、16 章：聚合和实现边界 |
+| Sam Newman：[Building Microservices](https://samnewman.io/books/building_microservices_2nd_edition/) | 第 2 版，2021 | 第 6、13 章：服务边界与协作成本 |
 | Martin Fowler：[Patterns of Enterprise Application Architecture](https://martinfowler.com/books/eaa.html) | 2002 | 第 2、4、5 章：领域逻辑与持久化模式 |
-| Martin Fowler：[Microservices](https://martinfowler.com/articles/microservices.html) | 2014 | 第 6、11 章：分布式服务的取舍 |
+| Martin Fowler：[Microservices](https://martinfowler.com/articles/microservices.html) | 2014 | 第 6、13 章：分布式服务的取舍 |
 | Martin Fowler：[CQRS](https://martinfowler.com/bliki/CQRS.html) | 2011 | 第 9 章：命令与查询模型分离 |
-| Simon Brown：[C4 model](https://c4model.com/) | 滚动维护的网站 | 第 1、11 章：不同粒度的架构表达 |
+| Simon Brown：[C4 model](https://c4model.com/) | 滚动维护的网站 | 第 1、13 章：不同粒度的架构表达 |
 | Go Team：[Language Specification](https://go.dev/ref/spec) | 滚动规范；部署时按 Go 工具链版本核对 | 第 2 章：可见性与零值语义 |
 | John Ousterhout：[A Philosophy of Software Design](https://web.stanford.edu/~ouster/cgi-bin/book.php) | 第 2 版，2021 | 第 2 章：模块深度与复杂度 |
 | Google：[The Standard of Code Review](https://google.github.io/eng-practices/review/reviewer/standard.html) | 滚动维护的工程指南 | 第 2 章：评审标准与可维护性 |
@@ -31,21 +31,28 @@
 | Google：[Site Reliability Engineering](https://sre.google/sre-book/table-of-contents/) | 2016 | 第 3、10 章：SLO、过载与故障响应 |
 | John Graham-Cumming（Cloudflare）：[Details of the Cloudflare outage on July 2, 2019](https://blog.cloudflare.com/details-of-the-cloudflare-outage-on-july-2-2019/) | 2019 年 7 月 12 日 | 第 3 章：7 月 2 日全球代理中断、控制面依赖与防护恢复 |
 | Google：[The Site Reliability Workbook](https://sre.google/workbook/table-of-contents/) | 2018 | 第 3 章：可靠性治理实践 |
-| AWS：[Reliability Pillar](https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/welcome.html) | 滚动文档 | 第 3、11 章：可靠性评审与责任边界 |
+| AWS：[Reliability Pillar](https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/welcome.html) | 滚动文档 | 第 3、13 章：可靠性评审与责任边界 |
 | OpenTelemetry：[Documentation](https://opentelemetry.io/docs/) | 滚动文档；按 SDK/协议版本核对 | 第 3、8 章：指标、日志与追踪关联 |
 | Prometheus：[Overview](https://prometheus.io/docs/introduction/overview/) | 滚动文档 | 第 3 章：指标采集与查询 |
 | Grafana Labs：[Documentation](https://grafana.com/docs/) | 按产品选择文档版本 | 第 3 章：可视化与告警 |
+
+| Saltzer、Schroeder：[The Protection of Information in Computer Systems](https://web.mit.edu/Saltzer/www/publications/protection/) | 1975 | 第 12 章：完整中介、默认拒绝、最小权限 |
+| NIST：[Digital Identity Guidelines](https://pages.nist.gov/800-63-4/)、[ABAC 指南](https://csrc.nist.gov/pubs/sp/800/162/upd2/final) | SP 800-63 Revision 4（2025）；SP 800-162（2014，2019 更新） | 第 12 章：认证保证级别、属性来源和授权条件 |
+| IETF：[OAuth 2.0 Security BCP](https://www.rfc-editor.org/rfc/rfc9700.html)、[Token Exchange](https://www.rfc-editor.org/rfc/rfc8693.html) | RFC 9700（2025）；RFC 8693（2020） | 第 12 章：令牌边界与委托主体 |
+| Pang 等：[Zanzibar](https://www.usenix.org/conference/atc19/presentation/pang) | USENIX ATC 2019 | 第 12 章：关系授权与因果一致性；不作为本书案例的性能承诺 |
+| PostgreSQL：[Row Security Policies](https://www.postgresql.org/docs/17/ddl-rowsecurity.html)、Kubernetes：[多租户](https://kubernetes.io/zh-cn/docs/concepts/security/multi-tenancy/) | PostgreSQL 17；Kubernetes 中文滚动文档 | 第 12 章：行级策略、连接上下文与 namespace 隔离边界 |
+| Open Policy Agent：[Decision Logs](https://www.openpolicyagent.org/docs/management-decision-logs) | 滚动文档；2026-12-16 回读 | 第 12 章：决策日志、脱敏与丢弃语义 |
 
 ## 数据模型与基础设施
 
 | 作者或机构、资料 | 版本或年份 | 对应章节与用途 |
 | --- | --- | --- |
-| Oracle：[InnoDB 锁定读](https://dev.mysql.com/doc/refman/8.4/en/innodb-locking-reads.html)、[事务隔离级别](https://dev.mysql.com/doc/refman/8.0/en/innodb-transaction-isolation-levels.html) | 锁定读取 8.2 §17.7.2.4；计价讨论的隔离级别取 8.0 §17.7.2.1 | 第 4、5、12–14、16 章：事务内的可见性、行锁与重试边界 |
+| Oracle：[InnoDB 锁定读](https://dev.mysql.com/doc/refman/8.4/en/innodb-locking-reads.html)、[事务隔离级别](https://dev.mysql.com/doc/refman/8.0/en/innodb-transaction-isolation-levels.html) | 锁定读取 8.4 §17.7.2.4；计价讨论的隔离级别取 8.0 §17.7.2.1 | 第 4、5、14–16、18 章：事务内的可见性、行锁与重试边界 |
 | OpenAPI Initiative：[OpenAPI Specification](https://spec.openapis.org/oas/v3.1.0.html) | 3.1.0 固定版本 | 第 4 章：接口 Schema 和兼容契约 |
-| JSON Schema Organization：[Specification](https://json-schema.org/specification) | 第 4 章使用 Draft 2020-12 | 第 4、12 章：扩展字段结构约束 |
-| Redis：[Documentation](https://redis.io/docs/latest/) | 滚动文档；Lua 故障复现环境为 Redis 7.0.8 | 第 5、10、13 章：脚本隔离、计数器和热点边界 |
+| JSON Schema Organization：[Specification](https://json-schema.org/specification) | 第 4 章使用 Draft 2020-12 | 第 4、14 章：扩展字段结构约束 |
+| Redis：[Documentation](https://redis.io/docs/latest/) | 滚动文档；Lua 故障复现环境为 Redis 7.0.8 | 第 5、10、15 章：脚本隔离、计数器和热点边界 |
 | Apache Kafka：[Design](https://kafka.apache.org/40/design/design/) | 4.0 固定版本 | 第 4、6、9 章：复制日志与传播语义 |
-| Elastic：[Documentation](https://www.elastic.co/docs) | 按产品选择文档版本 | 第 9、15 章：索引与查询投影 |
+| Elastic：[Documentation](https://www.elastic.co/docs) | 按产品选择文档版本 | 第 9、17 章：索引与查询投影 |
 | Kubernetes：[Documentation](https://kubernetes.io/docs/home/) | 按集群版本选择文档 | 第 3 章：部署、隔离与恢复 |
 | Docker：[Documentation](https://docs.docker.com/) | 按 Engine/工具版本核对 | 第 3 章：容器运行与部署环境 |
 
@@ -53,9 +60,9 @@
 
 | 作者或机构、资料 | 版本或年份 | 对应章节与用途 |
 | --- | --- | --- |
-| Chris Richardson：[Microservices patterns](https://microservices.io/patterns/index.html) | 滚动维护的模式目录，非书籍版本 | 第 6、11 章：跨域协作模式 |
-| Chris Richardson：[Saga](https://microservices.io/patterns/data/saga.html) | 滚动维护的模式说明 | 第 6、16 章：局部事务与补偿 |
-| Chris Richardson：[Transactional Outbox](https://microservices.io/patterns/data/transactional-outbox.html) | 滚动维护的模式说明 | 第 6、9、13 章：事实与事件的可靠接缝 |
+| Chris Richardson：[Microservices patterns](https://microservices.io/patterns/index.html) | 滚动维护的模式目录，非书籍版本 | 第 6、13 章：跨域协作模式 |
+| Chris Richardson：[Saga](https://microservices.io/patterns/data/saga.html) | 滚动维护的模式说明 | 第 6、18 章：局部事务与补偿 |
+| Chris Richardson：[Transactional Outbox](https://microservices.io/patterns/data/transactional-outbox.html) | 滚动维护的模式说明 | 第 6、9、14、15 章：事实与事件的可靠接缝 |
 | Pat Helland：[Life beyond Distributed Transactions: an Apostate’s Opinion](https://www.cidrdb.org/cidr2007/papers/cidr07p15.pdf) | CIDR 2007 | 第 5、6、7 章：实体身份、活动与长期尝试 |
 | Seth Gilbert、Nancy Lynch：[Brewer’s Conjecture and the Feasibility of Consistent, Available, Partition-Tolerant Web Services](https://groups.csail.mit.edu/tds/papers/Gilbert/Brewer2.pdf) | 2002 | 第 1、5 章：分区条件下的一致性与可用性 |
 
@@ -85,16 +92,19 @@
 | 9／商品发现 | [9.3.3 读模型组合](../part01/09-data-flow-complex-read.md#952-示例-adr商品发现采用索引--物化详情--动态事实校验) | 实时查询、物化模型、索引与动态校验的组合 |
 | 9／Fanout | [9.3.4 写扩散与读扩散](../part01/09-data-flow-complex-read.md#953-fanout-的-adr-判断) | 将计算放在写入、读取或混合路径 |
 | 10／秒杀与公平 | [10.3.3、10.4.4 准入和公平性](../part01/10-high-concurrency-hotspot-governance.md#1052-示例-adr秒杀采用资格准入预扣和异步下单) | 资格准入、资源预扣、公平承诺与利用率 |
-| 12／部署演进 | [12.5 模块化单体与供给隔离](../part02/12-ecommerce-overview.md#117-部署依赖故障域与演进) | 共享部署、先隔离高风险执行器、按证据拆域 |
-| 13／ADR-5 | [13.5.1 供应商无效更新过滤](../part02/13-product-center-supply-governance.md#1271-adr-5供应商无效更新过滤放在哪里) | 尽早过滤与保留原始输入、重放和治理能力 |
-| 14／库存权威 | [14.5.3 事实库与可售投影](../part02/14-inventory-system.md#1381-adr为什么采用事实库可售投影与-outbox) | 热点速度、持久事实、故障恢复和对账成本 |
-| 15／ADR-01 | [15.1.4 营销与计价边界](../part02/15-marketing-pricing-system.md#1414-设计目标与-adr-01) | 规则自治与跨域报价协作成本 |
-| 15／ADR-02 | [15.3.5 价格快照](../part02/15-marketing-pricing-system.md#1451-adr-02快照传递而不是重复重算) | 逐阶段重算、客户端金额、服务端快照传递 |
-| 16／搜索 ADR | [16.5.2 索引与受控 Hydrate](../part02/16-ecommerce-discovery-checkout.md#search-read-adr) | 全实时、全索引、异步骨架加动态校验 |
-| 17／ADR-00 | [17.5.1 支付三级模型](../part02/17-ecommerce-order-fulfillment.md#1681-adr-00支付采用支付意图支付尝试渠道交易三级模型) | 订单绑渠道流水、单表支付、意图与尝试分层 |
-| 17／ADR-01 | [17.5.2 订单与资源协作](../part02/17-ecommerce-order-fulfillment.md#1682-adr-01采用结算凭证--订单本地事务--异步补偿) | 在参与方协议限制下比较 XA、Saga、TCC |
-| 17／ADR-02 | [17.5.3 不可变交易快照](../part02/17-ecommerce-order-fulfillment.md#1683-adr-02订单保存不可变交易快照) | 当前引用、外部快照引用、本地必要快照 |
-| 17／ADR-03 | [17.5.4 订单主状态所有权](../part02/17-ecommerce-order-fulfillment.md#1684-adr-03状态机由订单域拥有支付与履约通过标准事实事件驱动) | 领域事实输入与外部直接改写主状态 |
+| 12／ADR 12-1 | [12.3.4 授权决策位置](../part01/12-security-access-control-resource-isolation.md#authorization-placement) | 内嵌、集中与混合裁决的职责与可用性成本 |
+| 12／ADR 12-2 | [12.3.5 缓存与撤销](../part01/12-security-access-control-resource-isolation.md#authorization-freshness) | 固定 TTL、权限纪元、一致性令牌与风险分级 |
+| 12／ADR 12-3 | [12.4.5 租户隔离升级](../part01/12-security-access-control-resource-isolation.md#tenant-isolation-decision) | 共享池、桥接与独立实例的保证边界 |
+| 13／部署演进 | [13.5 模块化单体与供给隔离](../part02/13-ecommerce-overview.md#117-部署依赖故障域与演进) | 共享部署、先隔离高风险执行器、按证据拆域 |
+| 14／ADR-5 | [14.5.1 供应商无效更新过滤](../part02/14-product-center-supply-governance.md#1271-adr-5供应商无效更新过滤放在哪里) | 尽早过滤与保留原始输入、重放和治理能力 |
+| 15／库存权威 | [15.5.3 事实库与可售投影](../part02/15-inventory-system.md#1381-adr为什么采用事实库可售投影与-outbox) | 热点速度、持久事实、故障恢复和对账成本 |
+| 16／ADR-01 | [16.1.4 营销与计价边界](../part02/16-marketing-pricing-system.md#1414-设计目标与-adr-01) | 规则自治与跨域报价协作成本 |
+| 16／ADR-02 | [16.3.5 价格快照](../part02/16-marketing-pricing-system.md#1451-adr-02快照传递而不是重复重算) | 逐阶段重算、客户端金额、服务端快照传递 |
+| 17／搜索 ADR | [17.5.2 索引与受控 Hydrate](../part02/17-ecommerce-discovery-checkout.md#search-read-adr) | 全实时、全索引、异步骨架加动态校验 |
+| 18／ADR-00 | [18.5.1 支付三级模型](../part02/18-ecommerce-order-fulfillment.md#1681-adr-00支付采用支付意图支付尝试渠道交易三级模型) | 订单绑渠道流水、单表支付、意图与尝试分层 |
+| 18／ADR-01 | [18.5.2 订单与资源协作](../part02/18-ecommerce-order-fulfillment.md#1682-adr-01采用结算凭证--订单本地事务--异步补偿) | 在参与方协议限制下比较 XA、Saga、TCC |
+| 18／ADR-02 | [18.5.3 不可变交易快照](../part02/18-ecommerce-order-fulfillment.md#1683-adr-02订单保存不可变交易快照) | 当前引用、外部快照引用、本地必要快照 |
+| 18／ADR-03 | [18.5.4 订单主状态所有权](../part02/18-ecommerce-order-fulfillment.md#1684-adr-03状态机由订单域拥有支付与履约通过标准事实事件驱动) | 领域事实输入与外部直接改写主状态 |
 
 <a id="故障与练习案例定位"></a>
 ### 故障与练习案例
@@ -112,11 +122,12 @@
 | 重叠导入轮次、租约过期、局部重试 | [第 8 章 8.4–8.5](../part01/08-task-scheduling-reliable-execution.md#86-完整案例批量导入与局部恢复) | 当前授权轮次、目标隔离、检查点和旧轮报告 |
 | 店铺冻结与商品事件乱序 | [第 9 章 9.2、9.4–9.5](../part01/09-data-flow-complex-read.md#93-数据准备传播版本与进度水位) | 各来源版本、删除规则与重建截点 |
 | 热点恢复与支付未知 | [第 10 章 10.4–10.5](../part01/10-high-concurrency-hotspot-governance.md#106-方案选型与完整案例) | 准入份额、权威预占、查询与恢复流量 |
-| 供应商输入到正式可售 | [第 13 章 13.4](../part02/13-product-center-supply-governance.md#126-完整案例供应商输入到正式可售) | 原始批次、正式发布、库存就绪与投影进度 |
-| 日期库存交易与供应商确认 | [第 14 章 14.4](../part02/14-inventory-system.md#136-完整案例日期库存的交易闭环) | 各日期资源、预占身份、确认和释放的裁决 |
-| 结算到部分退款 | [第 15 章 15.4](../part02/15-marketing-pricing-system.md#146-完整案例结算到部分退款) | 成交快照、分摊、权益恢复及在途状态 |
-| 发现商品到提交结算 | [第 16 章 16.4](../part02/16-ecommerce-discovery-checkout.md#156-完整案例发现商品到提交结算) | 展示值、报价凭证、逐份资源绑定 |
-| 创单、支付、履约与售后 | [第 17 章 17.4](../part02/17-ecommerce-order-fulfillment.md#167-完整案例与故障对账治理) | 各域权威与迟到支付、部分履约、退款上限 |
+| 跨租户报表导出与权限撤销 | [第 12 章 12.5](../part01/12-security-access-control-resource-isolation.md#export-case) | 委托范围、分块复核、产物发布与下载证据 |
+| 供应商输入到正式可售 | [第 14 章 14.4](../part02/14-product-center-supply-governance.md#126-完整案例供应商输入到正式可售) | 原始批次、正式发布、库存就绪与投影进度 |
+| 日期库存交易与供应商确认 | [第 15 章 15.4](../part02/15-inventory-system.md#136-完整案例日期库存的交易闭环) | 各日期资源、预占身份、确认和释放的裁决 |
+| 结算到部分退款 | [第 16 章 16.4](../part02/16-marketing-pricing-system.md#146-完整案例结算到部分退款) | 成交快照、分摊、权益恢复及在途状态 |
+| 发现商品到提交结算 | [第 17 章 17.4](../part02/17-ecommerce-discovery-checkout.md#156-完整案例发现商品到提交结算) | 展示值、报价凭证、逐份资源绑定 |
+| 创单、支付、履约与售后 | [第 18 章 18.4](../part02/18-ecommerce-order-fulfillment.md#167-完整案例与故障对账治理) | 各域权威与迟到支付、部分履约、退款上限 |
 
 ## 来源核验与维护
 

@@ -12,7 +12,7 @@ from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 BOOK_RELATIVE_ROOT = Path("books/reliable-system-design")
 SOURCE_RELATIVE_ROOT = BOOK_RELATIVE_ROOT / "src"
-EXPECTED_CHAPTERS = tuple(range(1, 18))
+EXPECTED_CHAPTERS = tuple(range(1, 19))
 CHAPTER_SPEC = {
     1: ('part01/01-system-design-guide-methodology.md', 20000, 25000),
     2: ('part01/02-coding-principles-design-patterns.md', 20000, 25000),
@@ -25,12 +25,13 @@ CHAPTER_SPEC = {
     9: ('part01/09-data-flow-complex-read.md', 20000, 25000),
     10: ('part01/10-high-concurrency-hotspot-governance.md', 20000, 25000),
     11: ('part01/11-configuration-management.md', 20000, 25000),
-    12: ('part02/12-ecommerce-overview.md', 20000, 25000),
-    13: ('part02/13-product-center-supply-governance.md', 25000, 32000),
-    14: ('part02/14-inventory-system.md', 20000, 28000),
-    15: ('part02/15-marketing-pricing-system.md', 25000, 32000),
-    16: ('part02/16-ecommerce-discovery-checkout.md', 20000, 25000),
-    17: ('part02/17-ecommerce-order-fulfillment.md', 28000, 35000),
+    12: ('part01/12-security-access-control-resource-isolation.md', 20000, 25000),
+    13: ('part02/13-ecommerce-overview.md', 20000, 25000),
+    14: ('part02/14-product-center-supply-governance.md', 25000, 32000),
+    15: ('part02/15-inventory-system.md', 20000, 28000),
+    16: ('part02/16-marketing-pricing-system.md', 25000, 32000),
+    17: ('part02/17-ecommerce-discovery-checkout.md', 20000, 25000),
+    18: ('part02/18-ecommerce-order-fulfillment.md', 28000, 35000),
 }
 CHAPTER_LINK_RE = re.compile(
     r"\[第\s*(\d+)\s*章[^\]]*\]\((part0[12]/[^)]+\.md)\)"
@@ -104,7 +105,7 @@ def validate_navigation(root: Path) -> List[str]:
         numbers = [number for number, _ in entries]
         if numbers != list(EXPECTED_CHAPTERS):
             errors.append(
-                f"{label} 必须按顺序各包含第 1–17 章一次，实际章节编号为：{numbers}"
+                f"{label} 必须按顺序各包含第 1–18 章一次，实际章节编号为：{numbers}"
             )
 
     summary_map = parse_summary(summary_text)
@@ -121,7 +122,7 @@ def validate_navigation(root: Path) -> List[str]:
     source_numbers = sorted(source_chapters)
     if source_numbers != list(EXPECTED_CHAPTERS):
         errors.append(
-            f"活动章节源码必须覆盖第 1–17 章一次，实际源码编号为：{source_numbers}"
+            f"活动章节源码必须覆盖第 1–18 章一次，实际源码编号为：{source_numbers}"
         )
 
     for number in EXPECTED_CHAPTERS:
@@ -490,7 +491,7 @@ def _chapter_warnings(path: Path, text: str) -> List[str]:
         warnings.append(f"{path}: 未发现明显的约束表或方案选型表，请人工确认")
     if not re.search(r"\bADR\b|决策记录|架构决策", text, re.IGNORECASE):
         warnings.append(f"{path}: 未发现明显 ADR 结构，请人工确认关键取舍是否已记录")
-    if re.search(r"第三部分|第\s*(?:17|18)\s*章", text):
+    if re.search(r"第三部分", text):
         warnings.append(f"{path}: 出现疑似旧章节结构引用，请人工确认是否为历史说明")
     return warnings
 
