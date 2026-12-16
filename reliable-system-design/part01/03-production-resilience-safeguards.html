@@ -35,10 +35,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-90316748.js";
+            window.path_to_searchindex_js = "../searchindex-561fb9be.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-4615e441.js"></script>
+        <script src="../toc-f17a4667.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -694,7 +694,7 @@ flowchart LR
 <li><strong>故障发生</strong>：消费者处理后返回前崩溃，Broker 重投；消费键、状态更新及后续待发意图在同一事务提交，重投时返回原结果；外部履约仍需自己的幂等裁决。若支付服务提交成功但 Relay 未发出，Outbox 扫描发现未投递记录。</li>
 <li><strong>实时收敛</strong>：订单查询支付服务或接收支付域已验证的事实事件，渠道回调由支付域验证并落账；若支付账本为成功而订单仍为待支付，创建差异项，重放事件或执行只推进状态的补偿命令。</li>
 <li><strong>准实时对账</strong>：按 <code>payment_id</code>、订单号和渠道流水号联查，校验金额、币种、商户和版本；金额不一致时禁止自动补偿，转人工冻结。</li>
-<li><strong>最终验证</strong>：订单状态、支付账本、库存动作和通知记录均有证据；用户看到“已支付/处理中”的状态，客服可查询时间线，财务可在日切对账中复核。遇到部分退款，还需<a href="../part02/17-ecommerce-order-fulfillment.html#167-完整案例与故障对账治理">按订单行核对退款和履约结果</a>，才能解释哪些交易承诺仍然有效。</li>
+<li><strong>最终验证</strong>：订单状态、支付账本、库存动作和通知记录均有证据；用户看到“已支付/处理中”的状态，客服可查询时间线，财务可在日切对账中复核。遇到部分退款，还需<a href="../part02/18-ecommerce-order-fulfillment.html#167-完整案例与故障对账治理">按订单行核对退款和履约结果</a>，才能解释哪些交易承诺仍然有效。</li>
 </ol>
 <p>这里的关键不变量是：支付成功只允许订单从 <code>PENDING_PAYMENT</code> 向前推进，不允许回退覆盖；同一支付单只能产生一次订单支付事实；任何未知状态都必须可查询，不能用超时直接展示失败。Saga 可以协调跨服务步骤，但补偿是业务动作，不是数据库回滚；库存释放、退款和订单关闭各自需要明确前提、权限和审计。<a href="#ref-16">[16]</a></p>
 <div class="table-wrapper">
