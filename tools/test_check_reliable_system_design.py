@@ -19,9 +19,9 @@ SPEC.loader.exec_module(MODULE)
 
 class SystemDesignPrimerCheckerTest(unittest.TestCase):
     def test_new_security_chapter_and_current_commerce_references(self):
-        self.assertEqual(MODULE.CHAPTER_SPEC[12],
-                         ('part01/12-security-access-control-resource-isolation.md', 20000, 25000))
-        for text in ('第 17 章商品发现', '第 18 章订单履约'):
+        self.assertEqual(MODULE.CHAPTER_SPEC[13],
+                         ('part01/13-security-access-control-resource-isolation.md', 20000, 25000))
+        for text in ('第 18 章商品发现', '第 19 章订单履约'):
             self.assertFalse(any('旧章节结构' in warning for warning in
                                  MODULE._chapter_warnings(Path('example.md'), text)))
         self.assertTrue(any('旧章节结构' in warning for warning in
@@ -226,16 +226,16 @@ class SystemDesignPrimerCheckerTest(unittest.TestCase):
         text = '正文<a id="历史中文锚点"></a><span>可见文字</span>'
         self.assertEqual(MODULE.count_core_chinese_chars(text), 6)
 
-    def test_final_profile_keeps_eighteen_chapters_and_content_budgets(self):
-        self.assertEqual(MODULE.EXPECTED_CHAPTERS, tuple(range(1, 19)))
-        for number in [*range(1, 14), 17]:
+    def test_final_profile_keeps_nineteen_chapters_and_content_budgets(self):
+        self.assertEqual(MODULE.EXPECTED_CHAPTERS, tuple(range(1, 20)))
+        for number in [*range(1, 15), 18]:
             self.assertEqual(MODULE._length_limits(number), (20_000, 25_000))
-        self.assertEqual(MODULE._length_limits(14), (25_000, 32_000))
-        self.assertEqual(MODULE._length_limits(15), (20_000, 28_000))
-        self.assertEqual(MODULE._length_limits(16), (25_000, 32_000))
-        self.assertEqual(MODULE._length_limits(18), (28_000, 35_000))
-        self.assertEqual(MODULE.CHAPTER_SPEC[11][0], 'part01/11-configuration-management.md')
-        self.assertEqual(MODULE.CHAPTER_SPEC[18][0], 'part02/18-ecommerce-order-fulfillment.md')
+        self.assertEqual(MODULE._length_limits(15), (25_000, 32_000))
+        self.assertEqual(MODULE._length_limits(16), (20_000, 28_000))
+        self.assertEqual(MODULE._length_limits(17), (25_000, 32_000))
+        self.assertEqual(MODULE._length_limits(19), (28_000, 35_000))
+        self.assertEqual(MODULE.CHAPTER_SPEC[12][0], 'part01/12-configuration-management.md')
+        self.assertEqual(MODULE.CHAPTER_SPEC[19][0], 'part02/19-ecommerce-order-fulfillment.md')
 
     def test_core_count_excludes_code_urls_and_reference_section(self):
         text = """# 第 1 章

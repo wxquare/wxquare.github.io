@@ -15,20 +15,21 @@
 - [第 7 章 长生命周期业务流程：状态迁移、持久化等待与规则演进](part01/07-long-lifecycle-business-process.md)
 - [第 8 章 任务调度与可靠执行：条件领取、租约隔离与检查点恢复](part01/08-task-scheduling-reliable-execution.md)
 - [第 9 章 数据流动与复杂读：投影一致性、延迟预算与受控重建](part01/09-data-flow-complex-read.md)
-- [第 10 章 高并发与热点治理：准入削峰、资源隔离与容量验证](part01/10-high-concurrency-hotspot-governance.md)
-- [第 11 章 配置管理：从内容版本到受控生效与可靠恢复](part01/11-configuration-management.md)
-- [第 12 章 安全与访问控制：身份认证、授权裁决与资源隔离](part01/12-security-access-control-resource-isolation.md)
+- [第 10 章 大数据计算与在线服务：时间窗口、数据发布与可靠刷新](part01/10-big-data-computation-online-serving.md)
+- [第 11 章 高并发与热点治理：准入削峰、资源隔离与容量验证](part01/11-high-concurrency-hotspot-governance.md)
+- [第 12 章 配置管理：从内容版本到受控生效与可靠恢复](part01/12-configuration-management.md)
+- [第 13 章 安全与访问控制：身份认证、授权裁决与资源隔离](part01/13-security-access-control-resource-isolation.md)
 
 ---
 
 # 第二部分：电商系统设计实战
 
-- [第 13 章 电商系统全景：领域边界、事实归属与核心链路](part02/13-ecommerce-overview.md)
-- [第 14 章 商品中心与供给治理：多源建模、审核发布与生命周期](part02/14-product-center-supply-governance.md)
-- [第 15 章 库存系统：资源建模、并发预占与账实一致](part02/15-inventory-system.md)
-- [第 16 章 营销与计价系统：权益约束、价格承诺与资损控制](part02/16-marketing-pricing-system.md)
-- [第 17 章 商品发现与交易准备：搜索、详情、购物车与结算](part02/17-ecommerce-discovery-checkout.md)
-- [第 18 章 订单与履约全生命周期：创单、支付、交付与售后](part02/18-ecommerce-order-fulfillment.md)
+- [第 14 章 电商系统全景：领域边界、事实归属与核心链路](part02/14-ecommerce-overview.md)
+- [第 15 章 商品中心与供给治理：多源建模、审核发布与生命周期](part02/15-product-center-supply-governance.md)
+- [第 16 章 库存系统：资源建模、并发预占与账实一致](part02/16-inventory-system.md)
+- [第 17 章 营销与计价系统：权益约束、价格承诺与资损控制](part02/17-marketing-pricing-system.md)
+- [第 18 章 商品发现与交易准备：搜索、详情、购物车与结算](part02/18-ecommerce-discovery-checkout.md)
+- [第 19 章 订单与履约全生命周期：创单、支付、交付与售后](part02/19-ecommerce-order-fulfillment.md)
 
 ---
 

@@ -21,30 +21,30 @@ function chapterEntries(markdown) {
     .map((match) => ({ number: Number(match[1]), path: match[2] }));
 }
 
-test('active navigation exposes chapters 1 through 18 exactly once', () => {
+test('active navigation exposes chapters 1 through 19 exactly once', () => {
   const summaryEntries = chapterEntries(read('SUMMARY.md'));
   const readmeEntries = chapterEntries(read('README.md'));
 
   assert.deepEqual(
     summaryEntries.map((entry) => entry.number),
-    Array.from({ length: 18 }, (_, index) => index + 1)
+    Array.from({ length: 19 }, (_, index) => index + 1)
   );
   assert.deepEqual(readmeEntries, summaryEntries);
   assert.equal(
-    summaryEntries.find((entry) => entry.number === 11).path,
-    'part01/11-configuration-management.md'
-  );
-  assert.equal(
-    summaryEntries.find((entry) => entry.number === 16).path,
-    'part02/16-marketing-pricing-system.md'
+    summaryEntries.find((entry) => entry.number === 12).path,
+    'part01/12-configuration-management.md'
   );
   assert.equal(
     summaryEntries.find((entry) => entry.number === 17).path,
-    'part02/17-ecommerce-discovery-checkout.md'
+    'part02/17-marketing-pricing-system.md'
   );
   assert.equal(
     summaryEntries.find((entry) => entry.number === 18).path,
-    'part02/18-ecommerce-order-fulfillment.md'
+    'part02/18-ecommerce-discovery-checkout.md'
+  );
+  assert.equal(
+    summaryEntries.find((entry) => entry.number === 19).path,
+    'part02/19-ecommerce-order-fulfillment.md'
   );
   assert.doesNotMatch(read('SUMMARY.md'), /第三部分/);
 });
@@ -63,7 +63,7 @@ test('AGENTS.md declares the system-design source boundary and generated output'
   assert.match(agents, /books\/reliable-system-design\/book\.toml/);
   assert.match(agents, /books\/reliable-system-design\/images\//);
   assert.match(agents, /books\/\*\/book\//);
-  assert.match(agents, /第 17 章覆盖商品发现与交易准备，第 18 章覆盖创单、支付、履约与售后/);
+  assert.match(agents, /第 18 章覆盖商品发现与交易准备，第 19 章覆盖创单、支付、履约与售后/);
   assert.doesNotMatch(agents, /第三部分实战章节/);
 });
 
@@ -73,13 +73,13 @@ const commerceSlugs = ['ecommerce-overview', 'product-center-supply-governance',
 
 test('security chapter precedes commerce and superseded URLs point directly to final chapters', () => {
   const entries = chapterEntries(read('SUMMARY.md'));
-  assert.equal(entries[11].path, 'part01/12-security-access-control-resource-isolation.md');
+  assert.equal(entries[12].path, 'part01/13-security-access-control-resource-isolation.md');
   const config = fs.readFileSync(path.join(bookRoot, 'book.toml'), 'utf8');
   const redirects = new Map([...config.matchAll(/^"([^"\n]+)" = "([^"\n]+)"$/gm)]
     .filter(match => match[1].startsWith('/')).map(match => [match[1], match[2]]));
   commerceSlugs.forEach((slug, index) => {
     const oldNumber = index + 12;
-    const finalName = `${oldNumber + 1}-${slug}`;
+    const finalName = `${oldNumber + 2}-${slug}`;
     assert.equal(redirects.get(`/part02/${oldNumber}-${slug}.html`), `${finalName}.html`);
     assert.ok(fs.existsSync(path.join(sourceRoot, 'part02', `${finalName}.md`)));
     assert.ok(!fs.existsSync(path.join(sourceRoot, 'part02', `${oldNumber}-${slug}.md`)));
