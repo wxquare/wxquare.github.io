@@ -60,3 +60,4 @@
 - [附录A 术语与符号速查](appendix/glossary.md)
 - [附录B 学习路径与延伸阅读](appendix/references.md)
 - [附录C 工具、框架与版本导航](appendix/tools.md)
+- [附录D AI 与 AI Agent 工程面试题库](appendix/ai-agent-engineering.md)

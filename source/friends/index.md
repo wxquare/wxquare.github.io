@@ -15,6 +15,10 @@ date: 2022-11-07 22:33:15
 - [陈皓 / 酷壳](https://coolshell.cn/)：工程师成长、架构与技术文化。
 - [元培 · 元视角](https://blog.yuanpei.me/)：个人技术与长期写作。
 - [田渊栋](https://yuandong-tian.com/)：个人技术博客。
+- [任少卿（Shaoqing Ren）](https://faculty.ustc.edu.cn/sqren/zh_CN/index.htm)：中国科学技术大学讲席教授，参与提出深度残差网络（ResNet），研究基础模型与具身智能。
+- [王若宸（Ruochen Wang）](https://ruocwang.github.io/)：从上海财经大学转入密歇根大学安娜堡分校，获计算机科学与统计学学士学位，后获 UCLA 计算机科学博士学位。在 OpenAI 从事多模态与强化学习研究，开发了 ChatGPT Voice 语音模型。
+- [胡渊鸣（Yuanming Hu）](https://yuanming.taichi.graphics/)：Taichi 编程语言作者、Meshy AI 创始人，关注计算机图形学、物理仿真与 AI 生成 3D 模型。[X：@YuanmingH](https://x.com/YuanmingH)。
+- [陈恺（Kai Chen）](https://chenkai.site/)：超进化智能创始人，前上海人工智能实验室大模型中心负责人。见[极新报道](https://www.jixin.tech/hangye/8288.html)。
 - [腾讯姚顺雨](https://ysymyth.github.io/)：个人技术博客。
 - [Yupaits Notes](https://yupaits.com/)：学习博客维护参考。
 - [技术摘抄](https://lianglianglee.com/)：技术文章摘录与资料索引。

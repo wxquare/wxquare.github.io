@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run chapter 11's Lua directly from Markdown on a disposable Redis server."""
+"""Run chapter 12's Lua directly from Markdown on a disposable Redis server."""
 
 import argparse
 import concurrent.futures
@@ -13,7 +13,7 @@ import time
 
 
 ROOT = Path(__file__).resolve().parents[1]
-CHAPTER = ROOT / "books/reliable-system-design/src/part01/11-high-concurrency-hotspot-governance.md"
+CHAPTER = ROOT / "books/reliable-system-design/src/part01/12-high-concurrency-hotspot-governance.md"
 SPEC = importlib.util.spec_from_file_location("book_checker", ROOT / "tools/check-reliable-system-design.py")
 CHECKER = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(CHECKER)
@@ -245,7 +245,7 @@ def verify(redis, path, scripts):
     seed_tb("tb-clock", 2, 2000, 0, now() + 120000)
     result, _ = tb("tb-clock", 2, 2000)
     check("token: excessive clock rollback fails closed", result[1] == b"ERROR_CLOCK")
-    print(f"PASS {len(checks)} behavior checks; both scripts extracted unchanged from chapter 11")
+    print(f"PASS {len(checks)} behavior checks; both scripts extracted unchanged from chapter 12")
 
 
 def main():

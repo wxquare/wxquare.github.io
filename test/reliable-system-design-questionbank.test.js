@@ -101,8 +101,8 @@ test('active chapters no longer depend on archived question banks', () => {
     'SUMMARY.md',
     ...fs.readdirSync(path.join(bookRoot, 'part01'))
       .filter((file) => file.endsWith('.md')).map((file) => `part01/${file}`),
-    'part02/14-ecommerce-overview.md',
-    'part02/15-product-center-supply-governance.md',
+    'part02/15-ecommerce-overview.md',
+    'part02/16-product-center-supply-governance.md',
     'part02/17-marketing-pricing-system.md',
     'part02/18-ecommerce-discovery-checkout.md',
     'part02/19-ecommerce-order-fulfillment.md',

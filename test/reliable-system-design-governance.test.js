@@ -21,18 +21,21 @@ function chapterEntries(markdown) {
     .map((match) => ({ number: Number(match[1]), path: match[2] }));
 }
 
-test('active navigation retains original numbering while omitting merged chapter 16', () => {
+test('active navigation includes cache chapter and uses continuous numbering', () => {
   const summaryEntries = chapterEntries(read('SUMMARY.md'));
   const readmeEntries = chapterEntries(read('README.md'));
 
   assert.deepEqual(
     summaryEntries.map((entry) => entry.number),
-    [...Array.from({ length: 15 }, (_, index) => index + 1), 17, 18, 19]
+    Array.from({ length: 19 }, (_, index) => index + 1)
   );
   assert.deepEqual(readmeEntries, summaryEntries);
+  for (const entry of summaryEntries) {
+    assert.match(read(entry.path), new RegExp(`^# 第 ${entry.number} 章 `, 'm'));
+  }
   assert.equal(
-    summaryEntries.find((entry) => entry.number === 12).path,
-    'part01/12-configuration-management.md'
+    summaryEntries.find((entry) => entry.number === 13).path,
+    'part01/13-configuration-management.md'
   );
   assert.equal(
     summaryEntries.find((entry) => entry.number === 17).path,
@@ -49,10 +52,11 @@ test('active navigation retains original numbering while omitting merged chapter
   assert.doesNotMatch(read('SUMMARY.md'), /第三部分/);
 });
 
-test('inventory has one canonical chapter 5 source and no standalone chapter 16', () => {
+test('inventory has one canonical chapter 5 source and chapter 16 covers products', () => {
   const entries = chapterEntries(read('SUMMARY.md'));
   assert.equal(entries.find(entry => entry.number === 5).path, 'part01/05-reliable-write-invariants.md');
-  assert.ok(!entries.some(entry => entry.number === 16));
+  assert.equal(entries.find(entry => entry.number === 16).path, 'part02/16-product-center-supply-governance.md');
+  assert.equal(entries.find(entry => entry.number === 9).path, 'part01/09-product-detail-cache-system.md');
   assert.ok(!fs.existsSync(path.join(sourceRoot, 'part02/16-inventory-system.md')));
   const chapter = read('part01/05-reliable-write-invariants.md');
   assert.match(chapter, /^# 第 5 章 库存系统设计：并发预占、流水记账与库存准确性/m);
@@ -90,13 +94,14 @@ const commerceSlugs = ['ecommerce-overview', 'product-center-supply-governance',
 
 test('security chapter precedes commerce and superseded URLs point directly to final chapters', () => {
   const entries = chapterEntries(read('SUMMARY.md'));
-  assert.equal(entries[12].path, 'part01/13-security-access-control-resource-isolation.md');
+  assert.equal(entries[13].path, 'part01/14-security-access-control-resource-isolation.md');
   const config = fs.readFileSync(path.join(bookRoot, 'book.toml'), 'utf8');
   const redirects = new Map([...config.matchAll(/^"([^"\n]+)" = "([^"\n]+)"$/gm)]
     .filter(match => match[1].startsWith('/')).map(match => [match[1], match[2]]));
   commerceSlugs.forEach((slug, index) => {
     const oldNumber = index + 12;
-    const finalName = `${oldNumber + 2}-${slug}`;
+    const finalNumber = index < 2 ? oldNumber + 3 : oldNumber + 2;
+    const finalName = `${finalNumber}-${slug}`;
     const target = slug === 'inventory-system' ? '../part01/05-reliable-write-invariants.html' : `${finalName}.html`;
     const canonicalSource = slug === 'inventory-system' ? 'part01/05-reliable-write-invariants.md' : `part02/${finalName}.md`;
     assert.equal(redirects.get(`/part02/${oldNumber}-${slug}.html`), target);
