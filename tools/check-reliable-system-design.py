@@ -12,7 +12,7 @@ from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 BOOK_RELATIVE_ROOT = Path("books/reliable-system-design")
 SOURCE_RELATIVE_ROOT = BOOK_RELATIVE_ROOT / "src"
-EXPECTED_CHAPTERS = tuple(range(1, 20))
+EXPECTED_CHAPTERS = (*range(1, 16), *range(17, 20))
 CHAPTER_SPEC = {
     1: ('part01/01-system-design-guide-methodology.md', 20000, 25000),
     2: ('part01/02-coding-principles-design-patterns.md', 20000, 25000),
@@ -29,7 +29,6 @@ CHAPTER_SPEC = {
     13: ('part01/13-security-access-control-resource-isolation.md', 20000, 25000),
     14: ('part02/14-ecommerce-overview.md', 20000, 25000),
     15: ('part02/15-product-center-supply-governance.md', 25000, 32000),
-    16: ('part02/16-inventory-system.md', 20000, 28000),
     17: ('part02/17-marketing-pricing-system.md', 25000, 32000),
     18: ('part02/18-ecommerce-discovery-checkout.md', 20000, 25000),
     19: ('part02/19-ecommerce-order-fulfillment.md', 28000, 35000),
@@ -106,7 +105,7 @@ def validate_navigation(root: Path) -> List[str]:
         numbers = [number for number, _ in entries]
         if numbers != list(EXPECTED_CHAPTERS):
             errors.append(
-                f"{label} 必须按顺序各包含第 1–19 章一次，实际章节编号为：{numbers}"
+                f"{label} 必须按顺序各包含活动章节 {list(EXPECTED_CHAPTERS)} 一次，实际章节编号为：{numbers}"
             )
 
     summary_map = parse_summary(summary_text)
@@ -123,7 +122,7 @@ def validate_navigation(root: Path) -> List[str]:
     source_numbers = sorted(source_chapters)
     if source_numbers != list(EXPECTED_CHAPTERS):
         errors.append(
-            f"活动章节源码必须覆盖第 1–19 章一次，实际源码编号为：{source_numbers}"
+            f"活动章节源码必须覆盖 {list(EXPECTED_CHAPTERS)} 各一次，实际源码编号为：{source_numbers}"
         )
 
     for number in EXPECTED_CHAPTERS:

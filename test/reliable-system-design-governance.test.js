@@ -21,13 +21,13 @@ function chapterEntries(markdown) {
     .map((match) => ({ number: Number(match[1]), path: match[2] }));
 }
 
-test('active navigation exposes chapters 1 through 19 exactly once', () => {
+test('active navigation retains original numbering while omitting merged chapter 16', () => {
   const summaryEntries = chapterEntries(read('SUMMARY.md'));
   const readmeEntries = chapterEntries(read('README.md'));
 
   assert.deepEqual(
     summaryEntries.map((entry) => entry.number),
-    Array.from({ length: 19 }, (_, index) => index + 1)
+    [...Array.from({ length: 15 }, (_, index) => index + 1), 17, 18, 19]
   );
   assert.deepEqual(readmeEntries, summaryEntries);
   assert.equal(
@@ -47,6 +47,23 @@ test('active navigation exposes chapters 1 through 19 exactly once', () => {
     'part02/19-ecommerce-order-fulfillment.md'
   );
   assert.doesNotMatch(read('SUMMARY.md'), /第三部分/);
+});
+
+test('inventory has one canonical chapter 5 source and no standalone chapter 16', () => {
+  const entries = chapterEntries(read('SUMMARY.md'));
+  assert.equal(entries.find(entry => entry.number === 5).path, 'part01/05-reliable-write-invariants.md');
+  assert.ok(!entries.some(entry => entry.number === 16));
+  assert.ok(!fs.existsSync(path.join(sourceRoot, 'part02/16-inventory-system.md')));
+  const chapter = read('part01/05-reliable-write-invariants.md');
+  assert.match(chapter, /^# 第 5 章 可靠写入与资源分配：从库存场景到工程实现/m);
+  assert.match(chapter, /CREATE TABLE inventory_document_tab/);
+  assert.match(chapter, /-- rsd-example: inventory-mutate/);
+  assert.doesNotMatch(chapter, /^#{1,3} (?:第 16 章|16\.)/m);
+});
+
+test('explicit chapter numbers are not contradicted by generated ordinal labels', () => {
+  const config = fs.readFileSync(path.join(bookRoot, 'book.toml'), 'utf8');
+  assert.match(config, /^no-section-label\s*=\s*true$/m);
 });
 
 test('reliable-system-design checker passes the repository source', () => {
@@ -80,8 +97,10 @@ test('security chapter precedes commerce and superseded URLs point directly to f
   commerceSlugs.forEach((slug, index) => {
     const oldNumber = index + 12;
     const finalName = `${oldNumber + 2}-${slug}`;
-    assert.equal(redirects.get(`/part02/${oldNumber}-${slug}.html`), `${finalName}.html`);
-    assert.ok(fs.existsSync(path.join(sourceRoot, 'part02', `${finalName}.md`)));
+    const target = slug === 'inventory-system' ? '../part01/05-reliable-write-invariants.html' : `${finalName}.html`;
+    const canonicalSource = slug === 'inventory-system' ? 'part01/05-reliable-write-invariants.md' : `part02/${finalName}.md`;
+    assert.equal(redirects.get(`/part02/${oldNumber}-${slug}.html`), target);
+    assert.ok(fs.existsSync(path.join(sourceRoot, canonicalSource)));
     assert.ok(!fs.existsSync(path.join(sourceRoot, 'part02', `${oldNumber}-${slug}.md`)));
   });
   for (const [from, target] of redirects) {

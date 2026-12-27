@@ -91,7 +91,7 @@
 | 持久化意图 | Durable intent | 在远程副作用前保存的操作身份和恢复入口；记录存在不代表远程动作已完成。 | [第 17 章](../part02/17-marketing-pricing-system.md) | [第 6 章](../part01/06-cross-domain-transaction-orchestration.md) |
 | 受理结果 | Acceptance result | 系统已可靠接管工作并承诺查询与处理；不等于订单创建或支付成功。 | [第 1 章](../part01/01-system-design-guide-methodology.md) | [第 1 章](../part01/01-system-design-guide-methodology.md) |
 | 提交结果 | Commit outcome | 在约定事实边界内已提交的结果；不能从 HTTP 响应是否送达直接推断。 | [第 2 章](../part01/02-coding-principles-design-patterns.md) | [第 5 章](../part01/05-reliable-write-invariants.md) |
-| 释放与核销 | Release / consumption | 前者撤销尚可撤销的承诺，后者完成约定消耗；退款不必然允许原样回补资源。 | [第 16 章](../part02/16-inventory-system.md) | [第 16 章](../part02/16-inventory-system.md) |
+| 释放与核销 | Release / consumption | 前者撤销尚可撤销的承诺，后者完成约定消耗；退款不必然允许原样回补资源。 | [第 5 章](../part01/05-reliable-write-invariants.md) | [第 5 章](../part01/05-reliable-write-invariants.md) |
 | 互斥分支 | Mutually exclusive outcomes | 确认与释放等竞争动作由事实所有者按状态裁决，不能各自独立记成功。 | [第 5 章](../part01/05-reliable-write-invariants.md) | [第 5 章](../part01/05-reliable-write-invariants.md) |
 | 事务性发件箱投递器 | Outbox relay | 扫描已提交发布意图并投递；发送成功但确认丢失时可能重复发送。 | [第 6 章](../part01/06-cross-domain-transaction-orchestration.md) | [第 6 章](../part01/06-cross-domain-transaction-orchestration.md) |
 | 前向修复 | Forward repair | 保留已经发生的事实，通过新动作使业务收敛；不同于恢复旧代码或覆盖旧备份。 | [第 3 章](../part01/03-production-resilience-safeguards.md) | [第 6 章](../part01/06-cross-domain-transaction-orchestration.md) |
@@ -116,7 +116,7 @@
 | 对象 | 完整协议 | 阅读时需要区分的边界 |
 | --- | --- | --- |
 | 交易意图、创单与绑定 | [第 19 章交易协议](../part02/19-ecommerce-order-fulfillment.md#transaction-contract) | 受理不等于创单，创单不等于资源绑定或可支付 |
-| 预占、终结与截止 | [第 5 章可靠写入](../part01/05-reliable-write-invariants.md)、[第 16 章库存](../part02/16-inventory-system.md) | 资源单元、预占、券码分别有状态；重试尝试号不是业务轮次 |
+| 预占、终结与截止 | [第 5 章可靠写入](../part01/05-reliable-write-invariants.md)、[第 5 章库存](../part01/05-reliable-write-invariants.md) | 资源单元、预占、券码分别有状态；重试尝试号不是业务轮次 |
 | 商品发布与读模型 | [第 15 章版本化投影](../part02/15-product-center-supply-governance.md#1254-版本驱动的投影) | 发布内容、生命周期与库存就绪在各自来源版本内比较 |
 | 调度任务与执行 | [第 8 章执行契约](../part01/08-task-scheduling-reliable-execution.md) | Task、Run、Shard、Item 分别拥有状态，修复 Run 不重建已成功副作用 |
 | 报价与退款额度 | [第 17 章计价](../part02/17-marketing-pricing-system.md)、[第 19 章退款](../part02/19-ecommerce-order-fulfillment.md#1529-退款状态与逆向交易) | 报价准入有效期、订单合同金额、商品/费用退款额度分别定义 |

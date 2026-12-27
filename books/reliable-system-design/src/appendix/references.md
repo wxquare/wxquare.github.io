@@ -83,7 +83,7 @@
 | 4／ADR-1 | [4.4.2 Draft 放置](../part01/04-data-modeling-evolution.md#472-adr-1draft-放在哪里) | 供给侧保存、商品写侧保存、入口分别保存 |
 | 4／ADR-2 | [4.4.3 Staging](../part01/04-data-modeling-evolution.md#473-adr-2是否需要-staging) | 只有草稿、草稿加日志、冻结候选加正式版本 |
 | 4／ADR-6 | [4.4.4 订单快照固化](../part01/04-data-modeling-evolution.md#474-adr-6订单快照在何时固化) | 当前商品引用与成交时本地快照的解释能力 |
-| 5／单资源写入 | [5.5.5 库存本地事务](../part01/05-reliable-write-invariants.md#582-adr库存所有者用一个本地事务裁决单资源写入) | 条件更新、集合事务、异步扣减、预分配份额 |
+| 5／单资源写入 | [5.5.5 库存本地事务](../part01/05-reliable-write-invariants.md#inventory-architecture-adr) | 条件更新、集合事务、异步扣减、预分配份额 |
 | 6／ADR-001 | [6.2.5 跨域提交](../part01/06-cross-domain-transaction-orchestration.md#641-adr-001不把创单设计成跨系统-2pc--xa) | XA、同步调用加恢复、Saga、TCC 的适用边界 |
 | 6／ADR-002 | [6.2.2 编排责任](../part01/06-cross-domain-transaction-orchestration.md#642-adr-002交易主链路选择编排式-saga而不是纯协同式-saga) | 集中可见的编排与纯协同式事件驱动 |
 | 6／ADR-003 | [6.2.4 Outbox 职责](../part01/06-cross-domain-transaction-orchestration.md#643-adr-003outbox-只承担可靠事件桥接) | 可靠发布与跨域事务协调分别承担什么 |
@@ -97,7 +97,7 @@
 | 12／ADR 12-3 | [13.4.5 租户隔离升级](../part01/13-security-access-control-resource-isolation.md#tenant-isolation-decision) | 共享池、桥接与独立实例的保证边界 |
 | 13／部署演进 | [14.5 模块化单体与供给隔离](../part02/14-ecommerce-overview.md#117-部署依赖故障域与演进) | 共享部署、先隔离高风险执行器、按证据拆域 |
 | 14／ADR-5 | [15.5.1 供应商无效更新过滤](../part02/15-product-center-supply-governance.md#1271-adr-5供应商无效更新过滤放在哪里) | 尽早过滤与保留原始输入、重放和治理能力 |
-| 15／库存权威 | [16.5.3 事实库与可售投影](../part02/16-inventory-system.md#1381-adr为什么采用事实库可售投影与-outbox) | 热点速度、持久事实、故障恢复和对账成本 |
+| 5／库存权威 | [5.3.6 库存架构与裁决边界](../part01/05-reliable-write-invariants.md#inventory-architecture-adr) | 热点速度、持久事实、故障恢复和对账成本 |
 | 16／ADR-01 | [17.1.4 营销与计价边界](../part02/17-marketing-pricing-system.md#1414-设计目标与-adr-01) | 规则自治与跨域报价协作成本 |
 | 16／ADR-02 | [17.3.5 价格快照](../part02/17-marketing-pricing-system.md#1451-adr-02快照传递而不是重复重算) | 逐阶段重算、客户端金额、服务端快照传递 |
 | 17／搜索 ADR | [18.5.2 索引与受控 Hydrate](../part02/18-ecommerce-discovery-checkout.md#search-read-adr) | 全实时、全索引、异步骨架加动态校验 |
@@ -116,7 +116,7 @@
 | 公开事故：Cloudflare 防火墙规则影响全球代理 | [第 3 章 3.5.3](../part01/03-production-resilience-safeguards.md#373-一条防火墙规则如何使全球代理中断) | 首次告警、禁用规则组件、代理流量恢复与重新启用防护的时刻 |
 | 支付已成功、订单未更新；慢依赖恢复 | [第 3 章 3.5](../part01/03-production-resilience-safeguards.md#37-完整案例依赖变慢后的恢复) | 支付权威、消费事务、未知结果与净清积压能力 |
 | 并发编辑与发布快照 | [第 4 章 4.4–4.5](../part01/04-data-modeling-evolution.md#47-完整案例异构对象的编辑发布) | 候选基线、发布意图、快照引用和清理窗口 |
-| 并发预占与重复执行 | [第 5 章 5.5](../part01/05-reliable-write-invariants.md#57-完整案例并发预占与重复执行) | 幂等身份、余额守卫、流水和互斥终态 |
+| 并发预占与重复执行 | [第 5 章 5.5](../part01/05-reliable-write-invariants.md#inventory-implementation) | 幂等身份、余额守卫、流水和互斥终态 |
 | 创单部分成功与补偿 | [第 6 章 6.4–6.5](../part01/06-cross-domain-transaction-orchestration.md#66-完整案例创单正常与失败链路) | 已执行步骤、原命令身份、取消裁决和查单 |
 | 审核驳回后重提、迟到回调 | [第 7 章 7.4–7.5](../part01/07-long-lifecycle-business-process.md#76-完整案例审核驳回与重提) | 业务轮次、规则版本和当前状态 |
 | 重叠导入轮次、租约过期、局部重试 | [第 8 章 8.4–8.5](../part01/08-task-scheduling-reliable-execution.md#86-完整案例批量导入与局部恢复) | 当前授权轮次、目标隔离、检查点和旧轮报告 |
@@ -124,7 +124,7 @@
 | 热点恢复与订单未知 | [第 11 章 11.4–11.5](../part01/11-high-concurrency-hotspot-governance.md#seckill-verification) | 派发份额、原请求查证、结果投影与恢复流量 |
 | 跨租户报表导出与权限撤销 | [第 13 章 13.5](../part01/13-security-access-control-resource-isolation.md#export-case) | 委托范围、分块复核、产物发布与下载证据 |
 | 供应商输入到正式可售 | [第 15 章 15.4](../part02/15-product-center-supply-governance.md#126-完整案例供应商输入到正式可售) | 原始批次、正式发布、库存就绪与投影进度 |
-| 日期库存交易与供应商确认 | [第 16 章 16.4](../part02/16-inventory-system.md#136-完整案例日期库存的交易闭环) | 各日期资源、预占身份、确认和释放的裁决 |
+| 库存的日期与供应商扩展 | [第 5 章 5.5.6](../part01/05-reliable-write-invariants.md#inventory-extensions) | 日期集合、外部资源与数量库存的假设差异及新增协议 |
 | 结算到部分退款 | [第 17 章 17.4](../part02/17-marketing-pricing-system.md#146-完整案例结算到部分退款) | 成交快照、分摊、权益恢复及在途状态 |
 | 发现商品到提交结算 | [第 18 章 18.4](../part02/18-ecommerce-discovery-checkout.md#156-完整案例发现商品到提交结算) | 展示值、报价凭证、逐份资源绑定 |
 | 创单、支付、履约与售后 | [第 19 章 19.4](../part02/19-ecommerce-order-fulfillment.md#167-完整案例与故障对账治理) | 各域权威与迟到支付、部分履约、退款上限 |

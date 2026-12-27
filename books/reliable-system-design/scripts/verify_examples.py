@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
-"""Validate examples extracted from the active manuscript, without copied code."""
+"""Validate examples extracted from the active manuscript, without copied code.
 
+Integration requires explicitly designated, disposable MySQL/Redis services.
+The harness supplies application branches and assertions; business SQL/Lua is
+always extracted from chapter 5 rather than maintained in a second source.
+"""
 import argparse
 import concurrent.futures
-import time
 import importlib.util
+import hashlib
 import json
 import os
 import re
@@ -14,11 +18,20 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 SOURCE = ROOT / "books/reliable-system-design/src"
-INVENTORY = SOURCE / "part02/16-inventory-system.md"
+INVENTORY = SOURCE / "part01/05-reliable-write-invariants.md"
 SPEC = importlib.util.spec_from_file_location("book_checker", ROOT / "tools/check-reliable-system-design.py")
 CHECKER = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(CHECKER)
-TABLES = ("inventory_unit", "stock_balance", "inventory_reservation", "stock_ledger", "inventory_outbox", "inventory_code_00")
+TABLES = ("baseline_stock", "baseline_reservation", "baseline_ledger",
+          "inventory_document_tab", "inventory_outbox_tab", "stock_balance_tab", "stock_ledger_tab")
+SQL_NAMES = ("baseline-reserve", "baseline-rejection", "baseline-terminal", "document-init", "document-result",
+             "relay-claim", "quantity-posting", "adjust-posting")
+LUA_NAMES = ("inventory-mutate", "inventory-adjust", "booking-cleanup")
+
+
+def require(condition, message):
+    if not condition:
+        raise AssertionError(message)
 
 
 def examples(text, language):
@@ -43,36 +56,34 @@ def inventory_ddl(text):
     return [found[name][0][1] for name in TABLES]
 
 
-def inventory_lua(text):
-    blocks = examples(text, "lua")
-    if len(blocks) != 1:
-        raise ValueError(f"库存 Lua 必须恰好出现一次，实际{len(blocks)}")
-    return blocks[0][1]
-
-
-def named_sql(text, name):
+def named_example(text, language, name):
     marker = "-- rsd-example: " + name
-    blocks = [content for _, content in examples(text, "sql")
-              if marker in content.splitlines()]
+    blocks = [content for _, content in examples(text, language) if marker in content.splitlines()]
     if len(blocks) != 1:
-        raise ValueError(f"SQL样例{name}必须恰好出现一次，实际{len(blocks)}")
+        raise ValueError(f"{language}样例{name}必须恰好出现一次，实际{len(blocks)}")
     return blocks[0]
 
 
+def named_sql(text, name):
+    return named_example(text, "sql", name)
+
+
+def inventory_lua(text, name="inventory-mutate"):
+    return named_example(text, "lua", name)
+
+
 def redis_keys(text, unit, reservation):
-    blocks = [content for _, content in examples(text, "text")
-              if content.splitlines() and content.splitlines()[0] == "rsd-contract: redis-keys"]
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", unit) or not re.fullmatch(r"[A-Za-z0-9_-]+", reservation):
+        raise ValueError("Redis测试身份必须是安全的单段标识")
+    blocks = [c for _, c in examples(text, "text")
+              if c.splitlines() and c.splitlines()[0] == "rsd-contract: redis-keys"]
     if len(blocks) != 1:
         raise ValueError("Redis键契约必须恰好出现一次")
     templates = blocks[0].splitlines()[1:]
-    if len(templates) != 3:
-        raise ValueError("Redis键契约必须列出三个键")
-    # Validate templates before substitution: reservation identity must never be a slot tag.
-    if any(re.findall(r"\{([^{}]+)\}", key)[:1] != ["inventory_unit_id"] for key in templates):
-        raise ValueError("Redis键必须使用同一inventory_unit_id作为hash tag")
-    keys = [key.replace("{inventory_unit_id}", "{" + unit + "}")
-            .replace("{reservation_id}", reservation) for key in templates]
-    if len(set(keys)) != 3 or any(re.findall(r"\{([^{}]+)\}", key) != [unit] for key in keys):
+    if len(templates) != 3 or any(re.findall(r"\{([^{}]+)\}", k) != ["item_id"] for k in templates):
+        raise ValueError("Redis键必须列出三个同item_id hash tag的键")
+    keys = [k.replace("{item_id}", "{" + unit + "}").replace("<booking_id>", reservation) for k in templates]
+    if len(set(keys)) != 3 or any(re.findall(r"\{([^{}]+)\}", k) != [unit] for k in keys):
         raise ValueError("Redis键冲突或hash tag不一致")
     return keys
 
@@ -81,22 +92,58 @@ def check_json(text):
     def invalid_constant(value):
         raise ValueError(f"JSON不允许{value}")
 
+    def object_pairs(pairs):
+        obj = {}
+        for key, value in pairs:
+            if key in obj:
+                raise ValueError(f"JSON重复字段{key}")
+            obj[key] = value
+        return obj
+
     blocks = examples(text, "json")
     for line, content in blocks:
         try:
-            json.loads(content, parse_constant=invalid_constant)
+            json.loads(content, parse_constant=invalid_constant, object_pairs_hook=object_pairs)
         except ValueError as error:
             raise ValueError(f"第{line}行JSON无效：{error}") from error
     return len(blocks)
+
+
+def check_inventory_events(text):
+    count = 0
+    for _, content in examples(text, "json"):
+        event = json.loads(content)
+        if "event_content_hash" not in event:
+            continue
+        fields = [event["schema_version"], event["event_id"], event["event_type"], event["document_id"],
+                  event["booking_id"], event["order_id"], event["item_id"], event["quantity"],
+                  *[event["delta"][key] for key in ("total", "available", "booking", "sold")],
+                  event["request_hash"], event["occurred_at"]]
+        values = [str(value).encode("utf-8") for value in fields]
+        encoded = b"".join(str(len(value)).encode("ascii") + b":" + value for value in values)
+        require(hashlib.sha256(encoded).hexdigest() == event["event_content_hash"], "库存事件示例摘要与正文合同不一致")
+        count += 1
+    require(count > 0, "库存章必须提供至少一个可核验的完整事件")
+    return count
 
 
 def run(command, content=None):
     return subprocess.run(command, input=content, text=True, capture_output=True, timeout=60)
 
 
-def require(condition, message):
-    if not condition:
-        raise AssertionError(message)
+def sql_literal(value):
+    if value is None:
+        return "NULL"
+    if isinstance(value, int):
+        return str(value)
+    # ANSI single quote doubling; test fixtures never contain backslashes.
+    require("\\" not in str(value), "测试绑定值不得含反斜线")
+    return "'" + str(value).replace("'", "''") + "'"
+
+
+def bind_sql(template, parameters):
+    code = re.sub(r"--[^\n]*", "", template)
+    return re.sub(r":([a-z_]+)", lambda m: sql_literal(parameters[m[1]]), code)
 
 
 def verify_mysql(ddls, manuscript):
@@ -106,293 +153,205 @@ def verify_mysql(ddls, manuscript):
     else:
         command += ["--protocol=TCP", "--host=127.0.0.1", "--port=" + os.environ.get("RSD_MYSQL_PORT", "3306")]
     command += ["--user=root", "--connect-timeout=5", "--init-command=SET SESSION innodb_lock_wait_timeout=10"]
+    database = "rsd_inventory_" + uuid.uuid4().hex
 
-    def sql(statement, database=None, error_code=None):
-        result = run(command + ([database] if database else []), statement)
-        if error_code:
-            require(result.returncode != 0 and f"ERROR {error_code} " in result.stderr,
-                    f"预期MySQL错误{error_code}，实际：{result.stdout} {result.stderr}")
+    def sql(statement, expected_error=None, use_database=True):
+        result = run(command + ([database] if use_database else []), statement)
+        if expected_error is not None:
+            require(result.returncode != 0 and f"ERROR {expected_error} " in result.stderr, result.stderr or result.stdout)
         else:
-            require(result.returncode == 0, f"MySQL失败：{result.stderr}")
+            require(result.returncode == 0, result.stderr)
         return result.stdout.strip()
 
-    version = sql("SELECT VERSION();")
+    version = sql("SELECT VERSION();", use_database=False)
     require(re.match(r"8\.(?:0\.(?:1[6-9]|[2-9]\d)|4\.)", version), f"需要MySQL8.0.16+或8.4，实际{version}")
-    database = "rsd_examples_" + uuid.uuid4().hex
-    sql(f"CREATE DATABASE {database};")
+    sql(f"CREATE DATABASE `{database}`;", use_database=False)
     try:
-        sql("\n".join(ddls), database)
-        require(sql("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE();", database) == "6", "六张DDL未全部建表")
-        fields = "inventory_unit_id,product_id,sku_id,scope_type,scope_id,unit_type,management_type,deduct_timing,status,created_at,updated_at,calendar_date"
+        sql("\n".join(ddls))
+        sql("INSERT INTO baseline_stock VALUES (1,1,1,0,0,0);")
+        sql("UPDATE baseline_stock SET available=-1 WHERE item_id=1;", expected_error=3819)
+        require(sql("SELECT available FROM baseline_stock WHERE item_id=1;") == "1", "非法更新改变了基线余额")
 
-        def unit(identity, date):
-            return f"INSERT INTO inventory_unit ({fields}) VALUES ({identity},1,1,'SHOP','1','QUANTITY','LOCAL','RESERVE','ACTIVE',NOW(),NOW(),{date});"
+        def reserve(order):
+            params = dict(order_id=order, booking_id="b" + order, item_id=1, quantity=1,
+                          request_hash="a" * 64, event_id=order + ":RESERVE")
+            code = bind_sql(named_sql(manuscript, "baseline-reserve"), params)
+            # Application's RowsAffected==1 guard, before the next SQL statement.
+            code = code.replace("INSERT INTO baseline_ledger", "INSERT INTO rsd_assert VALUES (ROW_COUNT());\nINSERT INTO baseline_ledger")
+            return "CREATE TEMPORARY TABLE rsd_assert (ok INT CHECK(ok=1));\n" + code
 
-        sql(unit(1, "NULL"), database)
-        sql(unit(2, "NULL"), database, 1062)
-        sql(unit(3, "'2026-12-09'"), database)
-        sql(unit(4, "'2026-12-09'"), database, 1062)
-        sql(unit(5, "'2026-12-10'"), database)
-        require(sql("SELECT GROUP_CONCAT(calendar_date_key ORDER BY inventory_unit_id) FROM inventory_unit;", database) == "NO_DATE,2026-12-09,2026-12-10", "生成列未保持日期唯一性")
-        sql("INSERT INTO stock_balance (inventory_unit_id,total_qty,available_qty,inventory_epoch,updated_at) VALUES (1,10,10,1,NOW());", database)
-        for field in ("total_qty", "available_qty", "booking_qty", "locked_qty", "sold_qty", "invalid_qty"):
-            sql(f"UPDATE stock_balance SET {field}=-1 WHERE inventory_unit_id=1;", database, 3819)
-        require(sql("SELECT available_qty FROM stock_balance WHERE inventory_unit_id=1;", database) == "10", "CHECK失败后合法余额改变")
-        sql("UPDATE stock_balance SET available_qty=7,booking_qty=3 WHERE inventory_unit_id=1;", database)
-        require(sql("SELECT total_qty=available_qty+booking_qty+locked_qty+sold_qty+invalid_qty FROM stock_balance WHERE inventory_unit_id=1;", database) == "1", "合法桶迁移未保持总量")
-        # These cases exercise the manuscript schema, not a copied corrected schema.
-        def reservation(identity, intent, generation=1, order="NULL", fingerprint="same"):
-            return ("INSERT INTO inventory_reservation "
-                    "(reservation_id,inventory_unit_id,order_intent_id,demand_line_id,business_generation,"
-                    "order_id,quantity,inventory_epoch,status,reserve_expire_at,request_hash,version,created_at,updated_at) "
-                    f"VALUES ('{identity}',1,'{intent}','line1',{generation},{order},1,1,'RESERVED',"
-                    f"'2099-01-01','{fingerprint}',1,NOW(),NOW());")
+        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(lambda o: run(command + [database], reserve(o)), ("o1", "o2")))
+        require(sum(r.returncode == 0 for r in results) == 1, "最后一件并发预占必须仅一方成功")
+        require(all(r.returncode == 0 or "ERROR 3819 " in r.stderr for r in results), "失败方必须因应用余量守卫回滚")
+        require(sql("SELECT CONCAT(available,',',booking,',',sold) FROM baseline_stock;") == "0,1,0", "预占数量错误")
+        require(sql("SELECT COUNT(*) FROM baseline_reservation;") == "1", "失败事务留下了预占记录")
+        winner = sql("SELECT order_id FROM baseline_reservation;")
+        sql(reserve(winner), expected_error=1062)
+        require(sql("SELECT COUNT(*) FROM baseline_ledger;") == "1", "重复预占新增流水")
 
-        sql(reservation("r1", "intent1"), database)
-        sql(reservation("r2", "intent2"), database)  # Identical payload, different business identity.
-        sql(reservation("r-collision", "intent1", fingerprint="different"), database, 1062)
-        sql("UPDATE inventory_reservation SET status='RELEASED' WHERE reservation_id='r1';", database)
-        sql(reservation("r3", "intent1", generation=2), database)
-        require(sql("SELECT COUNT(*) FROM inventory_reservation WHERE order_id IS NULL;", database) == "3",
-                "创单前预占或新授权轮次无法表示")
+        def terminal(action):
+            params = dict(order_id=winner, item_id=1, quantity=1, action=action,
+                          terminal_status="CONFIRMED" if action == "CONFIRM" else "RELEASED",
+                          event_id=winner + ":" + action,
+                          sold_add=int(action == "CONFIRM"), available_add=int(action == "RELEASE"))
+            code = bind_sql(named_sql(manuscript, "baseline-terminal"), params)
+            guard = ("INSERT INTO rsd_assert SELECT COUNT(*) FROM baseline_reservation "
+                     "WHERE order_id=" + sql_literal(winner) + " AND status='RESERVED';\n")
+            code = code.replace("UPDATE baseline_stock", guard + "UPDATE baseline_stock")
+            return "CREATE TEMPORARY TABLE rsd_assert (ok INT CHECK(ok=1));\n" + code
 
-        def example(name, parameters):
-            return re.sub(r":([a-z_]+)", lambda match: str(parameters[match[1]]), named_sql(manuscript, name))
+        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+            outcomes = list(pool.map(lambda a: run(command + [database], terminal(a)), ("CONFIRM", "RELEASE")))
+        require(sum(r.returncode == 0 for r in outcomes) == 1, "确认释放必须互斥")
+        require(all(r.returncode == 0 or "ERROR 3819 " in r.stderr for r in outcomes), "终态失败方未按守卫回滚")
+        require(sql("SELECT COUNT(*) FROM baseline_ledger WHERE action<>'RESERVE';") == "1", "出现两个终态流水")
 
-        bind = example("bind-sql", {"reservation_id": "'r3'", "order_intent_id": "'intent1'", "order_id": "'o1'"})
-        sql(bind, database)
-        sql(bind, database)
-        require(sql("SELECT order_id,version FROM inventory_reservation WHERE reservation_id='r3';", database) == "o1\t2",
-                "Bind重放改变版本或丢失原结果")
-        wrong = example("bind-sql", {"reservation_id": "'r3'", "order_intent_id": "'intent1'", "order_id": "'o2'"})
-        require(sql(wrong + "SELECT ROW_COUNT();", database).splitlines()[-1] == "0", "Bind允许改绑其他订单")
+        denied = dict(order_id="denied", booking_id="b_denied", item_id=1, quantity=2,
+                      request_hash="a" * 64, event_id="denied:RESERVE")
+        prefix = bind_sql(named_sql(manuscript, "baseline-reserve"), denied).split("INSERT INTO baseline_ledger")[0]
+        refusal = bind_sql(named_sql(manuscript, "baseline-rejection"), denied)
+        sql("CREATE TEMPORARY TABLE rsd_assert(ok INT CHECK(ok=1));\n" + prefix +
+            "INSERT INTO rsd_assert VALUES(IF(ROW_COUNT()=0,1,0));\n" + refusal)
+        require(sql("SELECT status FROM baseline_reservation WHERE order_id='denied';") == "FAILED", "拒绝未持久化")
+        require(sql("SELECT COUNT(*) FROM baseline_ledger WHERE order_id='denied';") == "0", "拒绝产生数量流水")
 
-        # A owns the unit lock. Observe B's actual InnoDB lock wait before releasing A.
-        sql("DELETE FROM inventory_reservation; UPDATE stock_balance SET total_qty=2,available_qty=2,booking_qty=0;", database)
-        reserve = example("reserve-sql", {"unit_id": 1, "epoch": 1, "qty": 1})
-        holder = subprocess.Popen(command + ["--unbuffered", database], stdin=subprocess.PIPE,
-                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1)
-        pool = concurrent.futures.ThreadPoolExecutor(max_workers=1)
-        try:
-            holder.stdin.write("START TRANSACTION; SELECT inventory_unit_id FROM inventory_unit WHERE inventory_unit_id=1 FOR UPDATE; SELECT 'A_LOCKED';\n")
-            holder.stdin.flush()
-            require(holder.stdout.readline().strip() == "1" and holder.stdout.readline().strip() == "A_LOCKED", "未取得A锁证据")
-            future = pool.submit(sql, "START TRANSACTION;" + reserve + reservation("rb", "ib") + "COMMIT;", database)
-            deadline = time.monotonic() + 10
-            waiting = False
-            while time.monotonic() < deadline:
-                if sql("SELECT COUNT(*) FROM performance_schema.data_lock_waits;", database) != "0":
-                    waiting = True
-                    break
-                if future.done():
-                    future.result()
-                    break
-                time.sleep(0.02)
-            require(waiting, "未观察到B的真实锁等待，不能声称复现并发交错")
-            out, err = holder.communicate(reserve + reservation("ra", "ia") + "COMMIT;\n", timeout=10)
-            require(holder.returncode == 0, f"A预占失败：{err}")
-            future.result(timeout=10)
-            require(sql("SELECT available_qty,booking_qty FROM stock_balance;", database) == "0\t2", "两个合法请求未各成功一次")
-            require(sql("SELECT COUNT(*) FROM inventory_reservation;", database) == "2", "并发预占身份丢失")
-        finally:
-            if holder.poll() is None:
-                holder.kill()
-                holder.communicate()
-            pool.shutdown(wait=True, cancel_futures=True)
-        # Terminal commands are extracted from the same chapter as the schema.
-        def reset_terminal(closed=False, state="RESERVED"):
-            sql("DELETE FROM inventory_reservation; UPDATE stock_balance SET total_qty=1,available_qty=0,booking_qty=1,sold_qty=0;" +
-                reservation("rt", "it", order="'ot'") +
-                ("UPDATE inventory_reservation SET window_closed_at=NOW(6);" if closed else "") +
-                f"UPDATE inventory_reservation SET status='{state}';", database)
-
-        def terminal(name, version=1):
-            parameters = {"reservation_id": "'rt'", "order_id": "'ot'", "epoch": 1,
-                          "expected_version": version, "operation_id": "'op-terminal'", "decision_at": "@decision_at",
-                          "lease_owner": "'new-owner'", "lease_epoch": 2}
-            return ("START TRANSACTION; SELECT inventory_unit_id FROM inventory_unit WHERE inventory_unit_id=1 FOR UPDATE;"
-                    "SELECT inventory_unit_id FROM stock_balance WHERE inventory_unit_id=1 FOR UPDATE;"
-                    "SELECT reservation_id FROM inventory_reservation WHERE reservation_id='rt' FOR UPDATE;"
-                    "SET @decision_at=CURRENT_TIMESTAMP(6);" + example(name, parameters) + "SELECT ROW_COUNT(); COMMIT;")
-
-        reset_terminal()
-        require(sql(terminal("confirm-sql"), database).splitlines()[-1] == "2", "Confirm未迁移两行")
-        sql(terminal("release-sql"), database)
-        require(sql("SELECT available_qty,booking_qty,sold_qty FROM stock_balance;", database) == "0\t0\t1", "Confirm后Release重复回补")
-        reset_terminal(closed=True)
-        require(sql(terminal("release-sql"), database).splitlines()[-1] == "2", "Release未迁移两行")
-        sql(terminal("confirm-sql"), database)
-        require(sql("SELECT available_qty,booking_qty,sold_qty FROM stock_balance;", database) == "1\t0\t0", "Release后Confirm复活资源")
-        reset_terminal(closed=True, state="RELEASING")
-        sql("UPDATE inventory_reservation SET lease_owner='old-owner',lease_epoch=1,lease_expire_at=NOW(6)-INTERVAL 1 SECOND;", database)
-        require(sql(terminal("release-sql"), database).splitlines()[-1] == "0", "未持有有效恢复租约仍可释放")
-        sql("UPDATE inventory_reservation SET lease_owner='new-owner',lease_epoch=2,version=2,lease_expire_at=NOW(6)+INTERVAL 1 MINUTE;", database)
-        require(sql(terminal("release-sql"), database).splitlines()[-1] == "0", "旧版本工作者仍可提交")
-        require(sql(terminal("release-sql", version=2), database).splitlines()[-1] == "2", "新所有者无法接管释放")
-
-        # A confirmation blocked before cutoff must obtain decision time AFTER its locks.
-        reset_terminal()
-        sql("UPDATE inventory_reservation SET reserve_expire_at=NOW(6)+INTERVAL 2 SECOND;", database)
-        holder = subprocess.Popen(command + ["--unbuffered", database], stdin=subprocess.PIPE,
-                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1)
-        pool = concurrent.futures.ThreadPoolExecutor(max_workers=1)
-        try:
-            holder.stdin.write("START TRANSACTION; SELECT reservation_id FROM inventory_reservation WHERE reservation_id='rt' FOR UPDATE; SELECT 'DEADLINE_LOCKED';\n")
-            holder.stdin.flush()
-            require(holder.stdout.readline().strip() == "rt" and holder.stdout.readline().strip() == "DEADLINE_LOCKED", "截止测试未取得锁")
-            future = pool.submit(sql, terminal("confirm-sql"), database)
-            deadline = time.monotonic() + 10
-            waiting = False
-            while time.monotonic() < deadline:
-                waiting = sql("SELECT COUNT(*) FROM performance_schema.data_lock_waits;", database) != "0" or waiting
-                expired = sql("SELECT reserve_expire_at<=CURRENT_TIMESTAMP(6) FROM inventory_reservation;", database) == "1"
-                if waiting and expired:
-                    break
-                if future.done():
-                    future.result()
-                    raise AssertionError("未等待截止锁就提交了确认")
-                time.sleep(0.02)
-            require(waiting and expired, "没有取得锁等待及数据库到期证据")
-            holder.communicate("COMMIT;\n", timeout=10)
-            require(future.result(timeout=10).splitlines()[-1] == "0", "等待锁越过截止仍被Confirm接受")
-            require(sql("SELECT booking_qty,sold_qty FROM stock_balance;", database) == "1\t0", "到期拒绝改变了桶")
-        finally:
-            if holder.poll() is None:
-                holder.kill()
-                holder.communicate()
-            pool.shutdown(wait=True, cancel_futures=True)
-
-        # RR snapshot and duplicate insert use different visibility rules.
-        # Verify recovery by ending the losing transaction before reading the winner.
-        sql("DELETE FROM inventory_reservation;", database)
-        loser = subprocess.Popen(command + ["--unbuffered", "--force", database], stdin=subprocess.PIPE,
-                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1)
-        try:
-            loser.stdin.write("SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ; START TRANSACTION; SELECT COUNT(*) FROM inventory_reservation;\n")
-            loser.stdin.flush()
-            require(loser.stdout.readline().strip() == "0", "未建立RR旧快照")
-            sql(reservation("winner", "same-intent"), database)
-            out, err = loser.communicate(reservation("loser", "same-intent") +
-                "SELECT COUNT(*) FROM inventory_reservation; ROLLBACK; SELECT COUNT(*) FROM inventory_reservation;\n", timeout=10)
-            require("ERROR 1062 " in err and out.strip().splitlines() == ["0", "1"],
-                    f"未复现旧快照/冲突后新事务可见性：{out} {err}")
-        finally:
-            if loser.poll() is None:
-                loser.kill()
-                loser.communicate()
-        print("PASS lock-wait cutoff rejection and RR uniqueness-loser recovery", flush=True)
-
-        # The actual code-allocation SQL and unique slot enforce retry identity.
-        sql("INSERT INTO inventory_code_00 (code_id,batch_id,inventory_unit_id,code_cipher,code_hash,status,inventory_epoch,created_at,updated_at) "
-            "VALUES (1,1,1,'encrypted','hash1','AVAILABLE',1,NOW(),NOW()),(2,1,1,'encrypted','hash2','AVAILABLE',1,NOW(),NOW());", database)
-        params = {"code_id": 1, "unit_id": 1, "epoch": 1, "reservation_id": "'codes-r1'", "allocation_slot": 1, "order_id": "NULL"}
-        sql(example("code-reserve-sql", params), database)
-        require(sql("SELECT code_id FROM inventory_code_00 WHERE reservation_id='codes-r1' AND allocation_slot=1;", database) == "1", "响应丢失后无法查询原码位")
-        params["code_id"] = 2
-        sql(example("code-reserve-sql", params), database, 1062)
-        require(sql("SELECT status FROM inventory_code_00 WHERE code_id=2;", database) == "AVAILABLE", "唯一键冲突锁住第二个码")
-        params.update(reservation_id="'codes-r2'", epoch=2)
-        require(sql(example("code-reserve-sql", params) + "SELECT ROW_COUNT();", database) == "0", "旧世代码进入新世代")
-
-        # Six independent bucket deltas include invalidation and new stock.
-        fields = ["total", "available", "booking", "locked", "sold", "invalid"]
-        before = [10, 10, 0, 0, 0, 0]
-        for number, delta in enumerate([(0,-2,2,0,0,0),(0,0,-1,0,1,0),(0,1,-1,0,0,0),(0,-1,0,0,0,1),(3,3,0,0,0,0)], 1):
-            after = [a+b for a,b in zip(before, delta)]
-            payload_before = json.dumps(dict(zip(fields, before)))
-            payload_after = json.dumps(dict(zip(fields, after)))
-            sql("INSERT INTO stock_ledger (operation_id,inventory_unit_id,aggregate_version,inventory_epoch,change_type," +
-                ",".join(field + "_delta" for field in fields) + ",before_payload,after_payload,reason,operator_type,created_at) VALUES (" +
-                f"'ledger-{number}',1,{number},1,'EXAMPLE'," + ",".join(map(str, delta)) +
-                f",'{payload_before}','{payload_after}','isolated-test','TEST',NOW());", database)
-            before = after
-        require(sql("SELECT " + ",".join(f"SUM({field}_delta)+{initial}" for field,initial in zip(fields,[10,10,0,0,0,0])) + " FROM stock_ledger;", database) == "13\t11\t0\t0\t1\t1", "六桶恢复不守恒")
-        print("PASS identity/Bind/new generation; lock-wait Reserve; terminal mutual exclusion/takeover; code slots/epoch; six-bucket replay", flush=True)
+        # Full quantity transaction is executed from its active Markdown fence.
+        sql("INSERT INTO stock_balance_tab VALUES(1,10,10,0,0,0,1);")
+        init = dict(order_id="combo1", booking_id="combo_b1", item_id=1, quantity=2,
+                    request_hash="a" * 64, deadline=2000000000, channel="TEST", now=1)
+        sql(bind_sql(named_sql(manuscript, "document-init"), init))
+        doc = int(sql("SELECT document_id FROM inventory_document_tab;"))
+        event = f"INV:{doc}:RESERVE"
+        result = dict(document_id=doc, new_status="RESERVED", old_status="INIT", result_json='{"state":"RESERVED"}',
+                      expected_version=0, event_id=event, item_id=1, action="RESERVE", content_hash="b" * 64,
+                      payload='{"quantity":2}', now=2)
+        sql(bind_sql(named_sql(manuscript, "document-result"), result))
+        posting = dict(document_id=doc, item_id=1, event_id=event, reserve_event=event,
+                       confirm_event=f"INV:{doc}:CONFIRM", release_event=f"INV:{doc}:RELEASE",
+                       total_after=10, available_before=10, available_after=8,
+                       booking_before=0, booking_after=2, sold_before=0, sold_after=0,
+                       expected_version=0, order_id="combo1", action="RESERVE", quantity=2,
+                       available_delta=-2, booking_delta=2, sold_delta=0, content_hash="b" * 64, now=3)
+        code = bind_sql(named_sql(manuscript, "quantity-posting"), posting)
+        guarded = code.replace("INSERT INTO stock_ledger_tab", "INSERT INTO rsd_assert VALUES(ROW_COUNT());\nINSERT INTO stock_ledger_tab")
+        # Break the event hash only for closing: updates + ledger must roll back.
+        broken = guarded.replace("AND event_content_hash='" + "b" * 64 + "'", "AND event_content_hash='" + "c" * 64 + "'")
+        broken = broken.replace("COMMIT;", "INSERT INTO rsd_assert VALUES(ROW_COUNT());\nCOMMIT;")
+        sql("CREATE TEMPORARY TABLE rsd_assert(ok INT CHECK(ok=1));\n" + broken, expected_error=3819)
+        require(sql("SELECT available_stock FROM stock_balance_tab;") == "10", "关单失败未回滚余额")
+        require(sql("SELECT COUNT(*) FROM stock_ledger_tab;") == "0", "关单失败未回滚流水")
+        sql("CREATE TEMPORARY TABLE rsd_assert(ok INT CHECK(ok=1));\n" + guarded)
+        require(sql("SELECT status FROM inventory_outbox_tab;") == "PROCESSED", "完成状态未提交")
+        require(sql("SELECT available_stock FROM stock_balance_tab;") == "8", "数量入账不正确")
+        sql("CREATE TEMPORARY TABLE rsd_assert(ok INT CHECK(ok=1));\n" + guarded, expected_error=3819)
+        require(sql("SELECT version FROM stock_balance_tab;") == "1", "旧CAS版本产生副作用")
+        # Force a ledger conflict after a successful CAS; whole transaction rolls back.
+        conflict = guarded.replace("version=0", "version=1")
+        sql("CREATE TEMPORARY TABLE rsd_assert(ok INT CHECK(ok=1));\n" + conflict, expected_error=1062)
+        require(sql("SELECT version FROM stock_balance_tab;") == "1", "流水冲突未回滚CAS")
+        print(f"PASS MySQL {version}: 7 DDL、最后一件并发、终态竞争、CAS/流水/关单回滚", flush=True)
     finally:
-        sql(f"DROP DATABASE {database};")
-    print(f"PASS MySQL {version}: 6 DDL、日期唯一键、6桶负数约束、合法迁移", flush=True)
+        sql(f"DROP DATABASE `{database}`;", use_database=False)
 
 
-def verify_redis(script, manuscript):
+def verify_redis(manuscript):
     command = [os.environ.get("RSD_REDIS_CLI", "redis-cli"), "--raw"]
     if os.environ.get("RSD_REDIS_SOCKET"):
         command += ["-s", os.environ["RSD_REDIS_SOCKET"]]
     else:
         command += ["-h", "127.0.0.1", "-p", os.environ.get("RSD_REDIS_PORT", "6379")]
 
-    def redis(*args, content=None):
-        result = run(command + [str(a) for a in args], content)
-        require(result.returncode == 0, f"Redis CLI失败：{result.stderr}")
-        require(not re.match(r"^(?:ERR|WRONGTYPE|NOSCRIPT|BUSY|NOAUTH|OOM)\b", result.stdout), result.stdout)
-        return result.stdout.strip()
+    def redis(*args):
+        result = run(command + list(map(str, args)))
+        require(result.returncode == 0 and not re.match(r"^(?:ERR |WRONGTYPE |NOSCRIPT |OOM |MISCONF )", result.stdout), result.stdout + result.stderr)
+        return result.stdout.rstrip("\n")
 
-    info = redis("INFO", "server")
-    version = re.search(r"redis_version:([^\r\n]+)", info)[1]
-    sha = redis("-x", "SCRIPT", "LOAD", content=script)
-    require(re.fullmatch(r"[0-9a-f]{40}", sha), "Lua加载未返回SHA")
-    tag = "rsd_examples_" + uuid.uuid4().hex
-    keys = redis_keys(manuscript, tag, "r1")
-    stock, reservation, due = keys
+    token = "rsd_" + uuid.uuid4().hex
+    stock, booking, protect = redis_keys(manuscript, token, "b1")
+    keys = [stock, booking, protect, booking + "_adjust"]
+    sha = {n: redis("SCRIPT", "LOAD", inventory_lua(manuscript, n)) for n in LUA_NAMES}
+    digest = "a" * 64
+    due = int(redis("TIME").splitlines()[0]) + 3600
 
-    def reset(available="10", booking="0", status="ACTIVE", epoch="1"):
+    def reset():
         redis("DEL", *keys)
-        redis("HSET", stock, "available", available, "booking", booking, "status", status, "epoch", epoch)
+        redis("HSET", stock, "total", 10, "available", 10, "booking", 0, "sold", 0, "status", "ACTIVE")
 
-    def reserve(qty="3", epoch="1", expiry="2000000000", operation="op1"):
-        return redis("EVALSHA", sha, 3, *keys, qty, epoch, expiry, operation).splitlines()
+    def mutate(action="RESERVE", qty="2", rh=digest, ah=digest, deadline=None):
+        return redis("EVALSHA", sha["inventory-mutate"], 3, stock, booking, protect,
+                     action, "1", "b1", "o1", token, qty, rh, ah, str(due if deadline is None else deadline)).splitlines()
 
     def buckets():
-        return redis("HMGET", stock, "available", "booking").splitlines()
+        return redis("HMGET", stock, "available", "booking", "sold").splitlines()
 
     try:
         reset()
-        require(reserve() == ["0", "RESERVED"], "首次预占失败")
-        require(buckets() == ["7", "3"], "正常预占桶错误")
-        require(redis("HGET", reservation, "operation_id") == "op1", "操作身份丢失")
-        require(redis("ZSCORE", due, reservation) == "2000000000", "到期索引错误")
-        require(redis("TTL", reservation) == "-1", "操作标记不得自动过期")
-        require(reserve() == ["1", "RESERVED"] and buckets() == ["7", "3"], "重复预占再次扣减")
-        require(reserve(qty="4") == ["-3", "RESERVATION_CONFLICT"] and buckets() == ["7", "3"], "冲突重试改变余额")
-        for initial, args, expected in [
-            ({"available": "2"}, {}, ["-1", "INSUFFICIENT"]),
-            ({}, {"epoch": "0"}, ["-4", "EPOCH_MISMATCH"]),
-            ({"status": "FROZEN"}, {}, ["-8", "INVENTORY_NOT_ACTIVE"]),
-            ({"booking": "0.0"}, {}, ["-11", "CORRUPT_STOCK_BUCKET"]),
-            ({"available": "01"}, {}, ["-11", "CORRUPT_STOCK_BUCKET"]),
-            ({}, {"qty": "0"}, ["-2", "INVALID_QUANTITY"]),
-            ({}, {"operation": ""}, ["-5", "INVALID_OPERATION_ID"]),
-        ]:
-            reset(**initial)
-            before = buckets()
-            require(reserve(**args) == expected, f"拒绝分支不符：{expected}")
-            require(buckets() == before and redis("EXISTS", reservation, due) == "0", f"拒绝分支写入了状态：{expected}")
+        require(mutate()[:2] == ["OK", "RESERVED"], "首次预占失败")
+        require(mutate()[:2] == ["REPLAY", "RESERVED"] and buckets() == ["8", "2", "0"], "重复预占重复扣减")
+        require(mutate(qty="3")[0] == "CONFLICT", "同号异参未拒绝")
+        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+            outcomes = list(pool.map(mutate, ("CONFIRM", "RELEASE")))
+        require(sum(o[0] == "OK" for o in outcomes) == 1 and sum(o[0] == "CONFLICT" for o in outcomes) == 1,
+                "终态未互斥")
+        state = redis("HGET", booking, "status")
+        action = "CONFIRM" if state == "CONFIRMED" else "RELEASE"
+        require(mutate(action)[:2] == ["REPLAY", state], "终态重放失败")
+        require(mutate()[:2] == ["REPLAY", "RESERVED"], "终态后原预占结果被覆盖")
+        for qty in ("0", "-1", "1.5", "01", "1000000000001"):
+            reset()
+            require(mutate(qty=qty)[0] == "ERROR" and buckets() == ["10", "0", "0"], "非法数量产生副作用")
+        reset()
+        require(mutate(qty="11")[:2] == ["REJECTED", "INSUFFICIENT"], "无货未固定拒绝")
+        redis("HSET", stock, "total", 20, "available", 20)
+        require(mutate(qty="11")[:2] == ["REJECTED", "INSUFFICIENT"], "补货改变原拒绝")
+        reset()
+        require(mutate(deadline=1)[:2] == ["REJECTED", "DEADLINE"], "截止未拒绝")
+        reset()
+        require(mutate("CONFIRM")[0] == "UNKNOWN", "凭证缺失被当成未执行")
+        redis("SET", protect, "guard")
+        require(mutate()[:2] == ["DEFER", "PROTECTED"] and buckets() == ["10", "0", "0"], "保护未生效")
+        redis("DEL", protect)
+        redis("HSET", stock, "booking", "0.0")
+        require(mutate()[0] == "ERROR" and redis("HGET", stock, "available") == "10", "写前校验失败")
+        reset()
+        require(redis("EVALSHA", sha["inventory-adjust"], 3, stock, keys[3], protect, "op1", 5, digest).splitlines()[0] == "OK", "调账失败")
+        require(redis("EVALSHA", sha["inventory-adjust"], 3, stock, keys[3], protect, "op1", 5, digest).splitlines()[0] == "REPLAY", "调账重放失败")
+        require(redis("HGET", stock, "available") == "15", "重复调账")
+        reset()
+        mutate()
+        require(redis("EVALSHA", sha["booking-cleanup"], 1, booking, "1", "b1", "RESERVED", digest, 600000).splitlines()[0] == "ERROR", "未决凭证被清理")
+        mutate("CONFIRM")
+        require(redis("EVALSHA", sha["booking-cleanup"], 1, booking, "1", "b1", "CONFIRMED", digest, 600000).splitlines()[0] == "OK", "终态清理失败")
+        ttl = int(redis("PTTL", booking))
+        redis("EVALSHA", sha["booking-cleanup"], 1, booking, "1", "b1", "CONFIRMED", digest, 600000)
+        require(0 < int(redis("PTTL", booking)) <= ttl, "终态重试刷新了TTL")
+        print("PASS Redis: 原脚本加载、预占、重放、异参、终态竞争、拒绝、保护、调账与清理", flush=True)
     finally:
         redis("DEL", *keys)
-    print(f"PASS Redis {version}: Lua加载、预占、重放、冲突和7个拒绝分支", flush=True)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--integration", action="store_true", help="在明确标记的专用MySQL/Redis实例执行库存例子")
+    parser.add_argument("--integration", action="store_true", help="在明确标记的专用MySQL/Redis实例运行行为验证")
+    parser.add_argument("--redis-only", action="store_true", help="仅运行专用Redis行为验证")
     args = parser.parse_args()
-    count = 0
-    for chapter in CHECKER.discover_chapters(SOURCE).values():
-        try:
-            count += check_json(chapter.read_text(encoding="utf-8"))
-        except ValueError as error:
-            raise ValueError(f"{chapter.relative_to(ROOT)}: {error}") from error
-    require(count > 0, "未发现JSON样例")
+    if args.integration or args.redis_only:
+        require(os.environ.get("RSD_EXAMPLE_SERVICES") == "isolated", "仅允许专用隔离实例：设置RSD_EXAMPLE_SERVICES=isolated")
+    count = sum(check_json(p.read_text(encoding="utf-8")) for p in CHECKER.discover_chapters(SOURCE).values())
     text = INVENTORY.read_text(encoding="utf-8")
     ddls = inventory_ddl(text)
-    lua = inventory_lua(text)
-    redis_keys(text, "contract_check", "r1")
-    for name in ("reserve-sql", "bind-sql", "confirm-sql", "release-sql", "code-reserve-sql"):
+    check_inventory_events(text)
+    for name in SQL_NAMES:
         named_sql(text, name)
-    print(f"PASS JSON: {count} blocks; inventory: {len(ddls)} DDL + 1 Lua extracted", flush=True)
+    for name in LUA_NAMES:
+        inventory_lua(text, name)
+    redis_keys(text, "contract_check", "r1")
+    print(f"PASS JSON: {count} blocks; inventory: {len(ddls)} DDL + {len(SQL_NAMES)} SQL templates + {len(LUA_NAMES)} Lua extracted", flush=True)
     if args.integration:
-        require(os.environ.get("RSD_EXAMPLE_SERVICES") == "isolated", "仅允许专用隔离实例：设置RSD_EXAMPLE_SERVICES=isolated")
         verify_mysql(ddls, text)
-        verify_redis(lua, text)
+    if args.integration or args.redis_only:
+        verify_redis(text)
 
 
 if __name__ == "__main__":
