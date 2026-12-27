@@ -25,7 +25,7 @@ mdbook serve books/reliable-system-design
 
 ## Mermaid 与构建验证
 
-活动章节、读者入口和附录均由书稿校验器检查标题数量：每份文档最多 6 个二级标题，每个二级标题下最多 6 个三级标题；小结和参考资料计入，超限返回非零。代码块和注释中的示例标题不计入。结构通过后，仍需人工检查合并后的论证、故障路径和图文一致性。
+活动章节、读者入口和附录均由书稿校验器检查标题数量：通常每份文档最多 6 个二级标题，第 11 章“秒杀系统设计”单独允许 7 个；每个二级标题下仍最多 6 个三级标题；小结和参考资料计入，超限返回非零。代码块和注释中的示例标题不计入。结构通过后，仍需人工检查合并后的论证、故障路径和图文一致性。
 
 `book.toml` 的 `[preprocessor.mermaid]` 调用 `python3 ../../tools/mermaid-preprocessor.py`，把 Mermaid 围栏转成 HTML 容器。`additional-js` 再加载书稿目录中的 `mermaid.min.js` 和 `mermaid-init.js`，由浏览器渲染。预处理命令的相对路径按书稿根目录解释。
 
@@ -42,6 +42,8 @@ python3 -I -m unittest discover -s tools -p 'test_check_reliable_system_design.p
 发布前还需按仓库 `AGENTS.md` 执行站点测试、两本书的构建与生成链接检查。书稿源码、图表与静态资源是构建输入，生成目录不作为另一份正文维护。
 
 ## 代码样例验证
+
+第 11 章的令牌桶与精确滑动窗口脚本直接从正文提取，由 `npm run check:reliable-system-design:rate-limit -- --redis-server /path/to/redis-server` 验证。需要 Redis 7.0 或更高版本；验证器在 `.agents/work/` 创建只监听私有 Unix Socket 的临时实例，不连接现有业务 Redis，结束时关闭实例并清理临时文件。2026-12-27 在 Redis 7.0.15 上通过 29 项行为检查，覆盖并发上限、窗口边界、冻结不续期、逻辑请求重放、令牌补充、TTL、类型与参数校验和时钟回拨保护；不据此宣称完成 Cluster 故障切换或生产容量验证。
 
 样例验证直接提取活动章节的代码围栏，不维护第二份 SQL 或 Lua。`npm run check:reliable-system-design:examples` 严格解析完整 JSON，并确认库存章待验证 DDL 和 Lua 存在；加 `-- --integration` 后，在专用 MySQL、Redis 实例执行建表、身份/绑定、并发预占、终结互斥/租约接管、券码槽位、六桶恢复及截止/可见性用例。具体环境配置和覆盖范围见仓库中的 `books/reliable-system-design/labs/README.md`。CI 使用 MySQL 8.0.44 与 Redis 7.0.8；2026-12-09 本地验证使用 MySQL 8.0.24（REPEATABLE READ）与 Redis 7.0.8，未把本地通过等同于已经完成托管运行。
 

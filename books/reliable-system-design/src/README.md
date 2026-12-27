@@ -33,12 +33,12 @@ flowchart TB
 | [第 2 章 编码、重构与 Code Review：让架构意图落到代码](part01/02-coding-principles-design-patterns.md) | 让职责、依赖、事务与评审进入代码 |
 | [第 3 章 生产系统治理：可靠性保障、韧性设计与持续演进](part01/03-production-resilience-safeguards.md) | 建立可靠性、故障响应和持续演进闭环 |
 | [第 4 章 数据建模与演进：字段归属、版本快照与兼容迁移](part01/04-data-modeling-evolution.md) | 定义身份、字段归属、快照与兼容迁移 |
-| [第 5 章 可靠写入与资源分配：从库存场景到工程实现](part01/05-reliable-write-invariants.md) | 以库存贯通可靠写入、容量选型、架构演进与实现恢复 |
+| [第 5 章 库存系统设计：并发预占、流水记账与库存准确性](part01/05-reliable-write-invariants.md) | 以库存贯通可靠写入、容量选型、架构演进与实现恢复 |
 | [第 6 章 跨域事务与副作用协调：部分成功、结果未知与补偿收敛](part01/06-cross-domain-transaction-orchestration.md) | 协调跨域部分成功、未知结果和补偿责任 |
 | [第 7 章 长生命周期业务流程：状态迁移、持久化等待与规则演进](part01/07-long-lifecycle-business-process.md) | 管理业务轮次、持久等待、人工节点和定义演进 |
 | [第 8 章 任务调度与可靠执行：条件领取、租约隔离与检查点恢复](part01/08-task-scheduling-reliable-execution.md) | 实现条件领取、租约隔离、检查点和结果交付 |
 | [第 9 章 搜索系统设计：从更新可见到查询优化与索引重建](part01/09-data-flow-complex-read.md) | 贯通事实传播、投影、在线查询与受控重建 |
-| [第 10 章 大数据计算与在线服务：时间窗口、数据发布与可靠刷新](part01/10-big-data-computation-online-serving.md) | 理解时间窗口、结果发布、在线刷新和基线重放 |
+| [第 10 章 准实时统计系统设计：从电商销量榜单到广告画像](part01/10-near-real-time-statistics.md) | 理解销量排名、多窗口计算、在线查询与可靠恢复 |
 | [第 11 章 高并发与热点治理：从秒杀场景到工程实现](part01/11-high-concurrency-hotspot-governance.md) | 以秒杀案例贯通热点诊断、架构演进、可靠排队与受控派发 |
 | [第 12 章 配置管理：从内容版本到受控生效与可靠恢复](part01/12-configuration-management.md) | 区分配置内容、生产目标与应用证据，理解受控发布和可靠恢复 |
 | [第 13 章 安全与访问控制：身份认证、授权裁决与资源隔离](part01/13-security-access-control-resource-isolation.md) | 建立主体、裁决与隔离边界，验证权限撤销和异步导出 |

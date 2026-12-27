@@ -18,6 +18,11 @@ SPEC.loader.exec_module(MODULE)
 
 
 class SystemDesignPrimerCheckerTest(unittest.TestCase):
+    def test_chapter_ten_has_its_own_minimum_without_an_upper_limit(self):
+        self.assertEqual(MODULE._length_limits(10), (35000, None))
+        self.assertEqual(MODULE._length_limits(9), (20000, 25000))
+        self.assertEqual(MODULE._length_limits(11), (20000, 25000))
+
     def test_new_security_chapter_and_current_commerce_references(self):
         self.assertEqual(MODULE.CHAPTER_SPEC[13],
                          ('part01/13-security-access-control-resource-isolation.md', 20000, 25000))
@@ -228,7 +233,7 @@ class SystemDesignPrimerCheckerTest(unittest.TestCase):
 
     def test_final_profile_merges_inventory_into_five_without_renumbering(self):
         self.assertEqual(MODULE.EXPECTED_CHAPTERS, (*range(1, 16), *range(17, 20)))
-        for number in [*range(1, 15), 18]:
+        for number in [*range(1, 10), *range(11, 15), 18]:
             self.assertEqual(MODULE._length_limits(number), (20_000, 25_000))
         self.assertEqual(MODULE._length_limits(15), (25_000, 32_000))
         self.assertNotIn(16, MODULE.CHAPTER_SPEC)

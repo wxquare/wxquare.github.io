@@ -55,7 +55,7 @@ test('inventory has one canonical chapter 5 source and no standalone chapter 16'
   assert.ok(!entries.some(entry => entry.number === 16));
   assert.ok(!fs.existsSync(path.join(sourceRoot, 'part02/16-inventory-system.md')));
   const chapter = read('part01/05-reliable-write-invariants.md');
-  assert.match(chapter, /^# 第 5 章 可靠写入与资源分配：从库存场景到工程实现/m);
+  assert.match(chapter, /^# 第 5 章 库存系统设计：并发预占、流水记账与库存准确性/m);
   assert.match(chapter, /CREATE TABLE inventory_document_tab/);
   assert.match(chapter, /-- rsd-example: inventory-mutate/);
   assert.doesNotMatch(chapter, /^#{1,3} (?:第 16 章|16\.)/m);

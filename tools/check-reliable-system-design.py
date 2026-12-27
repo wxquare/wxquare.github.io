@@ -23,7 +23,7 @@ CHAPTER_SPEC = {
     7: ('part01/07-long-lifecycle-business-process.md', 20000, 25000),
     8: ('part01/08-task-scheduling-reliable-execution.md', 20000, 25000),
     9: ('part01/09-data-flow-complex-read.md', 20000, 25000),
-    10: ('part01/10-big-data-computation-online-serving.md', 20000, 25000),
+    10: ('part01/10-near-real-time-statistics.md', 35000, None),
     11: ('part01/11-high-concurrency-hotspot-governance.md', 20000, 25000),
     12: ('part01/12-configuration-management.md', 20000, 25000),
     13: ('part01/13-security-access-control-resource-isolation.md', 20000, 25000),

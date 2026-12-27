@@ -91,7 +91,7 @@
 | 8／任务执行 | [8.3、8.5 执行架构与恢复](../part01/08-task-scheduling-reliable-execution.md#85-调度架构配额与执行方案选型) | 执行形态、检查点与目标侧隔离的约束 |
 | 9／商品发现 | [9.3.3 读模型组合](../part01/09-data-flow-complex-read.md#952-示例-adr商品发现采用索引--物化详情--动态事实校验) | 实时查询、物化模型、索引与动态校验的组合 |
 | 9／Fanout | [9.3.4 写扩散与读扩散](../part01/09-data-flow-complex-read.md#953-fanout-的-adr-判断) | 将计算放在写入、读取或混合路径 |
-| 11／秒杀与公平 | [11.1.4 方案决策](../part01/11-high-concurrency-hotspot-governance.md#seckill-decisions)、[11.4.1 公平调度](../part01/11-high-concurrency-hotspot-governance.md#seckill-fairness) | 资格准入、排队承诺、全局预算与活动公平 |
+| 11／秒杀与公平 | [11.1.4 方案决策](../part01/11-high-concurrency-hotspot-governance.md#seckill-decisions)、[11.5.1 公平调度](../part01/11-high-concurrency-hotspot-governance.md#seckill-fairness) | 资格准入、排队承诺、全局预算与活动公平 |
 | 12／ADR 12-1 | [13.3.4 授权决策位置](../part01/13-security-access-control-resource-isolation.md#authorization-placement) | 内嵌、集中与混合裁决的职责与可用性成本 |
 | 12／ADR 12-2 | [13.3.5 缓存与撤销](../part01/13-security-access-control-resource-isolation.md#authorization-freshness) | 固定 TTL、权限纪元、一致性令牌与风险分级 |
 | 12／ADR 12-3 | [13.4.5 租户隔离升级](../part01/13-security-access-control-resource-isolation.md#tenant-isolation-decision) | 共享池、桥接与独立实例的保证边界 |
@@ -121,7 +121,7 @@
 | 审核驳回后重提、迟到回调 | [第 7 章 7.4–7.5](../part01/07-long-lifecycle-business-process.md#76-完整案例审核驳回与重提) | 业务轮次、规则版本和当前状态 |
 | 重叠导入轮次、租约过期、局部重试 | [第 8 章 8.4–8.5](../part01/08-task-scheduling-reliable-execution.md#86-完整案例批量导入与局部恢复) | 当前授权轮次、目标隔离、检查点和旧轮报告 |
 | 店铺冻结与商品事件乱序 | [第 9 章 9.2、9.4–9.5](../part01/09-data-flow-complex-read.md#93-数据准备传播版本与进度水位) | 各来源版本、删除规则与重建截点 |
-| 热点恢复与订单未知 | [第 11 章 11.4–11.5](../part01/11-high-concurrency-hotspot-governance.md#seckill-verification) | 派发份额、原请求查证、结果投影与恢复流量 |
+| 热点恢复与订单未知 | [第 11 章 11.5–11.6](../part01/11-high-concurrency-hotspot-governance.md#seckill-verification) | 派发份额、原请求查证、结果投影与恢复流量 |
 | 跨租户报表导出与权限撤销 | [第 13 章 13.5](../part01/13-security-access-control-resource-isolation.md#export-case) | 委托范围、分块复核、产物发布与下载证据 |
 | 供应商输入到正式可售 | [第 15 章 15.4](../part02/15-product-center-supply-governance.md#126-完整案例供应商输入到正式可售) | 原始批次、正式发布、库存就绪与投影进度 |
 | 库存的日期与供应商扩展 | [第 5 章 5.5.6](../part01/05-reliable-write-invariants.md#inventory-extensions) | 日期集合、外部资源与数量库存的假设差异及新增协议 |
