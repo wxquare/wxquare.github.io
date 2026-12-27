@@ -14,7 +14,7 @@
 - [第 6 章 跨域事务与副作用协调：部分成功、结果未知与补偿收敛](part01/06-cross-domain-transaction-orchestration.md)
 - [第 7 章 长生命周期业务流程：状态迁移、持久化等待与规则演进](part01/07-long-lifecycle-business-process.md)
 - [第 8 章 任务调度与可靠执行：条件领取、租约隔离与检查点恢复](part01/08-task-scheduling-reliable-execution.md)
-- [第 9 章 数据流动与复杂读：投影一致性、延迟预算与受控重建](part01/09-data-flow-complex-read.md)
+- [第 9 章 搜索系统设计：从更新可见到查询优化与索引重建](part01/09-data-flow-complex-read.md)
 - [第 10 章 大数据计算与在线服务：时间窗口、数据发布与可靠刷新](part01/10-big-data-computation-online-serving.md)
 - [第 11 章 高并发与热点治理：从秒杀场景到工程实现](part01/11-high-concurrency-hotspot-governance.md)
 - [第 12 章 配置管理：从内容版本到受控生效与可靠恢复](part01/12-configuration-management.md)
