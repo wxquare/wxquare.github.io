@@ -18,12 +18,13 @@ flowchart LR
 flowchart TB
  A[设计与生产治理 1 至 3] --> B[建模与可靠写入 4 至 6]
  B --> C[流程与任务 7 至 8]
- C --> D[传播查询与热点 9 至 10]
- D --> H[配置管理与受控发布 11]
- H --> I[安全与访问控制 12]
- I --> E[电商全景与供给 13 至 14]
- E --> F[库存与营销计价 15 至 16]
- F --> G[发现结算与订单履约 17 至 18]
+ C --> D[数据传播与在线计算 9 至 10]
+ D --> J[高并发与热点治理 11]
+ J --> H[配置管理与受控发布 12]
+ H --> I[安全与访问控制 13]
+ I --> E[电商全景与供给 14 至 15]
+ E --> F[库存与营销计价 16 至 17]
+ F --> G[发现结算与订单履约 18 至 19]
 ```
 
 | 章节 | 阅读目标 |
@@ -38,7 +39,7 @@ flowchart TB
 | [第 8 章 任务调度与可靠执行：条件领取、租约隔离与检查点恢复](part01/08-task-scheduling-reliable-execution.md) | 实现条件领取、租约隔离、检查点和结果交付 |
 | [第 9 章 数据流动与复杂读：投影一致性、延迟预算与受控重建](part01/09-data-flow-complex-read.md) | 贯通事实传播、投影、在线查询与受控重建 |
 | [第 10 章 大数据计算与在线服务：时间窗口、数据发布与可靠刷新](part01/10-big-data-computation-online-serving.md) | 理解时间窗口、结果发布、在线刷新和基线重放 |
-| [第 11 章 高并发与热点治理：准入削峰、资源隔离与容量验证](part01/11-high-concurrency-hotspot-governance.md) | 从容量与热点推导准入、隔离、背压和恢复 |
+| [第 11 章 高并发与热点治理：从秒杀场景到工程实现](part01/11-high-concurrency-hotspot-governance.md) | 以秒杀案例贯通热点诊断、架构演进、可靠排队与受控派发 |
 | [第 12 章 配置管理：从内容版本到受控生效与可靠恢复](part01/12-configuration-management.md) | 区分配置内容、生产目标与应用证据，理解受控发布和可靠恢复 |
 | [第 13 章 安全与访问控制：身份认证、授权裁决与资源隔离](part01/13-security-access-control-resource-isolation.md) | 建立主体、裁决与隔离边界，验证权限撤销和异步导出 |
 | [第 14 章 电商系统全景：领域边界、事实归属与核心链路](part02/14-ecommerce-overview.md) | 识别电商领域、事实归属与依赖 |
@@ -53,11 +54,11 @@ flowchart TB
 ```mermaid
 flowchart LR
  A[设计入口 1] --> B[数据与写入 4 至 6]
- B --> H[访问控制与隔离 12]
- H --> C[领域实战 13 至 18]
+ B --> H[访问控制与隔离 13]
+ H --> C[领域实战 14 至 19]
  D[生产治理 3] --> E[流程任务 7 至 8]
- E --> F[数据与容量 9 至 10]
- F --> G[配置管理与受控发布 11]
+ E --> F[数据与容量治理 9 至 11]
+ F --> G[配置管理与受控发布 12]
  G --> H
 ```
 
@@ -65,11 +66,11 @@ flowchart LR
 
 后端工程师可按[本地事务（5.3）](part01/05-reliable-write-invariants.md#53-本地事务与预占终结裁决) → [未知结果与补偿（6.3）](part01/06-cross-domain-transaction-orchestration.md#63-未知结果补偿前提与并发收敛) → [库存协议（16.2）](part02/16-inventory-system.md#132-预占确认与终结协议) → [订单与支付裁决（19.2）](part02/19-ecommerce-order-fulfillment.md#162-创单资源交接与支付裁决)阅读，逐层扩大事实边界。用同一笔超时请求检验：每一层留下什么记录，下一位处理者凭什么继续，以及何时允许释放资源。
 
-技术负责人可按[设计决策与评审（1.3）](part01/01-system-design-guide-methodology.md#13-决策文档架构表达与方案评审) → [可靠性目标与预算（3.1）](part01/03-production-resilience-safeguards.md#31-可靠性目标预算与容量约束) → [部署演进（14.5）](part02/14-ecommerce-overview.md#115-部署演进与评审路线)阅读，再根据当前风险进入[发布与迁移（4.3）](part01/04-data-modeling-evolution.md#43-发布快照兼容演进与数据迁移)、[流程守卫与等待（7.2）](part01/07-long-lifecycle-business-process.md#72-迁移守卫持久等待与人工节点)、[租约与检查点（8.2）](part01/08-task-scheduling-reliable-execution.md#82-租约权限分片恢复与检查点证据)或[隔离与背压（11.3）](part01/11-high-concurrency-hotspot-governance.md#103-拆分隔离与安全背压)。评审时选一项已接受风险，核对观测证据和重新决策条件。
+技术负责人可按[设计决策与评审（1.3）](part01/01-system-design-guide-methodology.md#13-决策文档架构表达与方案评审) → [可靠性目标与预算（3.1）](part01/03-production-resilience-safeguards.md#31-可靠性目标预算与容量约束) → [部署演进（14.5）](part02/14-ecommerce-overview.md#115-部署演进与评审路线)阅读，再根据当前风险进入[发布与迁移（4.3）](part01/04-data-modeling-evolution.md#43-发布快照兼容演进与数据迁移)、[流程守卫与等待（7.2）](part01/07-long-lifecycle-business-process.md#72-迁移守卫持久等待与人工节点)、[租约与检查点（8.2）](part01/08-task-scheduling-reliable-execution.md#82-租约权限分片恢复与检查点证据)或[架构演进与隔离（11.1.5）](part01/11-high-concurrency-hotspot-governance.md#seckill-evolution)。评审时选一项已接受风险，核对观测证据和重新决策条件。
 
 新人入门可按[设计问题与约束（1.1）](part01/01-system-design-guide-methodology.md#11-问题约束与容量预算) → [权威事实与契约（14.2）](part02/14-ecommerce-overview.md#112-权威事实与跨域契约) → [身份、字段与版本（4.1）](part01/04-data-modeling-evolution.md#41-身份字段主导权与版本模型)和[快照发布（4.3）](part01/04-data-modeling-evolution.md#43-发布快照兼容演进与数据迁移) → [幂等身份（5.2）](part01/05-reliable-write-invariants.md#52-幂等身份参数绑定与权威查询)和[事务裁决（5.3）](part01/05-reliable-write-invariants.md#53-本地事务与预占终结裁决)阅读，再进入跨域协调。最低阅读任务是标出一笔下单的权威记录、受理与成功的区别，以及超时之后的查询身份；不必先读完所有选型表。若还不能解释事务提交和唯一约束，应先补充数据库基础。
 
-面试准备可按[设计案例与验证（1.4）](part01/01-system-design-guide-methodology.md#14-多渠道订单案例验证与持续演进) → [并发写案例（5.5）](part01/05-reliable-write-invariants.md#55-并发案例恢复责任与设计取舍)和[跨域失败案例（6.4）](part01/06-cross-domain-transaction-orchestration.md#64-完整案例创单异常与责任交接) → [热点取舍（11.4）](part01/11-high-concurrency-hotspot-governance.md#104-选型案例与场景变体) → [库存交易案例（16.4）](part02/16-inventory-system.md#134-权益码与日期库存的交易闭环)和[订单恢复案例（19.4）](part02/19-ecommerce-order-fulfillment.md#164-完整案例故障恢复与对账)练习。先在纸上写出假设、候选方案和失败分支，再对照案例中的状态、责任与证据；至少要说明一项主动牺牲的能力及重新评审条件。归档题库继续作为历史材料保存，不进入本路线。
+面试准备可按[设计案例与验证（1.4）](part01/01-system-design-guide-methodology.md#14-多渠道订单案例验证与持续演进) → [并发写案例（5.5）](part01/05-reliable-write-invariants.md#55-并发案例恢复责任与设计取舍)和[跨域失败案例（6.4）](part01/06-cross-domain-transaction-orchestration.md#64-完整案例创单异常与责任交接) → [秒杀链路与故障恢复（11.5）](part01/11-high-concurrency-hotspot-governance.md#seckill-verification) → [库存交易案例（16.4）](part02/16-inventory-system.md#134-权益码与日期库存的交易闭环)和[订单恢复案例（19.4）](part02/19-ecommerce-order-fulfillment.md#164-完整案例故障恢复与对账)练习。先在纸上写出假设、候选方案和失败分支，再对照案例中的状态、责任与证据；至少要说明一项主动牺牲的能力及重新评审条件。归档题库继续作为历史材料保存，不进入本路线。
 
 ## 使用方法与参考入口
 
