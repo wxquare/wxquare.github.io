@@ -24,7 +24,7 @@ CHAPTER_SPEC = {
     8: ('part01/08-task-scheduling-reliable-execution.md', 20000, 25000),
     9: ('part01/09-data-flow-complex-read.md', 20000, 25000),
     10: ('part01/10-near-real-time-statistics.md', 35000, None),
-    11: ('part01/11-high-concurrency-hotspot-governance.md', 20000, 25000),
+    11: ('part01/11-high-concurrency-hotspot-governance.md', 25000, 30000),
     12: ('part01/12-configuration-management.md', 20000, 25000),
     13: ('part01/13-security-access-control-resource-isolation.md', 20000, 25000),
     14: ('part02/14-ecommerce-overview.md', 20000, 25000),
@@ -353,15 +353,16 @@ def heading_inventory(text: str):
 
 
 def validate_headings(path: Path, chapter_number: Optional[int] = None) -> List[str]:
-    """Validate chapter numbering and the shared six-H2 document cap."""
+    """Validate numbering; chapter 11 permits seven H2s, other documents six."""
     headings = list(heading_inventory(path.read_text(encoding="utf-8")))
     h1 = [item for item in headings if item[0] == 1]
     h2 = [item for item in headings if item[0] == 2]
     errors: List[str] = []
     if chapter_number is not None and len(h1) != 1:
         errors.append(f"{path}: 一级标题数量必须为 1，实际为 {len(h1)}")
-    if len(h2) > 6:
-        errors.append(f"{path}: 二级标题数量不得超过 6 个，实际为 {len(h2)}")
+    h2_limit = 7 if chapter_number == 11 else 6
+    if len(h2) > h2_limit:
+        errors.append(f"{path}: 二级标题数量不得超过 {h2_limit} 个，实际为 {len(h2)}")
     if chapter_number is not None:
         for _, title, line in h2:
             match = re.match(r"(\d+)\.(\d+)\b", title)

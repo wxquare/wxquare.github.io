@@ -19,7 +19,7 @@ flowchart TB
  A[设计与生产治理 1 至 3] --> B[建模与可靠写入 4 至 6]
  B --> C[流程与任务 7 至 8]
  C --> D[数据传播与在线计算 9 至 10]
- D --> J[高并发与热点治理 11]
+ D --> J[秒杀系统设计 11]
  J --> H[配置管理与受控发布 12]
  H --> I[安全与访问控制 13]
  I --> E[电商全景与供给 14 至 15]
@@ -39,7 +39,7 @@ flowchart TB
 | [第 8 章 任务调度与可靠执行：条件领取、租约隔离与检查点恢复](part01/08-task-scheduling-reliable-execution.md) | 实现条件领取、租约隔离、检查点和结果交付 |
 | [第 9 章 搜索系统设计：从更新可见到查询优化与索引重建](part01/09-data-flow-complex-read.md) | 贯通事实传播、投影、在线查询与受控重建 |
 | [第 10 章 准实时统计系统设计：从电商销量榜单到广告画像](part01/10-near-real-time-statistics.md) | 理解销量排名、多窗口计算、在线查询与可靠恢复 |
-| [第 11 章 高并发与热点治理：从秒杀场景到工程实现](part01/11-high-concurrency-hotspot-governance.md) | 以秒杀案例贯通热点诊断、架构演进、可靠排队与受控派发 |
+| [第 11 章 秒杀系统设计：从网关限流到排队削峰与受控创单](part01/11-high-concurrency-hotspot-governance.md) | 以秒杀案例贯通网关限流、热点治理、可靠排队与受控创单 |
 | [第 12 章 配置管理：从内容版本到受控生效与可靠恢复](part01/12-configuration-management.md) | 区分配置内容、生产目标与应用证据，理解受控发布和可靠恢复 |
 | [第 13 章 安全与访问控制：身份认证、授权裁决与资源隔离](part01/13-security-access-control-resource-isolation.md) | 建立主体、裁决与隔离边界，验证权限撤销和异步导出 |
 | [第 14 章 电商系统全景：领域边界、事实归属与核心链路](part02/14-ecommerce-overview.md) | 识别电商领域、事实归属与依赖 |
@@ -71,7 +71,7 @@ flowchart LR
 
 新人入门可按[设计问题与约束（1.1）](part01/01-system-design-guide-methodology.md#11-问题约束与容量预算) → [权威事实与契约（14.2）](part02/14-ecommerce-overview.md#112-权威事实与跨域契约) → [身份、字段与版本（4.1）](part01/04-data-modeling-evolution.md#41-身份字段主导权与版本模型)和[快照发布（4.3）](part01/04-data-modeling-evolution.md#43-发布快照兼容演进与数据迁移) → [幂等身份（5.2）](part01/05-reliable-write-invariants.md#521-三张表和稳定业务身份)和[事务裁决（5.2）](part01/05-reliable-write-invariants.md#inventory-mysql-baseline)阅读，再进入跨域协调。最低阅读任务是标出一笔下单的权威记录、受理与成功的区别，以及超时之后的查询身份；不必先读完所有选型表。若还不能解释事务提交和唯一约束，应先补充数据库基础。
 
-面试准备可按[设计案例与验证（1.4）](part01/01-system-design-guide-methodology.md#14-多渠道订单案例验证与持续演进) → [库存实现与恢复（5.5）](part01/05-reliable-write-invariants.md#inventory-implementation)和[跨域失败案例（6.4）](part01/06-cross-domain-transaction-orchestration.md#64-完整案例创单异常与责任交接) → [秒杀链路与故障恢复（11.5）](part01/11-high-concurrency-hotspot-governance.md#seckill-verification) → [订单恢复案例（19.4）](part02/19-ecommerce-order-fulfillment.md#164-完整案例故障恢复与对账)练习。先在纸上写出假设、候选方案和失败分支，再对照案例中的状态、责任与证据；至少要说明一项主动牺牲的能力及重新评审条件。归档题库继续作为历史材料保存，不进入本路线。
+面试准备可按[设计案例与验证（1.4）](part01/01-system-design-guide-methodology.md#14-多渠道订单案例验证与持续演进) → [库存实现与恢复（5.5）](part01/05-reliable-write-invariants.md#inventory-implementation)和[跨域失败案例（6.4）](part01/06-cross-domain-transaction-orchestration.md#64-完整案例创单异常与责任交接) → [秒杀链路与故障恢复（11.6）](part01/11-high-concurrency-hotspot-governance.md#seckill-verification) → [订单恢复案例（19.4）](part02/19-ecommerce-order-fulfillment.md#164-完整案例故障恢复与对账)练习。先在纸上写出假设、候选方案和失败分支，再对照案例中的状态、责任与证据；至少要说明一项主动牺牲的能力及重新评审条件。归档题库继续作为历史材料保存，不进入本路线。
 
 ## 使用方法与参考入口
 

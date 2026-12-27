@@ -21,7 +21,7 @@ class SystemDesignPrimerCheckerTest(unittest.TestCase):
     def test_chapter_ten_has_its_own_minimum_without_an_upper_limit(self):
         self.assertEqual(MODULE._length_limits(10), (35000, None))
         self.assertEqual(MODULE._length_limits(9), (20000, 25000))
-        self.assertEqual(MODULE._length_limits(11), (20000, 25000))
+        self.assertEqual(MODULE._length_limits(11), (25000, 30000))
 
     def test_new_security_chapter_and_current_commerce_references(self):
         self.assertEqual(MODULE.CHAPTER_SPEC[13],
@@ -183,6 +183,19 @@ class SystemDesignPrimerCheckerTest(unittest.TestCase):
                         errors = MODULE.validate_headings(path, 1)
                         self.assertEqual(bool(errors), count > 6, errors)
 
+    def test_chapter_11_h2_exception_is_bounded_and_chapter_specific(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "chapter.md"
+            for chapter, limit in ((11, 7), (10, 6), (12, 6), (None, 6)):
+                for count in (6, 7, 8):
+                    with self.subTest(chapter=chapter, count=count):
+                        number = chapter or 1
+                        path.write_text("# Chapter\n" + "".join(
+                            f"## {number}.{i} Section\n" for i in range(1, count + 1)),
+                            encoding="utf-8")
+                        errors = MODULE.validate_headings(path, chapter)
+                        self.assertEqual(bool(errors), count > limit, errors)
+
     def test_support_document_heading_limits_reach_cli(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(MODULE, "EXPECTED_CHAPTERS", ()), patch.object(
                 MODULE, "validate_navigation", side_effect=lambda root: []):
@@ -233,8 +246,9 @@ class SystemDesignPrimerCheckerTest(unittest.TestCase):
 
     def test_final_profile_merges_inventory_into_five_without_renumbering(self):
         self.assertEqual(MODULE.EXPECTED_CHAPTERS, (*range(1, 16), *range(17, 20)))
-        for number in [*range(1, 10), *range(11, 15), 18]:
+        for number in [*range(1, 10), *range(12, 15), 18]:
             self.assertEqual(MODULE._length_limits(number), (20_000, 25_000))
+        self.assertEqual(MODULE._length_limits(11), (25_000, 30_000))
         self.assertEqual(MODULE._length_limits(15), (25_000, 32_000))
         self.assertNotIn(16, MODULE.CHAPTER_SPEC)
         self.assertEqual(MODULE._length_limits(16), (None, None))
