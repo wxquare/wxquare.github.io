@@ -4,7 +4,7 @@
 
 > **本章结论**：先用订单本地事务可靠受理请求，再以稳定操作号协调库存预占、优惠券锁定和支付。只有必要资源承诺有效时才开放支付；支付结果以资金权威为准。失败、取消、履约与退款都推进各自状态并留下恢复证据，最终由对账验证订单承诺是否收敛。
 
-阅读主线先建立订单不变量，再落地持久编排的最小实现，随后比较演进方案；最后用完整订单架构、支付履约数据模型和恢复案例验证选择。库存的单库写入与数量守恒详见[第 5 章](05-reliable-write-invariants.md)，秒杀入口的准入、排队和派发详见[第 12 章](12-high-concurrency-hotspot-governance.md)。
+阅读主线先建立订单不变量，再落地持久编排的最小实现，随后比较演进方案；最后用完整订单架构、支付履约数据模型和恢复案例验证选择。库存的单库写入与数量守恒详见[第 5 章](05-inventory-system-reliable-write-invariants.md)，秒杀入口的准入、排队和派发详见[第 14 章](14-high-concurrency-hotspot-governance.md)。
 
 ## 6.1 订单系统的问题与业务不变量
 
@@ -93,7 +93,7 @@ erDiagram
 - 支付单是支付域对象，关注资金流
 - 主单是订单域对象，关注用户视角、履约拆分和售后聚合
 
-也就是说，支付单可以聚合多笔业务订单，但它不应该承接“用户看到的是一单还是多单”“履约怎么拆”“退款按哪个粒度处理”这类订单域问题。客服若要从一笔合并支付追查某个订单项的预占，可按[订单、支付和库存的跨域契约](../part02/15-ecommerce-overview.md#113-权威事实与跨域契约)找到相应凭证和查询方。
+也就是说，支付单可以聚合多笔业务订单，但它不应该承接“用户看到的是一单还是多单”“履约怎么拆”“退款按哪个粒度处理”这类订单域问题。客服若要从一笔合并支付追查某个订单项的预占，可按[订单、支付和库存的跨域契约](../part01/01-system-design-guide-methodology.md#design-domain-facts)找到相应凭证和查询方。
 
 如果系统还处在简单阶段，完全没必要一开始就把主单、子单、订单项、退款项全部做满；但设计时要预留一条清晰演进路径：
 
@@ -279,7 +279,7 @@ sequenceDiagram
 
 <a id="1631-创单事务与可靠交接"></a>
 
-结算预占与正式订单的身份绑定遵循[第 17 章资源交接协议](../part02/17-marketing-pricing-system.md#resource-handoff)。创单先按稳定意图在订单库裁决唯一订单，再可靠推进各资源绑定；全部必要绑定未完成时，订单保持资源准备中，不开放支付。
+结算预占与正式订单的身份绑定遵循[第 19 章资源交接协议](../part02/19-marketing-pricing-system.md#resource-handoff)。创单先按稳定意图在订单库裁决唯一订单，再可靠推进各资源绑定；全部必要绑定未完成时，订单保持资源准备中，不开放支付。
 
 <a id="1631-创单本地事务与消息发布"></a>
 提交订单的本地事务只做本域必须同时成立的事情：验证凭证归属、写入订单主单与子单、写入订单项和快照、记录待请求支付意图、生成初始状态事件或 Outbox 记录。它不应该在数据库事务中同步等待支付渠道、物流系统或所有回补动作。
@@ -299,6 +299,8 @@ publisher -> payment / inventory / marketing / fulfillment
 consumer  -> idempotent state transition
 reconciler -> query status and compensate
 ```
+
+这里的 `consume checkout token` 表示数据库内对原意图的条件裁决，不是在事务中消费 Redis 凭证；具体实现见[幂等创单](#idempotent-create-order)。
 
 Outbox 记录和订单事实必须在同一个本地事务提交，否则会出现“订单已经创建但没有事件”或“事件已发送但订单并不存在”的裂缝。[[2]](#ref-2) 发布器允许重复发送，因此事件消费者要以 `event_id` 或业务聚合版本去重；不能把“发布器没有收到确认”误判成“业务没有执行”。当发布器连续失败时，要有积压指标、重试退避、死信和人工重放入口。
 
@@ -366,12 +368,97 @@ MySQL InnoDB 的事务模型可以为本地订单事实提供行级锁和隔离�
 
 > **当系统存在独立的确认订单页 / 预结算页，且交易链路已经明显跨多个领域服务时，优先采用“结算聚合服务编排，下游原子服务落地”的架构；只有在系统非常轻量时，才让订单中心临时兼做协调者。**
 
+<a id="idempotent-create-order"></a>
+### 6.2.3 幂等创单：稳定意图、原子提交与结果重放
+
+幂等创单是通用幂等写接口在订单域的落地：同一个业务意图可以重复到达，但最多形成一份订单合同；同键同参复用原操作与创单结果，同键异参拒绝。它解决的是重复执行副作用的问题，不承诺请求只会传输一次，也不禁止用户合法地再次购买相同商品。AWS Builders’ Library 用调用方提供的稳定请求标识表达意图，并要求去重记录与资源修改具有原子性。[[4]](#ref-4) 本节将这一原则应用于本章的订单本地事务，资源预占和支付仍由各自领域裁决。
+
+先区分三个身份，才能避免把“拿到一个号”误当成“已经创建订单”：
+
+| 身份 | 本章含义 | 重试规则 |
+| --- | --- | --- |
+| `order_intent_id` | 一次已经持久受理的提交意图，是创单的规范去重身份 | 页面重试、网关重投、Worker 接管都复用；新购买才申请新意图 |
+| `submit_token` | 引用原意图的提交凭证，校验归属和有效期 | 可直接编码原意图，也可通过唯一映射引用；刷新凭证不产生第二个创单身份 |
+| `order_no` | 订单业务主键，可在受理时预分配并绑定原意图 | 候选号不证明订单存在；提交后同一意图始终返回同一订单号 |
+
+去重范围至少包含租户、动作和原意图，记录必须绑定已认证用户；每次读取原结果都重新检查归属及访问权限。不能只拿一个全局裸 Token 查订单，也不能让客户端每次点击都生成新意图后期待服务端自动判断它们是重试。这里的主单可以有多个子单，但同一创单意图只允许形成一份主合同。
+
+受理指纹绑定用户本次提交的业务输入，包括需求行与数量、配送选择、地址版本，以及受理时已有的报价引用。采用稳定序列化，排除 TraceID、接收时间和 Worker 编号；相同意图携带不同输入时返回冲突，禁止覆盖原参数。本章先受理意图、再准备报价与资源，因此准备阶段产生的执行快照和资源凭证另行固定到原意图，正式创单校验它们与该绑定一致，不能反过来修改最初的受理指纹。重试不按最新商品价格重新解释旧请求；凭证刷新若只改变传输包装，应先归一到同一权威引用，实际报价或购买内容变化则需要显式的新授权。字段规范和指纹算法版本也要保留，避免部署升级把旧请求误判成异参。
+
+下表是订单域的最小逻辑模型，不是要求再建一套与前文受理记录并行的防重表。`create_status` 专门表示创单决定，不能与订单后续支付、关单状态混用。
+
+```text
+order_intent
+  UNIQUE(tenant_id, action_type, order_intent_id)
+  user_id, request_fingerprint, fingerprint_version, order_no, prepared_snapshot_ref
+  create_status: ACCEPTED / COMMITTED / REJECTED
+  create_result, reason_code, deadline, version
+orders
+  UNIQUE(tenant_id, action_type, order_intent_id)
+  UNIQUE(tenant_id, order_no)
+  state, contract_snapshot_ref, version
+outbox
+  UNIQUE(event_id)
+  aggregate_id, event_type, payload, delivery_state
+```
+
+这些约束的各个身份列必须非空，且比较规则一致；表应处于同一本地事务边界。分库后同一意图必须稳定路由到同一权威分片，不能因参数变化换了分片就绕过唯一键。`order_intent` 在首次受理时已经通过唯一键固定，正式创单时锁定它，创建与关闭意图的写者都遵守同一串行化协议。只有订单表唯一索引、没有请求指纹和受理状态，无法解释同键异参、确定拒绝及迟到创单。
+
+下面是正式创单的 SQL 流程骨架，表结构、快照写入和应用分支作了省略。它承接已经完成的资源准备，不在持锁期间调用库存、营销或支付。InnoDB 提供本地事务和锁定机制，跨域资源不因此加入该事务。[[3]](#ref-3)
+
+```sql
+START TRANSACTION;
+SELECT user_id, request_fingerprint, create_status, order_no, create_result, deadline
+FROM order_intent
+WHERE tenant_id = :tenantId AND action_type = 'CREATE_ORDER'
+  AND order_intent_id = :intentId
+FOR UPDATE;
+-- 应用分支：记录不存在则拒绝或回到受理协议，不能绕过受理直接创单。
+-- 归属或指纹不符：结束事务，拒绝；COMMITTED/REJECTED：结束事务，返回原决定。
+-- 仅 ACCEPTED 可以继续，锁内检查未关闭、未过提交期限、执行快照及资源引用与原绑定一致。
+-- 确定拒绝：保存 REJECTED、原因和必要的资源清理 Outbox，提交；不创建订单。
+
+INSERT INTO orders(tenant_id, action_type, order_intent_id, order_no, state)
+VALUES (:tenantId, 'CREATE_ORDER', :intentId, :orderNo, 'RESOURCE_PREPARING');
+-- 同事务写主单、子单、订单项、不可变合同快照及逐份资源引用。
+INSERT INTO outbox(event_id, aggregate_id, event_type, payload)
+VALUES (:eventId, :orderNo, 'OrderResourceBindRequested', :bindPayload);
+-- 这里只示意一条绑定任务；实际任务须覆盖全部必要预占，并固定各自操作身份。
+UPDATE order_intent
+SET create_status = 'COMMITTED', create_result = :createResult, version = version + 1
+WHERE tenant_id = :tenantId AND action_type = 'CREATE_ORDER'
+  AND order_intent_id = :intentId AND create_status = 'ACCEPTED';
+-- UPDATE 必须恰好命中一行，否则回滚并核对；任一快照、订单或 Outbox 写入失败也整体回滚。
+COMMIT;
+```
+
+`COMMITTED` 的含义是“订单合同已提交”，此时返回稳定的 `order_no` 和资源准备进度；只有必要绑定全部确认且资源有效，订单才进入待支付。不能把创单成功直接等同于已经扣库存、支付成功或可以履约，也不能在原订单后来关闭后再把同一意图解释为一次新创单。
+
+并发首次受理靠意图唯一键协调，正式创单靠意图行锁与订单唯一约束保护。两个实例都先查不到再写，普通 `SELECT` 本身不能保证互斥；数据库约束是最终裁决。发生请求唯一键冲突时显式结束并回滚当前事务，再用新事务从主库读取原记录并比较指纹；不能在旧快照或延迟副本中查不到就另建订单。其他唯一键冲突要核对具体约束和业务事实，不能统一当成功。
+
+创单结果重放与当前订单查询还要分开：原结果回答“这次提交形成了哪一份合同”，当前查询回答“这份合同现在是否待支付、已支付或关闭”。可以在重放响应中附带当前进度，但不得用订单后续状态改写原创单决定。连接超时只是连接表现；`COMMIT` 确认丢失时先按原意图查权威记录，暂时未查到仍可能有原事务在途，只能通过原串行化入口核实或恢复，不能换号重做。
+
+| 原意图的权威事实 | 重试响应或恢复动作 | 禁止行为 |
+| --- | --- | --- |
+| 已提交订单，响应丢失 | 返回原创单结果和原订单号，另查当前订单进度 | 再建一份合同，或仅报“重复提交” |
+| 已受理，尚未决定 | 返回同一意图与查询入口，由原流程或恢复任务继续推进 | 因等待超时创建新意图、新预占轮次 |
+| 已保存确定业务拒绝 | 返回同一原因；用户改变购买内容或重新获授权后才申请新意图 | 补货后把旧失败请求变成成功 |
+| 死锁、连接失败等技术错误 | 确认事务结束，按原意图有界重试；提交未知时先核实 | 将技术错误永久保存成业务拒绝 |
+| 同键异参或不属于当前用户 | 返回参数冲突或拒绝访问，不泄露原订单信息 | 覆盖原指纹、返回其他用户结果 |
+
+固定业务拒绝是本章受理后的接口契约，不是所有幂等 API 的默认承诺；签名、身份、基础格式不合法的请求不进入受理。资源不足发生在已持久受理的意图内时，原协调者应固定终止决定并可靠安排已有预占的释放；订单域不能越权修改库存事实。若最终受理前的只读预检查拒绝不固定结果，必须在接口中写明边界，不能与受理后的固定结果混用。
+
+结果重放窗口与数据清理也属于接口设计。窗口内保留原指纹、决定和结果引用，窗口外可明确拒绝过期，但不能把已清理的旧号当成新请求；可保留去重墓碑，或用可验证到期时间的服务端凭证识别旧提交。任意客户端 UUID 的历史一旦彻底删除，就无法区分“从未使用”和“曾用过已过期”。未决意图不能按普通 TTL 删除，订单归档后仍须保留防止原意图再次创单的长期约束。
+
+前端防抖、实例内请求合并和 Redis 结果缓存用于减轻重复流量；缓存命中也要检查身份和指纹。锁续期只降低并发穿透，无法取代持久裁决；旧执行者恢复或锁丢失时，订单库仍必须拒绝第二次生效。具体凭证选择和未知结果后的资源补偿见下一节。将相同原则迁移到扣库存时，原子边界是扣减、唯一流水与请求结果；外部支付则必须依赖渠道幂等和查单能力，详见 6.4.2。
+
 <a id="1518-创单幂等防重与超时反查"></a>
 
 
 <a id="1622-幂等身份未知结果与资源补偿"></a>
 
-### 6.2.3 幂等身份、未知结果与资源补偿
+<a id="623-幂等身份未知结果与资源补偿"></a>
+### 6.2.4 提交凭证、超时反查与资源补偿
 <a id="1633-业务幂等与超时反查"></a>
 
 <a id="1633-创单幂等防重与超时反查"></a>
@@ -383,70 +470,18 @@ MySQL InnoDB 的事务模型可以为本地订单事实提供行级锁和隔离�
 4. 查到已支付订单，返回支付状态而不是重新创单。
 5. 仍查不到订单时读取权威意图状态：待定则继续查原轮次；只有持久关闭决定已经阻止旧请求迟到创单，才提示重新确认。
 
-对外接口应使用明确的 HTTP 语义和问题详情，区分参数错误、凭证过期、资源不足、处理中和服务暂不可用；RFC 9110 定义了 HTTP 语义，RFC 9457 则提供了机器可读的错误详情表达方式。[[4]](#ref-4)[[5]](#ref-5) 本章建议错误响应至少包含 `type`、`code`、`title`、`detail`、`retryable`、`request_id` 和可选的 `next_action`，使前端能选择“重试、刷新、换货或联系人工”，而不是把所有错误显示成“系统繁忙”。
+对外接口应使用明确的 HTTP 语义和问题详情，区分参数错误、凭证过期、资源不足、处理中和服务暂不可用；RFC 9110 定义了 HTTP 语义，RFC 9457 则提供了机器可读的错误详情表达方式。[[5]](#ref-5)[[6]](#ref-6) 本章建议错误响应至少包含 `type`、`code`、`title`、`detail`、`retryable`、`request_id` 和可选的 `next_action`，使前端能选择“重试、刷新、换货或联系人工”，而不是把所有错误显示成“系统繁忙”。
 
-**创单接口的幂等性应该怎么设计**
+幂等创单的权威模型见[上一节](#idempotent-create-order)。入口层可以减少重复请求，但不能据此推导订单已经存在或原操作已经停止：
 
-创单接口的幂等性，不能只理解成“用户重复点按钮怎么办”。它真正要解决的是：
-
-- 同一个下单意图因为网络抖动、页面重试、MQ 重放或用户多次点击而重复到达时；
-- 系统最多只能创建一笔订单；
-- 如果第一次其实已经成功了，后续重试还应该尽量返回第一次成功的结果，而不是简单报错。
-
-这类设计在工程上通常不是靠单点手段，而是靠一套**分层防御模型**完成：
-
-- **第一层：前端轻量防抖**
-  - 用户点击“提交订单”后，按钮立刻置灰
-  - 页面进入 loading 状态，减少肉眼可见的重复点击
-- **第二层：结算服务前置防重**
-  - 用户进入确认订单页时，后端生成一个全局唯一的 `submit_token`
-  - 提交订单时，前端必须把这个 `submit_token` 原样透传回来
-  - 结算服务先在 Redis 上做一次幂等拦截，例如：
-  - `SET submit_lock:{submit_token} 1 NX EX 30`
-  - 如果没有拿到锁，说明相同提交意图正在处理中，或者已经处理过
-- **第三层：订单中心存储级最终兜底**
-  - Redis 分布式锁并不是绝对强一致的
-  - 极端情况下，主从切换、锁过期或网络抖动仍然可能让重复请求穿透
-  - 所以订单中心在落库时，仍然必须对 `submit_token` 做唯一约束
-  - 即使两个请求同时穿透了 Redis，MySQL 也只能允许一笔订单真正写成功
-- **第四层：结果幂等与顺水推舟**
-  - 如果第一次创单已经成功，但响应前端时网络丢包
-  - 第二次相同请求进来，不应该只返回“重复提交”
-  - 更好的做法是缓存 `submit_token -> {status, order_id}`
-  - 后续重试命中后，直接返回第一次成功的 `order_id`，把用户平滑带到收银台
-
-这几层的职责并不相同：
-
-| 防线 | 核心目标 | 典型实现 |
+| 层次 | 作用 | 不能据此判断什么 |
 | --- | --- | --- |
-| 前端防抖 | 减少普通重复点击 | 按钮置灰、loading、防重复提交 |
-| Redis 防重 | 前置消峰，保护下游资源 | `submit_token` + 分布式锁 / SETNX |
-| DB 唯一约束 | 存储层最终绝对幂等 | 订单表或防重表上的唯一索引 |
-| 结果缓存 | 平滑处理“成功但回包丢失” | `submit_token -> order_id` 结果映射 |
+| 前端防抖 | 减少重复点击 | 其他页面、网关或消息不会重投 |
+| Redis 提交资格 / 短租约 | 合并热点请求、保护下游 | 锁持有者一定存活，或锁过期后旧执行者一定停止 |
+| 订单库原意图及唯一约束 | 裁决一份合同与同参结果 | 远端库存、营销、支付已经全部完成 |
+| 结果缓存 | 加速原结果返回 | 缓存丢失后可以跳过权威记录重新创单 |
 
-面试里经常会被继续追问两个极端场景。
-
-**场景一：业务还没执行完，Redis 锁先过期怎么办？**
-
-如果创单链路比较长，固定的 `EX 30` 很容易在高峰期被打穿。更稳妥的工程实现通常是：
-
-- 使用具备看门狗续期能力的分布式锁实现；
-- 业务未结束时自动续期；
-- 业务结束后显式解锁。
-
-这样可以避免“创单事务还没跑完，锁却先失效”的幂等击穿问题。
-
-**场景二：Redis 锁挡住了大部分流量，但极端情况下仍然漏了怎么办？**
-
-这里真正的底线是：
-
-> **Redis 负责前置消峰，MySQL 唯一键负责最终闭环。**
-
-也就是说，Redis 锁不是为了替代数据库唯一约束，而是为了减少无意义的重复流量冲击商品、库存、营销和订单中心。
-
-因此这里更稳妥的结论是：
-
-> **创单幂等要做成“前端防抖 + 结算服务 submit_token 防重 + 订单中心唯一索引兜底 + 结果缓存顺水推舟”的四层模型。Redis 负责前置消峰，数据库以原意图唯一约束和请求指纹裁决重复提交。**
+需要租约时可以续期以减少穿透，但续期失败、进程暂停或主从切换仍可能出现多个执行者。接管者必须沿用原意图和业务轮次，通过数据库裁决或参与方的稳定操作身份恢复；不能把“拿到了锁”当成重新产生副作用的授权。
 
 **预生成的订单号能不能直接作为创单幂等 token**
 
@@ -455,7 +490,7 @@ MySQL InnoDB 的事务模型可以为本地订单事实提供行级锁和隔离�
 - 结算页是不是一定要单独发一个随机 `submit_token`；
 - 还是说，**预生成的订单号本身就可以兼做创单幂等键**。
 
-答案是：**可以，而且在很多系统里这是更推荐的做法。**
+答案是可以，但它只是原意图的一种适配表示；是否复用订单号取决于编号与凭证协议，不能把复用本身当成安全保证。
 
 这里的关键不是“先写一条待支付订单”，而是：
 
@@ -481,19 +516,19 @@ MySQL InnoDB 的事务模型可以为本地订单事实提供行级锁和隔离�
 | 设计点 | 要求 |
 | --- | --- |
 | 订单号生成时机 | 必须在确认订单页阶段就预生成，而不是创单事务最后才生成 |
-| Redis 侧 | `order_no` 要作为一次性可消费凭证写入缓存，并设置 TTL |
-| MySQL 侧 | 订单表必须对 `order_no` 做唯一索引，承担最终兜底 |
+| Redis 侧 | 可缓存提交资格并设置 TTL；凭证归属、意图映射和权威结果不只保存在缓存 |
+| MySQL 侧 | 订单号唯一，且原意图唯一、用户归属和参数指纹必须同时受约束 |
 | 提交失败处理 | Redis token 失效后，不能直接报错，要先按 `order_no` 反查订单是否已存在 |
 
 本案例采用以下提交流程：
 
 1. 用户进入确认订单页；
 2. 结算服务预生成 `order_no`；
-3. Redis 写入 `order:submit:{order_no}`，TTL 例如 15~30 分钟；
+3. Redis 写入 `order:submit:{order_no}`，TTL 在本例假设为 15~30 分钟，实际按结算有效期与重试窗口设定；
 4. 前端提交订单时，原样带回这个 `order_no`；
 5. 后端先原子领取 Redis 中的提交资格，权威提交结果仍由原意图记录裁决；
 6. 再进入正式创单事务；
-7. 订单表以 `order_no unique` 最终兜底。
+7. 订单库按原意图串行裁决，订单号与原意图各自的唯一约束防止重复落单。
 
 这里尤其要注意一个容易答错的点：
 
@@ -507,13 +542,13 @@ MySQL InnoDB 的事务模型可以为本地订单事实提供行级锁和隔离�
 
 当然，这种方案也有边界：
 
-- 不要直接暴露纯自增订单号；
-- 更适合使用 Snowflake、号段 + 随机扰动、带业务前缀的全局唯一号；
+- 订单号只是定位标识，不是访问凭证，任何编号方案都必须校验用户归属；
+- Snowflake 或号段解决编号分配，不自动提供不可猜测性；若需要独立提交秘密，应另发安全随机凭证并绑定原意图；
 - 并且 Redis 只负责前置防重，**绝不能替代数据库唯一约束**。
 
 因此这里更稳妥的结论是：
 
-> **预生成订单号完全可以直接作为创单幂等 token。最佳实践是“预生成订单号 = 提交幂等键 = 订单业务主键”，再配合 Redis 一次性消费和数据库唯一索引，形成一前一后的双保险。**
+> **可以把预生成订单号绑定为原创单意图的稳定表示；订单号是否复用为提交键是接口选择，归属校验、指纹比较、原子提交和原结果重放才是保证来源。**
 
 **技术幂等和业务重复单提醒，为什么要分两层设计**
 
@@ -549,13 +584,13 @@ MySQL InnoDB 的事务模型可以为本地订单事实提供行级锁和隔离�
 
 | 层次 | 目标 | 典型手段 |
 | --- | --- | --- |
-| 技术幂等 | 防止同一请求被重复处理 | `submit_token/order_no`、Redis 一次性消费、数据库唯一索引 |
+| 技术幂等 | 防止同一意图重复生效 | 原意图与指纹、订单唯一约束、原子结果与重放；Redis 辅助减压 |
 | 业务重复单提醒 | 防止用户短时间内误下两笔相似订单 | 按用户、商品、地址、金额、时间窗口做相似订单检测，并给出二次确认提示 |
 
 业务重复单提醒一般不会像技术幂等那样做成强约束唯一键，而是更偏“软校验”。例如：
 
 - 同一用户；
-- 在最近 1~5 分钟；
+- 在本例假设的最近 1~5 分钟窗口；
 - 针对相同商品 / SKU / 房型 / 行程；
 - 收货地址、数量、金额高度一致；
 - 且前一笔订单还处于待支付或刚支付状态。
@@ -655,7 +690,8 @@ MySQL InnoDB 的事务模型可以为本地订单事实提供行级锁和隔离�
 
 <a id="1623-快照校验绑定与提交时序"></a>
 
-### 6.2.4 流程记录、步骤账本与稳定操作号
+<a id="624-流程记录步骤账本与稳定操作号"></a>
+### 6.2.5 流程记录、步骤账本与稳定操作号
 将流程记录与订单记录放进同一订单库事务，给每个参与方步骤固定身份。
 
 <a id="621-业务动作事务单和步骤账本"></a>
@@ -754,7 +790,7 @@ sequenceDiagram
 
 围绕创单这类关键节点，常见实现路线可以分为同步短流程、协同式 Saga、编排式 Saga 和 TCC。Outbox 通常不是独立的终局方案，而是其中某些路线的可靠事件基座。
 
-Saga 最初就是为长时间事务提出的分解思路：把一个长事务拆成多个本地事务，并为已经完成的步骤定义补偿路径。[[6]](#ref-6)
+Saga 最初就是为长时间事务提出的分解思路：把一个长事务拆成多个本地事务，并为已经完成的步骤定义补偿路径。[[7]](#ref-7)
 
 同步调用的价值取决于它能否在预算内形成明确承诺。跨系统已经提交的动作不会随调用栈消失，因此返回结果与恢复责任必须同时设计。
 
@@ -797,9 +833,9 @@ Saga 最初就是为长时间事务提出的分解思路：把一个长事务拆
 <a id="632-协同式-saga"></a>
 协同式 Saga 由参与方通过事件彼此驱动：订单服务发出 `OrderCreated`，库存服务消费后预占库存并发出 `InventoryReserved`，营销服务再处理优惠；失败时由参与方发布补偿事件。
 
-它的优点是领域自治强，服务之间不依赖中央协调者；当事件本来就是领域边界时，协同式设计可以自然扩展。代价是全局路径分散，补偿逻辑散落在多个服务中，参与方增加后依赖关系容易变成隐形拓扑，排障者必须从事件链拼出完整历史。AWS 的 Saga 指南也提示，编舞式方案的参与方增加后依赖追踪会变难。[[7]](#ref-7)
+它的优点是领域自治强，服务之间不依赖中央协调者；当事件本来就是领域边界时，协同式设计可以自然扩展。代价是全局路径分散，补偿逻辑散落在多个服务中，参与方增加后依赖关系容易变成隐形拓扑，排障者必须从事件链拼出完整历史。AWS 的 Saga 指南也提示，编舞式方案的参与方增加后依赖追踪会变难。[[8]](#ref-8)
 
-Seata 中文文档将 Saga 定义为先提交本地事务，失败后补偿前序参与者，并支持状态机编排正向与补偿节点。[[8]](#ref-8)
+Seata 中文文档将 Saga 定义为先提交本地事务，失败后补偿前序参与者，并支持状态机编排正向与补偿节点。[[9]](#ref-9)
 
 它适合多系统自治、主控方不强且事件边界存在的场景；若主链路需要判断成功或补偿，需建设事务视图或审计投影。
 
@@ -852,7 +888,7 @@ flowchart TD
 <a id="tcc-resource-model"></a>
 <a id="444-tcc--预留确认取消"></a>
 <a id="634-tcc--预留确认取消"></a>
-TCC 把资源操作拆成 `Try / Confirm / Cancel`：`Try` 检查并预留资源，`Confirm` 确认业务操作，`Cancel` 释放预留资源。Apache Seata 的 TCC 文档将这三个阶段定义为由业务代码实现的资源管理操作，而不是自动套用数据库事务。基于这种预留语义，本书在库存、座位、额度和余额等资源能够稳定预留、参与方能够改造的场景中评估 TCC；它不只适用于金融系统。[[9]](#ref-9)
+TCC 把资源操作拆成 `Try / Confirm / Cancel`：`Try` 检查并预留资源，`Confirm` 确认业务操作，`Cancel` 释放预留资源。Apache Seata 的 TCC 文档将这三个阶段定义为由业务代码实现的资源管理操作，而不是自动套用数据库事务。基于这种预留语义，本书在库存、座位、额度和余额等资源能够稳定预留、参与方能够改造的场景中评估 TCC；它不只适用于金融系统。[[10]](#ref-10)
 
 TCC 的能力边界比普通补偿更严格：参与方必须理解预留状态，能够处理重复的 `Confirm` / `Cancel`，还要处理空回滚、悬挂和超时。它不是把普通接口改名为三个接口：
 
@@ -864,95 +900,36 @@ TCC 的能力边界比普通补偿更严格：参与方必须理解预留状态�
 因此，TCC 适合资源预留语义稳定、失败代价高且参与方能共同改造的系统，不适合把普通 CRUD 都包装成三阶段接口。
 
 
-### 6.3.4 Outbox、事务消息与本地事件交接
+### 6.3.4 可靠事件交接与订单资源命令
 
 <a id="634-本地事件交接顺序与恢复证据"></a>
 <a id="643-adr-003outbox-只承担可靠事件桥接"></a>
-
-本地事务只证明事件记录与事实共同提交。投递和消费是后续独立故障边界，必须用事件身份、聚合版本和状态守卫连接，才能判断重复与迟到消息是否仍可执行。
-
 <a id="445-outbox可靠事件基座不是全局事务"></a>
 <a id="635-outbox可靠事件基座不是全局事务"></a>
-当服务需要在一次本地事务中同时更新业务数据并发布事件时，直接“先写库、再发消息”会产生双写断裂：数据库提交成功但进程在发消息前崩溃，或者消息已经发出但数据库最终回滚。Transactional Outbox 的做法是把业务记录和待发送事件写进同一个本地事务，再由独立投递器发送事件。[[10]](#ref-10)
-
-Outbox 解决的是“本地事实如何可靠产生事件”，没有解决：
-
-- 下游如何避免重复副作用、查询未知结果并补偿资源变化。
-- 外部系统已经受理后，如何得到最终回执。
-
-所以 Outbox 通常和状态机、Saga 或对账体系组合使用。投递器也可能在“消息已经发出、发送记录还没标记”时崩溃，导致重复投递；消费者必须幂等，不能把“可靠投递”误读成“端到端恰好一次”。
-
 <a id="448-outbox-的本地原子性"></a>
 <a id="638-outbox-的本地原子性"></a>
-典型的本地事务可以是：
-
-```text
-BEGIN
-  update order status
-  insert participant_operation_result  # 订单域本地操作结果，不是协调器步骤表
-  insert outbox_event
-COMMIT
-
-dispatcher reads committed outbox_event
-  -> publish event
-  -> record delivery attempt
-```
-
-如果本地事务回滚，事件不应发送；如果本地事务提交，投递器最终应能读到事件。Outbox 解决的是双写断裂，不保证消息只发送一次。投递器在消息已发出、投递记录尚未更新时崩溃，下一次仍可能再次发送；消费者必须以事件 ID、业务版本和幂等键吸收重复。
-
 <a id="449-消息顺序和版本"></a>
 <a id="639-消息顺序和版本"></a>
-消息队列的分区顺序只在有限范围内成立，不能替代业务版本。事件中至少应带有：
-
-- 事件 ID 和事件类型。
-- 业务主键与事务 ID。
-- 聚合版本或序列号。
-- 发生时间与生产者服务。
-- 必要的价格、数量或状态快照。
-
-消费者处理前要判断事件是否重复、是否早于当前版本、是否与当前状态允许的迁移匹配。如果处理顺序会影响结果，应使用版本条件更新、通过队列重排事件，或将事件放入异常事件表。否则，迟到的旧消息可能覆盖已确认的新状态。
-
-Outbox 的 Relay 负责把待发消息交给代理，消费者还需防重。[[2]](#ref-2)[[11]](#ref-11) 本例据此把投递状态与业务处理状态分开核查。Relay 收到代理确认只能证明交接完成，不能据此将订单、退款或库存步骤标为成功；消费者仍需依据业务状态返回结果。 若重复消息已经出现，恢复者应检查消费者的去重记录与实际副作用，而不是删除 Outbox 行后重新创建一个事件身份。保留原事件可以连接发送尝试、消费记录和最终事实，也使人工修复能确认正在恢复同一个意图。选择事务消息时同样需要这组证据，平台回查不能替代下游业务结果的核对。
-
-Outbox 表不应只是一个没有治理的消息垃圾桶，至少要设计：
-
-- 事件 ID、聚合 ID、聚合版本、事件类型和 schema 版本。
-- 创建时间、可投递时间、尝试次数、最后错误和锁定信息。
-- 事件状态，例如待投递、投递中、已确认、重试中和死信。
-- 业务事实与事件的关联键，便于从订单追到事件，也能从事件反查事实。
-- 归档与清理策略，避免事件表增长拖慢核心事务和扫描任务。
-
-如果同一个聚合的状态变化会产生多个事件，relay 还要确保版本顺序。消息代理可以提供分区内顺序，但业务必须决定按订单、支付单还是库存项分区；不能把“某个队列当前有序”误认为“跨所有消费者和所有业务对象全局有序”。
-
-事务消息可以把本地事务结果与消息投递状态联系起来，但它通常保证的是“本地主分支与消息发送”的一致性，而不是消息消费者处理结果与上游事务的全局一致。RocketMQ 官方文档明确区分了半事务消息、二次确认、事务回查和消费端自行重试，并指出事务消息仍会存在下游处理完成前的中间不一致状态。[[12]](#ref-12)
-
-因此，事务消息和 Outbox 的选择要看系统现状：已有关系库且希望减少新组件，可以优先使用本地 Outbox；已有成熟消息平台且需要生产者事务回查，可以评估事务消息；无论哪一种，消费者都必须具备幂等、乱序处理和失败重试能力。消息机制不能替代业务状态机。
-
-当订单、库存、支付和履约分别拥有自己的数据库时，一个“订单处理中”字段无法说明哪些参与方已经完成。主控方需要保存流程状态和各步骤的结果。每一步最好记录：
-
-- 请求和业务幂等键。
-- 发送时间、响应时间和超时时间。
-- 下游返回的业务状态与技术状态。
-- 已执行的动作及其补偿动作。
-- 当前重试次数、下一次重试时间和失败原因。
-- 对应的上游事件、下游流水和人工处理单。
-
-Saga 把跨服务事务拆成多个本地事务，并为失败设计补偿；原始 Sagas 论文就是为长生命周期事务提出可交错执行的本地事务和补偿事务模型。[[6]](#ref-6) 微服务环境下，Saga 可以采用编排式或协同式；编排式更容易集中保存流程状态，协同式耦合更松但更难追踪。无论选择哪种方式，Saga 都不是全局原子提交，也不能自动保证补偿一定成功。[[13]](#ref-13)
-
-补偿还必须尊重业务事实。已扣款后不能用“把支付状态改成失败”伪造退款，已发货后不能用“释放库存”掩盖履约事实，已入账后不能直接删除分录。正确的补偿通常是建立一笔新的退款、冲正、释放或调账动作，并引用原始流水。
-
-**背景与问题：**订单状态更新后必须发布 `OrderCreated` 或 `OrderCancelled`，直接双写会有丢消息和脏消息风险。
-
-**决策：**订单本地事务同时写订单事实、步骤账本和 Outbox；投递器至少一次发送；消费者以事件 ID、业务版本和幂等键去重。
-
-**获得 / 牺牲：**获得本地事实与事件的原子关联；牺牲投递延迟、额外存储和清理成本，接受消息重复和消费者需要幂等。
-
-**验证指标：**Outbox 积压、投递延迟、重复投递比例、消费者去重命中率、事件与业务事实不一致数量。
-
-**重新评估条件：**如果事件量、顺序约束或多数据源写入方式改变，需要重新评估轮询投递、CDC 或事件存储；不能把 Outbox 表永久当作没有生命周期的垃圾桶。
-
 <a id="451-一条实用的决策顺序"></a>
 
+Outbox 与业务事实同事务提交、Relay 可能重复投递、消费者需要本地防重，这组通用机制以[第 9 章的 Outbox / Inbox 与事务边界](09-reliable-async-processing.md#async-methods)为统一说明。[[11]](#ref-11) 本节只说明它在订单编排中的位置：它负责保存已提交订单事实及待执行意图，不替代资源协议，也不裁决支付或库存结果。
+
+| 订单交接对象 | 本地必须同时保存什么 | 对端完成依据 |
+|---|---|---|
+| OrderCreated / OrderCancelled 事实 | 原订单状态、稳定事件身份和固定快照 | 各订阅者本地业务结果，详见[订单事件案例](09-reliable-async-processing.md#async-order-events) |
+| ConfirmInventory 资源命令 | 支付已核验事实、原预占身份及确认意图 | 原预占已确认，或参与方查询所得的一致结果 |
+| ReleaseInventory 资源命令 | 禁止正向成交的关闭决定、原预占身份与释放意图 | 原预占已释放，不能仅看消息接收确认 |
+| 创建履约或退款意图 | 触发事实、原动作身份和必要快照 | 履约单或退款记录及其独立完成状态 |
+
+`OrderCreated` 是已发生事实，`ConfirmInventory` 是希望对端执行的命令；两者都可由持久交接推进，但不能因使用同一张表而混淆语义。事件广播给独立订阅者，命令则必须指明资源参与方、执行身份、前置条件和结果查询入口。Relay 的发布确认仅表示交接，订单步骤仍需核对参与方结果。[[2]](#ref-2)[[12]](#ref-12)
+
+事务消息是另一种生产端交接机制。RocketMQ 的半事务消息、二次确认与事务回查仍不等于下游处理和上游业务的全局原子提交。[[13]](#ref-13) 选用它时也要保留订单事实、消息身份、参与方结果的证据链；订单域与协调器的步骤记录不因此共享一个本地事务。
+
+**本案例决策。** 采用订单本地事务保存订单事实、操作结果和必要 Outbox，协调器独立记录步骤；可靠交接由通用机制完成，资源收敛仍依赖 Saga 或可查询的预占协议。获得可恢复的本地事实与独立扩展，牺牲跨域即时完成，接受额外存储、重试和对账成本。Saga 的本地事务与补偿边界仍按原始模型理解。[[7]](#ref-7)[[14]](#ref-14)
+
+恢复者按原命令查询。若支付已成功而库存确认未知，保留已收款与待确认两个事实，不直接退款；若订单关闭后收到支付事实，创建关联原支付的新退款意图，不删除支付流水。已发货、已入账和已消耗资源不能通过覆盖状态伪造撤销。
+
+验证重点是支付成功到必要资源确认的时延、长期未决步骤、原命令与参与方结果一致性。事件量、参与方协议或顺序约束改变时，重新评估投递方式和编排边界；事件订阅的通用实现不在本节另建一套教程。
 
 ### 6.3.5 2PC/XA、参与方能力与适用约束
 
@@ -1254,7 +1231,7 @@ sequenceDiagram
 
 **按参与方能力比较，而不是按方案名称排名**
 
-第 6 章定义提交协议、流程编排、资源预留和可靠事件的不同边界。本节只比较它们在本案例中的作用，详细机制见[第 6 章资源预留模型](../part01/06-cross-domain-transaction-orchestration.md#tcc-resource-model)；完整决策保留在 [本章创单 ADR](#transaction-create-adr)。
+第 6 章定义提交协议、流程编排、资源预留和可靠事件的不同边界。本节只比较它们在本案例中的作用，详细机制见[第 6 章资源预留模型](../part01/06-order-system-cross-domain-transaction-orchestration.md#tcc-resource-model)；完整决策保留在 [本章创单 ADR](#transaction-create-adr)。
 
 | 路线 | 参与方前提 | 保证范围与隔离手段 | 失败恢复和主要成本 | 本案例的判断 |
 | --- | --- | --- | --- | --- |
@@ -1263,7 +1240,7 @@ sequenceDiagram
 | TCC | 参与方能实现可靠 Try/Confirm/Cancel 及共同决策恢复 | 预留保护指定资源；不由三段式接口名自动获得全局原子可见 | 幂等、空回滚、悬挂和确认/取消恢复；资源占用及参与方改造 | 对需要共同确认决定的可预留资源另行评估，不限于金融场景 |
 | Outbox | 业务事实与事件意图能在同一数据库事务写入 | 本地事实与待发事件原子提交；不决定下游是否成功 | Relay 重投、消费幂等、积压与清理 | 作为所选编排的事件基座，不与 Saga/TCC 当作互斥事务路线 |
 
-Saga 的正向步骤可以是“预占”，不必先执行不可逆的真实消耗；TCC 的确认也不必被解释成一条永不重试的同步 RPC 链。Seata 的不同模式或工作流运行时是实现选择，不是额外一致性级别。[[14]](#ref-14)[[8]](#ref-8)[[9]](#ref-9) 本书把“预占 + 编排 + Outbox”作为本案例组合，不另造“工业级改良 Saga”标准。
+Saga 的正向步骤可以是“预占”，不必先执行不可逆的真实消耗；TCC 的确认也不必被解释成一条永不重试的同步 RPC 链。Seata 的不同模式或工作流运行时是实现选择，不是额外一致性级别。[[15]](#ref-15)[[9]](#ref-9)[[10]](#ref-10) 本书把“预占 + 编排 + Outbox”作为本案例组合，不另造“工业级改良 Saga”标准。
 
 **资源预占必须兑现哪些条件**
 
@@ -1330,7 +1307,7 @@ sequenceDiagram
 - **主动牺牲的能力**：增加快照存储、版本治理和数据保留成本；交易前必须校验，快照不能证明外部资源当前仍可用。
 - **已接受的风险**：提交时来源变化、字段遗漏或保存过多敏感数据；通过凭证有效期、必填字段、访问控制与审计约束处理。
 - **验证指标**：快照完整率、版本绑定错误数、退款复算差异和订单争议可解释率。
-- **重新评估条件**：新品类承诺、售后规则或保留要求变化时复核快照字段。搜索与详情读模型选型由[第 18 章搜索 ADR](../part02/18-ecommerce-discovery-checkout.md#search-read-adr)负责，Elasticsearch 并发控制和缓存只承担读模型职责，不能证明交易事实。[[15]](#ref-15)[[16]](#ref-16)
+- **重新评估条件**：新品类承诺、售后规则或保留要求变化时复核快照字段。搜索与详情读模型选型由[第 20 章搜索 ADR](../part02/20-ecommerce-discovery-checkout.md#search-read-adr)负责，Elasticsearch 并发控制和缓存只承担读模型职责，不能证明交易事实。[[16]](#ref-16)[[17]](#ref-17)
 
 <a id="1564-adr-03状态机由订单域拥有支付与履约通过标准事实事件驱动"></a>
 
@@ -1354,7 +1331,7 @@ sequenceDiagram
 
 同步返回只代表一次请求的即时结果，不能自动覆盖异步通知和对账事实。尤其是移动端、网页支付和银行转账场景，用户可能在客户端超时后已经完成扣款，或者渠道通知先于前端响应到达。支付中心应维护支付单状态、渠道流水号、金额、币种、渠道和通知版本；订单中心只消费标准化的 `PaymentSucceeded`、`PaymentAttemptFailed`、`PaymentResultUnknown`、`PaymentIntentTerminated`、`RefundSucceeded` 等事实事件。
 
-对外支付接口要采用幂等键。AWS Builders’ Library 将幂等 API 视为安全重试的基础：客户端可以重试同一请求，而服务端不会因为网络丢包重复创建副作用。[[17]](#ref-17) Stripe API v1 的幂等层比较同一有效键对应的请求参数。[[18]](#ref-18) 本例将支付幂等键绑定到原支付意图或尝试，并校验金额与币种。键可以是随机生成的唯一标识，但必须持久绑定原动作，不能每次重试都换新值。
+对外支付接口要采用幂等键。AWS Builders’ Library 将幂等 API 视为安全重试的基础：客户端可以重试同一请求，而服务端不会因为网络丢包重复创建副作用。[[4]](#ref-4) Stripe API v1 的幂等层比较同一有效键对应的请求参数。[[18]](#ref-18) 本例将支付幂等键绑定到原支付意图或尝试，并校验金额与币种。键可以是随机生成的唯一标识，但必须持久绑定原动作，不能每次重试都换新值。
 
 **支付域中的四类对象**
 
@@ -2182,7 +2159,7 @@ flowchart LR
 
 因此支付服务的核心 SLO 不应只有接口可用率，还应包含成功事实不重复率、未知状态闭合时延、退款累计金额不变量、回调积压时间和对账差异关闭时延。Google SRE 说明过载时可返回成本较低的降级响应，在严重过载时可能只能返回错误。[[25]](#ref-25) 本章据此优先返回“处理中”，让未获得渠道终态的尝试保留原身份，避免为了即时响应而再次发起扣款。
 
-商品发现的索引、Query/Rank、Hydrate 和搜索实验故障由[第 18 章搜索治理矩阵](../part02/18-ecommerce-discovery-checkout.md#搜索读链路的故障矩阵)统一展开。本章只保留其交易影响：旧列表价或库存摘要不能成为成交依据，交易准备必须重新核验权威事实；无法校验时返回明确拒绝或可查询的处理中状态，不静默放行。
+商品发现的索引、Query/Rank、Hydrate 和搜索实验故障由[第 20 章搜索治理矩阵](../part02/20-ecommerce-discovery-checkout.md#搜索读链路的故障矩阵)统一展开。本章只保留其交易影响：旧列表价或库存摘要不能成为成交依据，交易准备必须重新核验权威事实；无法校验时返回明确拒绝或可查询的处理中状态，不静默放行。
 
 <a id="1554-可观测性从技术指标到业务不变量"></a>
 
@@ -2314,98 +2291,20 @@ PCI SSC FAQ 1280 说明，一般商户在支付授权后必须删除卡验证码
 <a id="15211-观测支付链路的完整性"></a>
 
 <a id="16710-outbox-如何可靠驱动库存-confirm"></a>
-**Outbox 本地消息表：支付成功后如何可靠驱动库存 Confirm**
+**支付成功后的库存确认交接**
 
-如果订单中心承担了主动 `ConfirmInventory` 的职责，接下来最关键的问题就是：
+订单服务消费已核验的支付成功事实，在自己的本地事务中推进支付相关状态，并为每份原预占保存一项 `ConfirmInventory` 意图。两晚住宿若有两份预占，就有两个稳定资源命令；同一命令的重试沿用原身份，不能只以订单号把多个合法动作折叠成一个。
 
-- 支付成功后，怎样让待发送的确认意图可恢复，并发现投递长期未完成；
-- 如果调用库存中心时网络超时、响应丢失，怎么继续重试；
-- 如果系统重启、进程崩溃，怎么保证这条确认任务不会消失。
+通用 Outbox、领取、回写和幂等原理见[可靠异步处理](09-reliable-async-processing.md#async-methods)。[[2]](#ref-2) 本节保留订单协议特有的恢复判据：
 
-当订单事实与待执行意图能够在同一个数据库事务中提交时，本案例采用 **Outbox Pattern（本地消息表模式）**；它可靠交接本地意图，下游确认仍依赖幂等、查询与恢复。[[2]](#ref-2)
+| 原命令观测结果 | 订单域下一步 | 业务事实保护 |
+|---|---|---|
+| 库存明确确认或查询为已确认 | 记录该资源完成，检查其他必要资源 | 不把单份成功当成全部资源完成 |
+| 超时、响应丢失或查询失败 | 查原预占并按协议恢复原命令 | 保留支付成功与库存确认未知，不新建预占 |
+| 资源永久拒绝且证据充分 | 按规则进入退款或人工处置 | 已确认部分另走有身份的逆向动作 |
+| 订单已关闭、渠道随后确认扣款 | 保存支付事实并创建原支付关联的退款意图 | 不把成功支付改写为失败，也不自动恢复成交 |
 
-核心思想是：
-
-> **把“订单状态更新”和“待确认库存消息写入”放进同一个本地事务里，先把消息落到订单库自己的 `outbox` 表，再由异步 Worker 扫描并可靠投递。**
-
-这里推荐表名直接使用 `outbox`，而不是 `local_message`，原因有三点：
-
-- `outbox` 更符合行业标准语义；
-- 在面试和评审里，一说就能让人联想到 Outbox Pattern；
-- 后续如果再引入 `inbox`、事件总线或双向事件处理，命名也更自然。
-
-下面是面向 MySQL 8.0 / 8.4 InnoDB 的示意 DDL，采用原生 JSON、无显示宽度的 BIGINT，以及 DATETIME 的 CURRENT_TIMESTAMP 默认值与更新子句。示例以规范化的小写业务标识作为键；部署需按实际版本与排序规则核验键的判等方式。省略租约、认领世代、归档和租户隔离字段。生产发布器需原子认领、租约到期接管，并用世代条件防止旧执行器覆盖新结果；本文未在数据库实例执行该 DDL。
-
-```sql
-CREATE TABLE `outbox` (
-    `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
-    `message_id` VARCHAR(64) NOT NULL COMMENT '全局唯一消息ID',
-    `biz_type` VARCHAR(32) NOT NULL COMMENT '业务类型：INVENTORY_CONFIRM、BENEFIT_CONFIRM 等',
-    `biz_key` VARCHAR(64) NOT NULL COMMENT '操作唯一键，如本次库存预占号或退款号',
-    `payload` JSON NOT NULL COMMENT '消息体',
-    `status` VARCHAR(20) NOT NULL DEFAULT 'PENDING' COMMENT 'PENDING/PROCESSING/SUCCESS/FAILED/DEAD',
-    `retry_count` INT NOT NULL DEFAULT 0 COMMENT '重试次数',
-    `next_retry_time` DATETIME NOT NULL COMMENT '下次重试时间',
-    `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
-    `update_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
-    PRIMARY KEY (`id`),
-    UNIQUE KEY `uk_message_id` (`message_id`),
-    UNIQUE KEY `uk_biz` (`biz_type`, `biz_key`),
-    KEY `idx_status_retry` (`status`, `next_retry_time`),
-    KEY `idx_create_time` (`create_time`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='Outbox 表（本地消息表）';
-```
-
-几个关键字段的职责分别是：
-
-| 字段 | 作用 |
-| --- | --- |
-| `message_id` | 全局唯一消息标识，方便排障和防重 |
-| `biz_type` | 区分库存确认、营销确认、退款等不同任务 |
-| `biz_key` | 单次领域动作标识；库存确认取预占号，发起退款取退款号；订单号用于关联查询 |
-| `payload` | 真正的调用参数，如 `reserve_token / order_no / sku_list` |
-| `status` | 当前处理状态，支持重试和死信管理 |
-| `retry_count` | 已重试次数 |
-| `next_retry_time` | 下一次允许被扫描和重试的时间点 |
-
-对应到库存 Confirm 场景，订单中心最典型的本地事务写法就是：
-
-1. 消费支付域已验证的支付成功事实；
-2. 在同一个数据库事务里：
-   - 更新订单状态为 `PAID`
-   - 为每份需确认的预占插入独立的 `INVENTORY_CONFIRM` 记录，以预占身份为业务键。两晚房间若有两个预占便有两条命令；同单两笔退款亦各用各的退款号，重放只折叠同一操作
-3. 事务提交后，异步 Worker 扫描 `PENDING/FAILED` 且 `next_retry_time <= now()` 的消息；
-4. Worker 调用库存中心 `ConfirmInventory(reserve_token)`；
-5. 若收到明确成功响应，则把 Outbox 记录标记为 `SUCCESS`；
-6. 若调用失败或响应丢失，调度记录可置 `FAILED` 并按退避安排查原预占；该状态仅表示交接待恢复，不能认定资源确认失败。查询确认可重试后才重放原 Confirm。
-
-这里尤其要注意两层幂等：
-
-- **订单中心侧幂等**
-  - 同一笔 `biz_type + biz_key` 的 Outbox 记录只能插一次；
-  - Worker 重复扫描时，也不能重复推进本地状态。
-- **库存中心侧幂等**
-  - 以 `reserve_token` 为主键推进状态机：
-  - `RESERVED -> CONFIRMED`
-  - 重复 Confirm 返回成功或 `ALREADY_CONFIRMED`
-
-因此，订单中心处理库存 Confirm 的推荐口径可以总结成：
-
-- 同步调用可以有，但**不能只依赖同步 response**；
-- 最终必须以 Outbox + Worker 重试为准；
-- 收到明确成功响应或查询确认已生效，才把本地消息标记完成；
-- 多次恢复未收敛时保留“支付成功_库存确认待查”；查明资源永久拒绝后才按规则退款或人工处置，已确认部分另走售后逆向。
-
-如果用 Go 落地，这个 Worker 的职责通常就是：
-
-- 周期性扫描 `outbox`
-- 反序列化 `payload`
-- 调库存中心 Confirm 接口
-- 根据返回结果更新 `status / retry_count / next_retry_time`
-
-也就是说，Go 代码真正需要保证的不是“调一次 RPC 就好”，而是：
-
-> **订单状态推进、Outbox 持久化、异步 Worker 重试、库存 Confirm 幂等，这四层一起构成最终一致性。**
+库存中心以原 `reserve_token` 推进 `RESERVED → CONFIRMED`，重复确认返回原结果。交接表记录完成必须来自明确成功响应或可信查询，不来自一次网络调用结束。Worker 只恢复尚未取得结果的资源命令，不重跑已经完成的订单步骤；通知结果交付失败也不触发库存再次确认。
 
 <a id="16711-异常闭环示例订单关闭后收到支付事实"></a>
 假设用户在支付窗口截止时发起取消，订单服务先提交关闭中状态并要求支付服务停止受理。渠道此前已经完成扣款，但回调延迟。支付服务验签、按渠道请求号查询，确认金额和币种后保存支付事实；它不能因为订单显示关闭就删除这笔成功流水。订单收到事实后查询当前关闭阶段，依据已约定的规则创建一笔与原支付绑定的退款意图，并保留库存预占是否已释放的独立结果。
@@ -2428,7 +2327,7 @@ CREATE TABLE `outbox` (
 - **主动牺牲的能力**：不保证跨所有域的瞬时强一致；用户可能短暂看到“处理中”；补偿和对账系统必须长期运行。
 - **已接受的风险**：重复消息、乱序事件、预占过期和迟到支付事实增加状态机复杂度；Confirm/Cancel 需要条件更新，未知支付不能直接释放或再次扣款，补偿失败可能转为人工处置。
 - **验证指标**：结算成功率、凭证失效率、预占超时量、补偿成功率、Outbox 延迟、支付成功后履约创建时延和对账差异率。
-- **重新评估条件**：参与资源需要共同确认决定、当前预占无法保护业务不变量、补偿成本持续高于收益或等待跨度明显增长时，重新评估 TCC、协议兼容的局部 XA 与持久化工作流。Seata 官方资料区分 AT、TCC、Saga 等模式；框架选择不能替代业务保证，也不由“金融级”标签决定。[[14]](#ref-14)[[8]](#ref-8)[[9]](#ref-9)
+- **重新评估条件**：参与资源需要共同确认决定、当前预占无法保护业务不变量、补偿成本持续高于收益或等待跨度明显增长时，重新评估 TCC、协议兼容的局部 XA 与持久化工作流。Seata 官方资料区分 AT、TCC、Saga 等模式；框架选择不能替代业务保证，也不由“金融级”标签决定。[[15]](#ref-15)[[9]](#ref-9)[[10]](#ref-10)
 
 <a id="1563-adr-02订单保存不可变快照搜索与详情使用分层读模型"></a>
 
@@ -2452,7 +2351,7 @@ CREATE TABLE `outbox` (
 9. 是否能从 `trace_id`、订单号、支付单号和事件 ID 还原一条完整证据链？
 10. 每个降级、回滚和人工接管动作是否有明确的触发条件、权限和审计记录？
 
-**练习与故障演练：支付晚到。** 订单关闭时收到渠道成功回调，库存预占已经释放。订单能否直接改回待履约？结合第 18 章与本章 6.5.4 节说明支付事实、订单合同和库存资格分别由谁裁决，以及何时选择退款或人工接管。
+**练习与故障演练：支付晚到。** 订单关闭时收到渠道成功回调，库存预占已经释放。订单能否直接改回待履约？结合第 20 章与本章 6.5.4 节说明支付事实、订单合同和库存资格分别由谁裁决，以及何时选择退款或人工接管。
 
 | 注入故障 | 预期状态 | 核对证据 |
 | --- | --- | --- |
@@ -2515,33 +2414,33 @@ sequenceDiagram
 
 3. <a id="ref-3"></a> Oracle, “InnoDB Transaction Model”, MySQL 8.4 Reference Manual, [原始资料](https://dev.mysql.com/doc/refman/8.4/en/innodb-transaction-model.html)，核验日期：2026-10-09。
 
-4. <a id="ref-4"></a> IETF, “HTTP Semantics”, RFC 9110, 2022, [原始资料](https://datatracker.ietf.org/doc/rfc9110/)
+4. <a id="ref-4"></a> Amazon Web Services, “Making Retries Safe with Idempotent APIs”, Builders’ Library, [原始资料](https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/)（核验日期：2026-12-09；2026-12-28 复核调用方稳定身份、去重与副作用的原子性、语义结果重放及同键异参小节）
 
-5. <a id="ref-5"></a> IETF, “Problem Details for HTTP APIs”, RFC 9457, 2023, [原始资料](https://datatracker.ietf.org/doc/html/rfc9457)
+5. <a id="ref-5"></a> IETF, “HTTP Semantics”, RFC 9110, 2022, [原始资料](https://datatracker.ietf.org/doc/rfc9110/)
 
-6. <a id="ref-6"></a> Hector Garcia-Molina, Kenneth Salem, [“Sagas”](https://doi.org/10.1145/38713.38742), ACM SIGMOD, 1987。 另见[García-Molina、Salem，Sagas，Princeton 原作者报告摘要](https://www.cs.princeton.edu/research/techreps/598)。
+6. <a id="ref-6"></a> IETF, “Problem Details for HTTP APIs”, RFC 9457, 2023, [原始资料](https://datatracker.ietf.org/doc/html/rfc9457)
 
-7. <a id="ref-7"></a> AWS Prescriptive Guidance, [“Saga patterns”](https://docs.aws.amazon.com/prescriptive-guidance/latest/cloud-design-patterns/saga-patterns.html)。
+7. <a id="ref-7"></a> Hector Garcia-Molina, Kenneth Salem, [“Sagas”](https://doi.org/10.1145/38713.38742), ACM SIGMOD, 1987。 另见[García-Molina、Salem，Sagas，Princeton 原作者报告摘要](https://www.cs.princeton.edu/research/techreps/598)。
 
-8. <a id="ref-8"></a> Apache Seata，[“Seata Saga 模式”](https://seata.apache.org/zh-cn/docs/user/mode/saga/)。
+8. <a id="ref-8"></a> AWS Prescriptive Guidance, [“Saga patterns”](https://docs.aws.amazon.com/prescriptive-guidance/latest/cloud-design-patterns/saga-patterns.html)。
 
-9. <a id="ref-9"></a> Apache Seata，[“Seata TCC Mode”](https://seata.apache.org/docs/user/mode/tcc/)，v2.6 文档，核验日期：2026-10-09。用于 Try、Confirm、Cancel 的业务资源语义；具体实现仍需处理幂等、空回滚和悬挂。
+9. <a id="ref-9"></a> Apache Seata，[“Seata Saga 模式”](https://seata.apache.org/zh-cn/docs/user/mode/saga/)。
 
-10. <a id="ref-10"></a> AWS Prescriptive Guidance, [“Transactional outbox pattern”](https://docs.aws.amazon.com/en_en/prescriptive-guidance/latest/cloud-design-patterns/transactional-outbox.html)。
+10. <a id="ref-10"></a> Apache Seata，[“Seata TCC Mode”](https://seata.apache.org/docs/user/mode/tcc/)，v2.6 文档，核验日期：2026-10-09。用于 Try、Confirm、Cancel 的业务资源语义；具体实现仍需处理幂等、空回滚和悬挂。
 
-11. <a id="ref-11"></a> Chris Richardson, [“Idempotent Consumer”](https://microservices.io/patterns/communication-style/idempotent-consumer.html), Microservices Patterns。
+11. <a id="ref-11"></a> AWS Prescriptive Guidance, [“Transactional outbox pattern”](https://docs.aws.amazon.com/en_en/prescriptive-guidance/latest/cloud-design-patterns/transactional-outbox.html)。
 
-12. <a id="ref-12"></a> Apache RocketMQ, [“事务消息”](https://rocketmq.apache.org/zh/docs/featureBehavior/04transactionmessage/), Apache RocketMQ 官方文档。
+12. <a id="ref-12"></a> Chris Richardson, [“Idempotent Consumer”](https://microservices.io/patterns/communication-style/idempotent-consumer.html), Microservices Patterns。
 
-13. <a id="ref-13"></a> Chris Richardson, [“Saga Pattern”](https://microservices.io/patterns/data/saga.html)（核验日期：2026-12-09；本地事务序列及失败后的补偿）, Microservices Patterns。
+13. <a id="ref-13"></a> Apache RocketMQ, [“事务消息”](https://rocketmq.apache.org/zh/docs/featureBehavior/04transactionmessage/), Apache RocketMQ 官方文档。
 
-14. <a id="ref-14"></a> Apache Seata, “What is Seata?”, 中文官方文档, [原始资料](https://seata.apache.org/zh-cn/docs/overview/what-is-seata/)
+14. <a id="ref-14"></a> Chris Richardson, [“Saga Pattern”](https://microservices.io/patterns/data/saga.html)（核验日期：2026-12-09；本地事务序列及失败后的补偿）, Microservices Patterns。
 
-15. <a id="ref-15"></a> Elastic, “Optimistic Concurrency Control”, Elasticsearch Reference, [原始资料](https://www.elastic.co/docs/reference/elasticsearch/rest-apis/optimistic-concurrency-control)
+15. <a id="ref-15"></a> Apache Seata, “What is Seata?”, 中文官方文档, [原始资料](https://seata.apache.org/zh-cn/docs/overview/what-is-seata/)
 
-16. <a id="ref-16"></a> Elastic, “Shard Request Cache”, Elasticsearch Reference, [原始资料](https://www.elastic.co/docs/reference/elasticsearch/rest-apis/shard-request-cache)
+16. <a id="ref-16"></a> Elastic, “Optimistic Concurrency Control”, Elasticsearch Reference, [原始资料](https://www.elastic.co/docs/reference/elasticsearch/rest-apis/optimistic-concurrency-control)
 
-17. <a id="ref-17"></a> Amazon Web Services, “Making Retries Safe with Idempotent APIs”, Builders’ Library, [原始资料](https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/)（核验日期：2026-12-09；调用方稳定请求标识与重复请求语义）
+17. <a id="ref-17"></a> Elastic, “Shard Request Cache”, Elasticsearch Reference, [原始资料](https://www.elastic.co/docs/reference/elasticsearch/rest-apis/shard-request-cache)
 
 18. <a id="ref-18"></a> Stripe, “Idempotent requests”, official API documentation, [原始资料](https://docs.stripe.com/api/idempotent_requests)（核验日期：2026-12-09；滚动API文档；同键请求的参数一致性）
 

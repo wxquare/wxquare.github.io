@@ -19,15 +19,15 @@ SPEC.loader.exec_module(MODULE)
 
 class SystemDesignPrimerCheckerTest(unittest.TestCase):
     def test_all_chapters_use_fifty_thousand_character_upper_limit(self):
-        self.assertEqual(MODULE._length_limits(11), (35000, 50000))
-        self.assertEqual(MODULE._length_limits(9), (20000, 50000))
-        self.assertEqual(MODULE._length_limits(12), (25000, 50000))
-        self.assertEqual(MODULE._length_limits(19), (28000, 50000))
+        self.assertEqual(MODULE._length_limits(13), (35000, 50000))
+        self.assertEqual(MODULE._length_limits(10), (20000, 50000))
+        self.assertEqual(MODULE._length_limits(14), (25000, 50000))
+        self.assertEqual(MODULE._length_limits(6), (40000, 50000))
 
     def test_new_security_chapter_and_current_commerce_references(self):
-        self.assertEqual(MODULE.CHAPTER_SPEC[14],
-                         ('part01/14-security-access-control-resource-isolation.md', 20000, 50000))
-        for text in ('第 18 章商品发现', '第 19 章订单履约'):
+        self.assertEqual(MODULE.CHAPTER_SPEC[16],
+                         ('part01/16-security-access-control-resource-isolation.md', 20000, 50000))
+        for text in ('第 22 章商品发现', '第 6 章订单履约'):
             self.assertFalse(any('旧章节结构' in warning for warning in
                                  MODULE._chapter_warnings(Path('example.md'), text)))
         self.assertTrue(any('旧章节结构' in warning for warning in
@@ -184,11 +184,12 @@ class SystemDesignPrimerCheckerTest(unittest.TestCase):
                         errors = MODULE.validate_headings(path, 1)
                         self.assertEqual(bool(errors), count > 6, errors)
 
-    def test_chapter_12_h2_exception_is_bounded_and_chapter_specific(self):
+    def test_chapter_h2_exceptions_are_bounded_and_chapter_specific(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "chapter.md"
-            for chapter, limit in ((12, 7), (11, 6), (13, 6), (None, 6)):
-                for count in (6, 7, 8):
+            for chapter in (*range(1, 23), None):
+                limit = 8 if chapter == 4 else 7 if chapter == 14 else 6
+                for count in (6, 7, 8, 9):
                     with self.subTest(chapter=chapter, count=count):
                         number = chapter or 1
                         path.write_text("# Chapter\n" + "".join(
@@ -245,17 +246,26 @@ class SystemDesignPrimerCheckerTest(unittest.TestCase):
         text = '正文<a id="历史中文锚点"></a><span>可见文字</span>'
         self.assertEqual(MODULE.count_core_chinese_chars(text), 6)
 
-    def test_final_profile_adds_cache_and_keeps_inventory_in_five(self):
-        self.assertEqual(MODULE.EXPECTED_CHAPTERS, tuple(range(1, 20)))
-        for number in [*range(1, 11), *range(13, 16), 18]:
-            self.assertEqual(MODULE._length_limits(number), (20_000, 25_000))
-        self.assertEqual(MODULE._length_limits(12), (25_000, 30_000))
-        self.assertEqual(MODULE._length_limits(16), (25_000, 32_000))
-        self.assertEqual(MODULE.CHAPTER_SPEC[9][0], 'part01/09-product-detail-cache-system.md')
-        self.assertEqual(MODULE._length_limits(17), (25_000, 32_000))
-        self.assertEqual(MODULE._length_limits(19), (28_000, 35_000))
-        self.assertEqual(MODULE.CHAPTER_SPEC[13][0], 'part01/13-configuration-management.md')
-        self.assertEqual(MODULE.CHAPTER_SPEC[19][0], 'part02/19-ecommerce-order-fulfillment.md')
+    def test_final_profile_adds_short_links_feed_and_im_preserving_existing_limits(self):
+        self.assertEqual(MODULE.EXPECTED_CHAPTERS, tuple(range(1, 21)))
+        for number in [*range(2, 6), *range(8, 11), 12, 15, 16, 18, 20]:
+            self.assertEqual(MODULE._length_limits(number), (20_000, 50_000))
+        self.assertEqual(MODULE._length_limits(11), (10_000, 50_000))
+        self.assertEqual(MODULE._length_limits(17), (10_000, 50_000))
+        self.assertEqual(MODULE._length_limits(6), (40_000, 50_000))
+        self.assertEqual(MODULE._length_limits(13), (35_000, 50_000))
+        self.assertEqual(MODULE._length_limits(7), (30_000, 50_000))
+        self.assertEqual(MODULE._length_limits(1), (33_000, 50_000))
+        for number in (14, 19):
+            self.assertEqual(MODULE._length_limits(number), (25_000, 50_000))
+        self.assertEqual(MODULE.CHAPTER_SPEC[9][0], 'part01/09-reliable-async-processing.md')
+        self.assertEqual(MODULE.CHAPTER_SPEC[11][0], 'part01/11-short-link-system-design.md')
+        self.assertEqual(MODULE.CHAPTER_SPEC[15][0], 'part01/15-configuration-management.md')
+        self.assertEqual(MODULE.CHAPTER_SPEC[17][0], 'part01/17-feed-timeline-system.md')
+        self.assertEqual(MODULE.CHAPTER_SPEC[18][0], 'part01/18-instant-messaging-system-design.md')
+        self.assertEqual(MODULE.CHAPTER_SPEC[6][0], 'part01/06-order-system-cross-domain-transaction-orchestration.md')
+        self.assertEqual(MODULE._length_limits(22), (None, None))
+        self.assertNotIn(22, MODULE.CHAPTER_SPEC)
 
     def test_core_count_excludes_code_urls_and_reference_section(self):
         text = """# 第 1 章

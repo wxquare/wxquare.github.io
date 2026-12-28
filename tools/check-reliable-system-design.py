@@ -12,26 +12,30 @@ from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 BOOK_RELATIVE_ROOT = Path("books/reliable-system-design")
 SOURCE_RELATIVE_ROOT = BOOK_RELATIVE_ROOT / "src"
-EXPECTED_CHAPTERS = tuple(range(1, 19))
+EXPECTED_CHAPTERS = tuple(range(1, 21))
 CHAPTER_SPEC = {
-    1: ('part01/01-system-design-guide-methodology.md', 20000, 50000),
+    1: ('part01/01-system-design-guide-methodology.md', 33000, 50000),
     2: ('part01/02-coding-principles-design-patterns.md', 20000, 50000),
     3: ('part01/03-production-resilience-safeguards.md', 20000, 50000),
     4: ('part01/04-data-modeling-evolution.md', 20000, 50000),
-    5: ('part01/05-reliable-write-invariants.md', 20000, 50000),
-    6: ('part01/06-cross-domain-transaction-orchestration.md', 40000, 50000),
-    7: ('part01/07-long-lifecycle-business-process.md', 20000, 50000),
+    5: ('part01/05-inventory-system-reliable-write-invariants.md', 20000, 50000),
+    6: ('part01/06-order-system-cross-domain-transaction-orchestration.md', 40000, 50000),
+    7: ('part01/07-long-lifecycle-business-process.md', 30000, 50000),
     8: ('part01/08-task-scheduling-reliable-execution.md', 20000, 50000),
-    9: ('part01/09-product-detail-cache-system.md', 20000, 50000),
-    10: ('part01/10-data-flow-complex-read.md', 20000, 50000),
-    11: ('part01/11-near-real-time-statistics.md', 35000, 50000),
-    12: ('part01/12-high-concurrency-hotspot-governance.md', 25000, 50000),
-    13: ('part01/13-configuration-management.md', 20000, 50000),
-    14: ('part01/14-security-access-control-resource-isolation.md', 20000, 50000),
-    15: ('part02/15-ecommerce-overview.md', 20000, 50000),
-    16: ('part02/16-product-center-supply-governance.md', 25000, 50000),
-    17: ('part02/17-marketing-pricing-system.md', 25000, 50000),
-    18: ('part02/18-ecommerce-discovery-checkout.md', 20000, 50000),
+    9: ('part01/09-reliable-async-processing.md', 20000, 50000),
+    10: ('part01/10-product-detail-cache-system.md', 20000, 50000),
+    # User-requested initial draft; see AGENTS.md section 10.7.
+    11: ('part01/11-short-link-system-design.md', 10000, 50000),
+    12: ('part01/12-data-flow-complex-read.md', 20000, 50000),
+    13: ('part01/13-near-real-time-statistics.md', 35000, 50000),
+    14: ('part01/14-high-concurrency-hotspot-governance.md', 25000, 50000),
+    15: ('part01/15-configuration-management.md', 20000, 50000),
+    16: ('part01/16-security-access-control-resource-isolation.md', 20000, 50000),
+    # User-requested approximately 10,000-character Feed initial draft.
+    17: ('part01/17-feed-timeline-system.md', 10000, 50000),
+    18: ('part01/18-instant-messaging-system-design.md', 20000, 50000),
+    19: ('part02/19-marketing-pricing-system.md', 25000, 50000),
+    20: ('part02/20-ecommerce-discovery-checkout.md', 20000, 50000),
 }
 CHAPTER_LINK_RE = re.compile(
     r"\[第\s*(\d+)\s*章[^\]]*\]\((part0[12]/[^)]+\.md)\)"
@@ -353,14 +357,14 @@ def heading_inventory(text: str):
 
 
 def validate_headings(path: Path, chapter_number: Optional[int] = None) -> List[str]:
-    """Validate numbering; chapter 12 permits seven H2s, other documents six."""
+    """Validate numbering; chapters 4/14 permit eight/seven H2s, others six."""
     headings = list(heading_inventory(path.read_text(encoding="utf-8")))
     h1 = [item for item in headings if item[0] == 1]
     h2 = [item for item in headings if item[0] == 2]
     errors: List[str] = []
     if chapter_number is not None and len(h1) != 1:
         errors.append(f"{path}: 一级标题数量必须为 1，实际为 {len(h1)}")
-    h2_limit = 7 if chapter_number == 12 else 6
+    h2_limit = {4: 8, 14: 7}.get(chapter_number, 6)
     if len(h2) > h2_limit:
         errors.append(f"{path}: 二级标题数量不得超过 {h2_limit} 个，实际为 {len(h2)}")
     if chapter_number is not None:

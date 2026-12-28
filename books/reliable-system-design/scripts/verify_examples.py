@@ -18,7 +18,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 SOURCE = ROOT / "books/reliable-system-design/src"
-INVENTORY = SOURCE / "part01/05-reliable-write-invariants.md"
+INVENTORY = SOURCE / "part01/05-inventory-system-reliable-write-invariants.md"
 SPEC = importlib.util.spec_from_file_location("book_checker", ROOT / "tools/check-reliable-system-design.py")
 CHECKER = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(CHECKER)

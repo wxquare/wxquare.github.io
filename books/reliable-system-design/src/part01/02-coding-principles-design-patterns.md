@@ -311,7 +311,7 @@ func (p Price) Validate() error {
 
 两个设计决策都值得在 Review 中坚持：
 
-- **此示例的 CNY 金额用「分」存 int64，不用 float64**。多币种系统需要显式管理最小货币单位、精度、舍入和溢出边界，不能把「分」推广到所有币种。第 17 章将进一步讨论计价和退款分摊。
+- **此示例的 CNY 金额用「分」存 int64，不用 float64**。多币种系统需要显式管理最小货币单位、精度、舍入和溢出边界，不能把「分」推广到所有币种。第 19 章将进一步讨论计价和退款分摊。
 - **校验集中，但不假定构造入口不可绕过**。`NewPrice` 是推荐入口；`Price{}`、`var p Price` 仍能产生币种为空的零值，同包代码也可以直接构造字段。因此零值不代表有效交易价格，Repository 恢复后和进入交易计算前需要调用相同的校验。请求中省略币种可按本示例默认 CNY，但恢复一条缺失币种的历史记录时不能静默补成 CNY。[[1]](#ref-1)
 
 | 边界输入或动作 | 本示例应如何处理 |
@@ -413,7 +413,7 @@ func (r *OrderRepository) Save(ctx context.Context, order *Order) error {
 }
 ```
 
-本例假设表中有请求身份列，由仓储连同订单一起写入。上面分支的判断函数应由具体数据库适配器实现，仅当数据库报告确切的请求身份唯一约束冲突时才为真。若驱动没有给出可区分约束的诊断，应继续查证或返回未分类错误。订单号碰撞和外键冲突不得归为同一笔请求。上层还要查原记录、比对指纹；仅凭这一错误无法宣布新提交成功。要验证两个相同请求同时抵达时谁能提交，可以查看库存预占案例中的[同时提交幂等结果与业务变更的事务边界](05-reliable-write-invariants.md#inventory-mysql-baseline)。
+本例假设表中有请求身份列，由仓储连同订单一起写入。上面分支的判断函数应由具体数据库适配器实现，仅当数据库报告确切的请求身份唯一约束冲突时才为真。若驱动没有给出可区分约束的诊断，应继续查证或返回未分类错误。订单号碰撞和外键冲突不得归为同一笔请求。上层还要查原记录、比对指纹；仅凭这一错误无法宣布新提交成功。要验证两个相同请求同时抵达时谁能提交，可以查看库存预占案例中的[同时提交幂等结果与业务变更的事务边界](05-inventory-system-reliable-write-invariants.md#inventory-mysql-baseline)。
 
 这种写法的价值在于：
 
@@ -656,7 +656,7 @@ Martin Fowler 将重构定义为保持外部行为不变、逐步调整内部结
 | 加可恢复受理 | 同一业务身份可找回同一订单号 | 改动受理契约，事务先写意图后发起预留 | 对新身份停止试点，继续处理已受理记录 |
 | 切换和退役 | 历史订单仍可查，迟到通知仍有去向 | 按身份移交写权，删除旧写适配器 | 在途任务沿原协议排空；保留身份映射和必要的只读接口 |
 
-每一行都可以单独评审。特别是“抽出端口”和“添加持久意图”有不同的失败后果。前者的主要风险是参数或错误映射不兼容，后者会增加能够被外部观察的中间阶段。如果产品要求客户端立即显示原先没有的处理中状态，应先确认谁消费这个新状态、旧客户端遇到未知枚举会如何显示，以及查询期限过后由谁处理。类名和目录结构即使完全不变，这仍是一项业务契约发布。如果新接口还要让库存跨步骤保留资源，就要按参与方实际支持的操作比较[同步调用、Saga、TCC 与 XA 的取舍](06-cross-domain-transaction-orchestration.md#64-方案选型同步sagatcc-与-xa)。
+每一行都可以单独评审。特别是“抽出端口”和“添加持久意图”有不同的失败后果。前者的主要风险是参数或错误映射不兼容，后者会增加能够被外部观察的中间阶段。如果产品要求客户端立即显示原先没有的处理中状态，应先确认谁消费这个新状态、旧客户端遇到未知枚举会如何显示，以及查询期限过后由谁处理。类名和目录结构即使完全不变，这仍是一项业务契约发布。如果新接口还要让库存跨步骤保留资源，就要按参与方实际支持的操作比较[同步调用、Saga、TCC 与 XA 的取舍](06-order-system-cross-domain-transaction-orchestration.md#64-方案选型同步sagatcc-与-xa)。
 
 
 <a id="25-code-review-的证据与决策"></a>
@@ -1157,7 +1157,7 @@ PR 模板也不应只要求 Author 勾选“已测试”。对涉及核心链路
 
 1. <a id="ref-1"></a> Go Team, “The Go Programming Language Specification”: Exported identifiers、Composite literals、The zero value, [原始资料](https://go.dev/ref/spec)，核验日期：2026-10-09。用于说明包访问边界与零值语义，不将封装误写成业务不变量的编译期保证。
 
-2. <a id="ref-2"></a> John Ousterhout, *A Philosophy of Software Design*, 2nd ed., Yaknyam Press, 2021, [原始资料](https://web.stanford.edu/~ouster/cgi-bin/book.php)。 另见[John Ousterhout，第二版作者公开节选，第6章 §§6.1–6.3，印刷页39–43](https://web.stanford.edu/~ouster/cgi-bin/aposd2ndEdExtract.pdf)。
+2. <a id="ref-2"></a> John Ousterhout, *A Philosophy of Software Design*, 2nd ed., Yaknyam Press, 2021, [原始资料](https://web.stanford.edu/~ouster/cgi-bin/book.php)。 另见[John Ousterhout，第二版作者公开节选，第 6 章 §§6.1–6.3，印刷页39–43](https://web.stanford.edu/~ouster/cgi-bin/aposd2ndEdExtract.pdf)。
 
 3. <a id="ref-3"></a> Neal Ford, Rebecca Parsons, Patrick Kua, *Building Evolutionary Architectures*, O’Reilly Media, 2017, [原始资料](https://www.oreilly.com/library/view/building-evolutionary-architectures/9781491986356/)。 另见[Building Evolutionary Architectures，作者网站，Incremental / Fitness Functions](https://evolutionaryarchitecture.com/)。
 

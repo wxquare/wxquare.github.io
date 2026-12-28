@@ -101,11 +101,8 @@ test('active chapters no longer depend on archived question banks', () => {
     'SUMMARY.md',
     ...fs.readdirSync(path.join(bookRoot, 'part01'))
       .filter((file) => file.endsWith('.md')).map((file) => `part01/${file}`),
-    'part02/15-ecommerce-overview.md',
-    'part02/16-product-center-supply-governance.md',
-    'part02/17-marketing-pricing-system.md',
-    'part02/18-ecommerce-discovery-checkout.md',
-    'part02/19-ecommerce-order-fulfillment.md',
+    'part02/19-marketing-pricing-system.md',
+    'part02/20-ecommerce-discovery-checkout.md',
   ];
 
   for (const file of activeFiles) {
@@ -145,15 +142,19 @@ test('hot-inventory answer establishes authoritative reservations before promise
   assert.ok(!answer.includes('采用**Redis原子操作+异步同步DB**'));
 });
 
-test('search recovery belongs to chapter 18 and transaction ADR links back to it', () => {
-  const discovery = read('part02/18-ecommerce-discovery-checkout.md');
-  const order = read('part02/19-ecommerce-order-fulfillment.md');
+test('search recovery belongs to chapter 21 and transaction ADR links back to it', () => {
+  const discovery = read('part02/20-ecommerce-discovery-checkout.md');
+  const order = read('part01/06-order-system-cross-domain-transaction-orchestration.md');
 
   assert.ok(discovery.includes('<a id="搜索读链路的故障矩阵"></a>'));
   assert.ok(discovery.includes('| 重建索引失败 |'));
   assert.ok(!order.includes('| 重建索引失败 |'));
-  assert.ok(order.includes('18-ecommerce-discovery-checkout.md#搜索读链路的故障矩阵'));
-  assert.match(order, /^### 19\.\d+\.\d+ ADR-02：订单保存不可变交易快照$/m);
+  assert.ok(order.includes('20-ecommerce-discovery-checkout.md#搜索读链路的故障矩阵'));
+  const snapshotDecision = order.split('<a id="1683-adr-02订单保存不可变交易快照"></a>')[1]
+    .split('<a id=')[0];
+  assert.match(snapshotDecision, /\*\*最终决策\*\*：订单本地事务保存/);
+  assert.match(snapshotDecision, /\*\*主动牺牲的能力\*\*/);
+  assert.match(snapshotDecision, /\*\*重新评估条件\*\*/);
   assert.ok(order.includes('<a id="1683-adr-02订单保存不可变交易快照"></a>'));
   assert.ok(!order.includes('**坚决不选 2PC / XA**'));
   assert.ok(!order.includes('**只有金融级资管'));

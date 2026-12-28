@@ -808,7 +808,7 @@ Confirm 和 Release 的服务层都需在返回前确认结果事务已提交。
 
 ### 5.5.3 Relay 与消费者：投递和入账分别证明
 
-Outbox 将本地业务结果与待发意图一起提交，解决本地提交后没有可靠事件入口的问题；重复投递和消费仍需独立处理。AWS 中文事务发件箱资料用于核对这条责任边界。[[9]](#ref-9) 本案例进一步将消费者入账与 Outbox 完成标记放入同事务，它不是 MQ 自动提供的保证。
+Outbox / Inbox 的概念、发送与消费事务边界，以及独立账本的完整案例统一见[第 9 章通用方法](09-reliable-async-processing.md#async-methods)与[库存事件与账本](09-reliable-async-processing.md#async-inventory-ledger)。AWS 中文事务发件箱资料用于核对本地交接边界。[[9]](#ref-9) 本节保留本库存实现的可执行样例：Document、Outbox、Ledger 与 Balance 同分片，消费者在数量事务中同时入账和关闭原 Outbox，使用唯一流水与 CAS 保护，不额外复制一份通用 Inbox 教程。
 
 Relay 先短事务领取到期事件，提交领取后才调用 MQ，不持数据库锁等待网络。发送前按原 event_id 查询 Ledger，若已入账且内容一致，只补查账关单；不存在才发布原 payload。终态事件还检查原 RESERVE 入账依赖，缺失时等待前置恢复而不是生成另一条预占事件。
 
