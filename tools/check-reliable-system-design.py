@@ -14,31 +14,31 @@ BOOK_RELATIVE_ROOT = Path("books/reliable-system-design")
 SOURCE_RELATIVE_ROOT = BOOK_RELATIVE_ROOT / "src"
 EXPECTED_CHAPTERS = tuple(range(1, 21))
 CHAPTER_SPEC = {
-    1: ('part01/01-system-design-guide-methodology.md', 33000, 50000),
-    2: ('part01/02-coding-principles-design-patterns.md', 20000, 50000),
-    3: ('part01/03-production-resilience-safeguards.md', 20000, 50000),
-    4: ('part01/04-data-modeling-evolution.md', 20000, 50000),
-    5: ('part01/05-inventory-system-reliable-write-invariants.md', 20000, 50000),
-    6: ('part01/06-order-system-cross-domain-transaction-orchestration.md', 40000, 50000),
-    7: ('part01/07-long-lifecycle-business-process.md', 30000, 50000),
-    8: ('part01/08-task-scheduling-reliable-execution.md', 20000, 50000),
-    9: ('part01/09-reliable-async-processing.md', 20000, 50000),
-    10: ('part01/10-product-detail-cache-system.md', 20000, 50000),
+    1: ('chapters/01-system-design-guide-methodology.md', 33000, 50000),
+    2: ('chapters/02-coding-principles-design-patterns.md', 20000, 50000),
+    3: ('chapters/03-production-resilience-safeguards.md', 20000, 50000),
+    4: ('chapters/04-data-modeling-evolution.md', 20000, 50000),
+    5: ('chapters/05-inventory-system-reliable-write-invariants.md', 20000, 50000),
+    6: ('chapters/06-order-system-cross-domain-transaction-orchestration.md', 40000, 50000),
+    7: ('chapters/07-long-lifecycle-business-process.md', 30000, 50000),
+    8: ('chapters/08-task-scheduling-reliable-execution.md', 20000, 50000),
+    9: ('chapters/09-reliable-async-processing.md', 20000, 50000),
+    10: ('chapters/10-product-detail-cache-system.md', 20000, 50000),
     # User-requested initial draft; see AGENTS.md section 10.7.
-    11: ('part01/11-short-link-system-design.md', 10000, 50000),
-    12: ('part01/12-data-flow-complex-read.md', 20000, 50000),
-    13: ('part01/13-near-real-time-statistics.md', 35000, 50000),
-    14: ('part01/14-high-concurrency-hotspot-governance.md', 25000, 50000),
-    15: ('part01/15-configuration-management.md', 20000, 50000),
-    16: ('part01/16-security-access-control-resource-isolation.md', 20000, 50000),
+    11: ('chapters/11-short-link-system-design.md', 10000, 50000),
+    12: ('chapters/12-data-flow-complex-read.md', 20000, 50000),
+    13: ('chapters/13-near-real-time-statistics.md', 35000, 50000),
+    14: ('chapters/14-high-concurrency-hotspot-governance.md', 25000, 50000),
+    15: ('chapters/15-configuration-management.md', 20000, 50000),
+    16: ('chapters/16-security-access-control-resource-isolation.md', 20000, 50000),
     # User-requested approximately 10,000-character Feed initial draft.
-    17: ('part01/17-feed-timeline-system.md', 10000, 50000),
-    18: ('part01/18-instant-messaging-system-design.md', 20000, 50000),
-    19: ('part02/19-marketing-pricing-system.md', 25000, 50000),
-    20: ('part02/20-ecommerce-discovery-checkout.md', 20000, 50000),
+    17: ('chapters/17-feed-timeline-system.md', 10000, 50000),
+    18: ('chapters/18-instant-messaging-system-design.md', 20000, 50000),
+    19: ('chapters/19-marketing-pricing-system.md', 25000, 50000),
+    20: ('chapters/20-ecommerce-discovery-checkout.md', 20000, 50000),
 }
 CHAPTER_LINK_RE = re.compile(
-    r"\[第\s*(\d+)\s*章[^\]]*\]\((part0[12]/[^)]+\.md)\)"
+    r"\[第\s*(\d+)\s*章[^\]]*\]\((chapters/[^/)]+\.md)\)"
 )
 CHAPTER_FILE_RE = re.compile(r"^(\d+)-[^/]+\.md$")
 H1_RE = re.compile(r"^#\s+(.+?)\s*$")
@@ -68,23 +68,24 @@ def parse_readme(markdown: str) -> Dict[int, str]:
 
 
 def discover_chapters(source_root: Path) -> Dict[int, Path]:
-    """Find numbered active chapter files under part01 and part02."""
+    """Find canonical chapters and reject stray or unnumbered chapter sources."""
 
     chapters: Dict[int, Path] = {}
-    for part_name in ("part01", "part02"):
-        part_root = source_root / part_name
-        if not part_root.is_dir():
+    chapter_root = source_root / "chapters"
+    for path in sorted(source_root.rglob("*.md")):
+        match = CHAPTER_FILE_RE.match(path.name)
+        if match is None:
+            if chapter_root in path.parents:
+                raise ValueError(f"章节文件必须使用编号文件名：{path}")
             continue
-        for path in sorted(part_root.glob("*.md")):
-            match = CHAPTER_FILE_RE.match(path.name)
-            if match is None:
-                continue
-            number = int(match.group(1))
-            if number in chapters:
-                raise ValueError(
-                    f"章节文件编号重复：{chapters[number]} 与 {path} 都是第 {number} 章"
-                )
-            chapters[number] = path
+        if path.parent != chapter_root:
+            raise ValueError(f"活动章节必须直接位于 chapters/：{path}")
+        number = int(match.group(1))
+        if number in chapters:
+            raise ValueError(
+                f"章节文件编号重复：{chapters[number]} 与 {path} 都是第 {number} 章"
+            )
+        chapters[number] = path
     return chapters
 
 

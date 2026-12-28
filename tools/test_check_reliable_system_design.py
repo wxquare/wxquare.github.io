@@ -26,7 +26,7 @@ class SystemDesignPrimerCheckerTest(unittest.TestCase):
 
     def test_new_security_chapter_and_current_commerce_references(self):
         self.assertEqual(MODULE.CHAPTER_SPEC[16],
-                         ('part01/16-security-access-control-resource-isolation.md', 20000, 50000))
+                         ('chapters/16-security-access-control-resource-isolation.md', 20000, 50000))
         for text in ('第 22 章商品发现', '第 6 章订单履约'):
             self.assertFalse(any('旧章节结构' in warning for warning in
                                  MODULE._chapter_warnings(Path('example.md'), text)))
@@ -34,7 +34,7 @@ class SystemDesignPrimerCheckerTest(unittest.TestCase):
                             MODULE._chapter_warnings(Path('example.md'), '第三部分实战')))
 
     def test_missing_opening_or_fence_language_is_a_cli_error(self):
-        relative = "part01/01-example.md"
+        relative = "chapters/01-example.md"
         with tempfile.TemporaryDirectory() as tmp, patch.object(MODULE, "EXPECTED_CHAPTERS", (1,)), patch.dict(
                 MODULE.CHAPTER_SPEC, {1: (relative, 100, 2000)}):
             root = Path(tmp)
@@ -96,7 +96,7 @@ class SystemDesignPrimerCheckerTest(unittest.TestCase):
             self.assertTrue(any(expected in warning for warning in warnings), expected)
 
     def test_margin_remains_cli_warning_at_499_and_not_500(self):
-        relative = "part01/01-example.md"
+        relative = "chapters/01-example.md"
         with tempfile.TemporaryDirectory() as tmp, patch.object(MODULE, "EXPECTED_CHAPTERS", (1,)), patch.dict(
                 MODULE.CHAPTER_SPEC, {1: (relative, 100, 1000)}):
             root = Path(tmp)
@@ -122,24 +122,24 @@ class SystemDesignPrimerCheckerTest(unittest.TestCase):
     def test_parse_navigation_and_match_chapter_paths(self):
         summary = """# System Design Primer
 
-- [第 1 章 方法论](part01/01-method.md)
-- [第 13 章 营销与计价系统](part02/13-marketing-pricing-system.md)
-- [第 14 章 商品发现](part02/14-discovery.md)
-- [第 15 章 订单与履约](part02/15-fulfillment.md)
+- [第 1 章 方法论](chapters/01-method.md)
+- [第 13 章 营销与计价系统](chapters/13-marketing-pricing-system.md)
+- [第 14 章 商品发现](chapters/14-discovery.md)
+- [第 15 章 订单与履约](chapters/15-fulfillment.md)
 """
-        readme = """| [第 1 章](part01/01-method.md) | 方法论 |
-| [第 13 章](part02/13-marketing-pricing-system.md) | 营销与计价 |
-| [第 14 章](part02/14-discovery.md) | 商品发现 |
-| [第 15 章](part02/15-fulfillment.md) | 订单与履约 |
+        readme = """| [第 1 章](chapters/01-method.md) | 方法论 |
+| [第 13 章](chapters/13-marketing-pricing-system.md) | 营销与计价 |
+| [第 14 章](chapters/14-discovery.md) | 商品发现 |
+| [第 15 章](chapters/15-fulfillment.md) | 订单与履约 |
 """
 
         self.assertEqual(
             MODULE.parse_summary(summary),
             {
-                1: "part01/01-method.md",
-                13: "part02/13-marketing-pricing-system.md",
-                14: "part02/14-discovery.md",
-                15: "part02/15-fulfillment.md",
+                1: "chapters/01-method.md",
+                13: "chapters/13-marketing-pricing-system.md",
+                14: "chapters/14-discovery.md",
+                15: "chapters/15-fulfillment.md",
             },
         )
         self.assertEqual(MODULE.parse_readme(readme), MODULE.parse_summary(summary))
@@ -156,6 +156,24 @@ class SystemDesignPrimerCheckerTest(unittest.TestCase):
 
         self.assertTrue(any("一级标题" in error for error in errors))
         self.assertTrue(any("二级标题" in error for error in errors))
+
+    def test_chapter_discovery_rejects_stray_sources_instead_of_ignoring_them(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp)
+            chapter = source / "chapters/01-example.md"
+            chapter.parent.mkdir()
+            chapter.write_text("# 第 1 章 示例", encoding="utf-8")
+            (source / "README.md").write_text("# 入口", encoding="utf-8")
+            self.assertEqual(MODULE.discover_chapters(source), {1: chapter})
+            for stray in ("part01/02-old.md", "chapters/nested/02-extra.md",
+                          "chapters/draft.md", "02-extra.md", "chapters/01-duplicate.md"):
+                with self.subTest(stray=stray):
+                    path = source / stray
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_text("# 示例", encoding="utf-8")
+                    with self.assertRaises(ValueError):
+                        MODULE.discover_chapters(source)
+                    path.unlink()
 
     def test_h3_limits_at_six_seven_eight_and_nine(self):
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -258,12 +276,12 @@ class SystemDesignPrimerCheckerTest(unittest.TestCase):
         self.assertEqual(MODULE._length_limits(1), (33_000, 50_000))
         for number in (14, 19):
             self.assertEqual(MODULE._length_limits(number), (25_000, 50_000))
-        self.assertEqual(MODULE.CHAPTER_SPEC[9][0], 'part01/09-reliable-async-processing.md')
-        self.assertEqual(MODULE.CHAPTER_SPEC[11][0], 'part01/11-short-link-system-design.md')
-        self.assertEqual(MODULE.CHAPTER_SPEC[15][0], 'part01/15-configuration-management.md')
-        self.assertEqual(MODULE.CHAPTER_SPEC[17][0], 'part01/17-feed-timeline-system.md')
-        self.assertEqual(MODULE.CHAPTER_SPEC[18][0], 'part01/18-instant-messaging-system-design.md')
-        self.assertEqual(MODULE.CHAPTER_SPEC[6][0], 'part01/06-order-system-cross-domain-transaction-orchestration.md')
+        self.assertEqual(MODULE.CHAPTER_SPEC[9][0], 'chapters/09-reliable-async-processing.md')
+        self.assertEqual(MODULE.CHAPTER_SPEC[11][0], 'chapters/11-short-link-system-design.md')
+        self.assertEqual(MODULE.CHAPTER_SPEC[15][0], 'chapters/15-configuration-management.md')
+        self.assertEqual(MODULE.CHAPTER_SPEC[17][0], 'chapters/17-feed-timeline-system.md')
+        self.assertEqual(MODULE.CHAPTER_SPEC[18][0], 'chapters/18-instant-messaging-system-design.md')
+        self.assertEqual(MODULE.CHAPTER_SPEC[6][0], 'chapters/06-order-system-cross-domain-transaction-orchestration.md')
         self.assertEqual(MODULE._length_limits(22), (None, None))
         self.assertNotIn(22, MODULE.CHAPTER_SPEC)
 

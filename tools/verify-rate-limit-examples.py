@@ -13,7 +13,7 @@ import time
 
 
 ROOT = Path(__file__).resolve().parents[1]
-CHAPTER = ROOT / "books/reliable-system-design/src/part01/14-high-concurrency-hotspot-governance.md"
+CHAPTER = ROOT / "books/reliable-system-design/src/chapters/14-high-concurrency-hotspot-governance.md"
 SPEC = importlib.util.spec_from_file_location("book_checker", ROOT / "tools/check-reliable-system-design.py")
 CHECKER = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(CHECKER)

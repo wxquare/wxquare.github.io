@@ -87,7 +87,7 @@ test('pre-commit check does not apply blog Front Matter rules to mdBook Markdown
     runGit(tempRoot, ['init', '-q']);
     const stagedBook = path.join(
       tempRoot,
-      'books/reliable-system-design/src/part01/01-test.md'
+      'books/reliable-system-design/src/chapters/01-test.md'
     );
     fs.mkdirSync(path.dirname(stagedBook), { recursive: true });
     fs.writeFileSync(stagedBook, '# 第 1 章\n\n## 1.1 测试\n');

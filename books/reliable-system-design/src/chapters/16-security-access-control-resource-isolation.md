@@ -576,7 +576,7 @@ NIST SP 800-92 将日志基础设施和组织层面的日志管理流程作为�
 
 这些判断适用于多租户后台、协作空间、客服平台和异步数据处理，不直接覆盖恶意代码沙箱或密码学证明。主体信任、数据敏感度、执行位置、撤销目标或外部交付渠道变化时，应重新评估 ADR。模型和部署可以演进，权威事实、责任边界和证据链应保持清晰，否则只是把越权路径搬到更昂贵的基础设施。
 
-本章与相邻章节的分工是：对象身份与字段主导权见[第 4 章](04-data-modeling-evolution.md)，幂等与事务不变量见[第 5 章](05-inventory-system-reliable-write-invariants.md)，跨域未知结果与补偿见[第 6 章](06-order-system-cross-domain-transaction-orchestration.md)，流程与人工节点见[第 7 章](07-long-lifecycle-business-process.md)，执行租约与检查点见[第 8 章](08-task-scheduling-reliable-execution.md)，投影传播与重建见[第 12 章](12-data-flow-complex-read.md)，容量隔离见[第 14 章](14-high-concurrency-hotspot-governance.md)，策略与秘密配置的受控发布见[第 15 章](15-configuration-management.md)。电商业务事实从[第 1 章](../part01/01-system-design-guide-methodology.md)展开；这里定义访问边界，不重复交易协议。
+本章与相邻章节的分工是：对象身份与字段主导权见[第 4 章](04-data-modeling-evolution.md)，幂等与事务不变量见[第 5 章](05-inventory-system-reliable-write-invariants.md)，跨域未知结果与补偿见[第 6 章](06-order-system-cross-domain-transaction-orchestration.md)，流程与人工节点见[第 7 章](07-long-lifecycle-business-process.md)，执行租约与检查点见[第 8 章](08-task-scheduling-reliable-execution.md)，投影传播与重建见[第 12 章](12-data-flow-complex-read.md)，容量隔离见[第 14 章](14-high-concurrency-hotspot-governance.md)，策略与秘密配置的受控发布见[第 15 章](15-configuration-management.md)。电商业务事实从[第 1 章](01-system-design-guide-methodology.md)展开；这里定义访问边界，不重复交易协议。
 
 <a id="136-参考资料"></a>
 <a id="156-参考资料"></a>

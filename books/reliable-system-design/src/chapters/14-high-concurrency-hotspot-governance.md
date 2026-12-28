@@ -227,7 +227,7 @@ read_public(key, expected_version):
 
 假设公开详情每秒十万次读取，命中率为百分之九十九点九，平均回源约每秒一百次；全部缓存变冷时，未保护的回源会趋近十万次。这是本章算例，实际还要计刷新和重试。应直接压测冷缓存、批量失效与共享缓存断连，证明源站上限保持有效，而不是只报告正常命中率。
 
-秒杀服务到订单服务的接口是本章的稳定接缝。订单服务内部可以使用工作流、事务消息或本地事务加恢复任务，只要持久受理与查询契约保持成立，入口就不应随之改成直接读写下游表。库存预占详见[第 5 章](05-inventory-system-reliable-write-invariants.md)，营销与价格承诺详见[第 19 章](../part02/19-marketing-pricing-system.md)，订单、支付和补偿详见[第 6 章](06-order-system-cross-domain-transaction-orchestration.md)。本章的[设计约束、方案选型与核心指标](#seckill-constraints)与[完整链路、故障恢复与验证](#seckill-verification)分别给出容量判断和验收路径。
+秒杀服务到订单服务的接口是本章的稳定接缝。订单服务内部可以使用工作流、事务消息或本地事务加恢复任务，只要持久受理与查询契约保持成立，入口就不应随之改成直接读写下游表。库存预占详见[第 5 章](05-inventory-system-reliable-write-invariants.md)，营销与价格承诺详见[第 19 章](19-marketing-pricing-system.md)，订单、支付和补偿详见[第 6 章](06-order-system-cross-domain-transaction-orchestration.md)。本章的[设计约束、方案选型与核心指标](#seckill-constraints)与[完整链路、故障恢复与验证](#seckill-verification)分别给出容量判断和验收路径。
 
 <a id="1122-稳定身份参数摘要与世代隔离"></a>
 <a id="1322-稳定身份参数摘要与世代隔离"></a>

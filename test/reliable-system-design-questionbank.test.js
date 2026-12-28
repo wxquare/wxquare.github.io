@@ -57,7 +57,8 @@ test('archived system-design bank retains every legacy question ID', () => {
   const questionBank = readArchive('system-design-questionbank.md');
 
   assert.doesNotMatch(summary, /# 第四部分：系统设计题库/);
-  assert.match(summary, /# 第二部分：电商系统设计实战/);
+  assert.match(summary, /第 19 章 营销与计价系统/);
+  assert.doesNotMatch(summary, /^# 第[一二三四]部分/m);
 
   const coverageIndex = questionBank
     .split('## 历史详细参考材料', 1)[0]
@@ -99,10 +100,8 @@ test('active chapters no longer depend on archived question banks', () => {
   const activeFiles = [
     'README.md',
     'SUMMARY.md',
-    ...fs.readdirSync(path.join(bookRoot, 'part01'))
-      .filter((file) => file.endsWith('.md')).map((file) => `part01/${file}`),
-    'part02/19-marketing-pricing-system.md',
-    'part02/20-ecommerce-discovery-checkout.md',
+    ...fs.readdirSync(path.join(bookRoot, 'chapters'))
+      .filter((file) => file.endsWith('.md')).map((file) => `chapters/${file}`),
   ];
 
   for (const file of activeFiles) {
@@ -142,9 +141,9 @@ test('hot-inventory answer establishes authoritative reservations before promise
   assert.ok(!answer.includes('采用**Redis原子操作+异步同步DB**'));
 });
 
-test('search recovery belongs to chapter 21 and transaction ADR links back to it', () => {
-  const discovery = read('part02/20-ecommerce-discovery-checkout.md');
-  const order = read('part01/06-order-system-cross-domain-transaction-orchestration.md');
+test('search recovery belongs to chapter 20 and transaction ADR links back to it', () => {
+  const discovery = read('chapters/20-ecommerce-discovery-checkout.md');
+  const order = read('chapters/06-order-system-cross-domain-transaction-orchestration.md');
 
   assert.ok(discovery.includes('<a id="搜索读链路的故障矩阵"></a>'));
   assert.ok(discovery.includes('| 重建索引失败 |'));
