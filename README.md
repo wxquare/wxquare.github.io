@@ -12,7 +12,7 @@
 | [AGENTS.md](./AGENTS.md) | 仓库内 Agent 内容开发、维护边界与人机协作规范 |
 | [文章审查与质量评分标准](./docs/review-checklist.md) | Review checklist、发布门槛、六维评分与统一评审报告 |
 | [CONTRIBUTING.md](./CONTRIBUTING.md) | 开源贡献流程与改动边界 |
-| [可靠系统设计与电商架构](./books/reliable-system-design/src/README.md) | 面向中高级工程师的系统设计、电商架构与可靠性实战 |
+| [系统设计方法与案例分析](./books/reliable-system-design/src/README.md) | 系统设计方法、业务建模、架构取舍与案例分析 |
 
 ## 精选内容
 
@@ -151,7 +151,7 @@ public/
 │   │   └── index.md
 ├── books/
 │   ├── ai-book/                 # AI Engineering：大模型与智能体系统工程
-│   └── reliable-system-design/  # 系统设计与架构专题
+│   └── reliable-system-design/  # 系统设计方法与案例分析
 ├── scripts/                     # 共用构建、校验与预处理脚本
 ├── docs/                        # 规划、设计与过程文档
 ├── _config.yml                  # Hexo 配置

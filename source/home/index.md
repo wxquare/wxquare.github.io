@@ -36,11 +36,11 @@ wxquare 的技术知识库，聚焦可靠系统设计、复杂业务架构与 AI
 
 ## 持续编写的书稿
 
-### [《可靠系统设计与电商架构》](/reliable-system-design/)
+### [《系统设计方法与案例分析》](/reliable-system-design/)
 
-**System Design: Reliable Systems and E-Commerce Architecture**
+**System Design Methods and Case Studies**
 
-面向中高级工程师、技术负责人和架构师的系统设计实践书。从问题定义、架构设计到生产治理，覆盖可靠性、一致性、长流程，以及商品、库存、营销、计价、交易和履约等电商核心系统。
+面向中高级工程师、技术负责人和架构师。从问题定义、业务建模和架构决策出发，以库存、订单、缓存、搜索、秒杀、Feed 与即时通讯等案例，分析一致性、可靠性、性能与生产治理中的设计取舍。
 
 [开始阅读 →](/reliable-system-design/)
 
