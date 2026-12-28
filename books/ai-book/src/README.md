@@ -10,7 +10,7 @@
 
 本书按“**大模型原理与算法 → 大模型基础设施 → Agent 系统工程 → Agent 应用与实战 → 前沿研究与工程展望**”五部分展开。主线不是“学一堆工具名”，而是先理解模型能力如何形成，再理解模型如何被训练、部署、评估和治理，之后把模型放进可约束、可验证的应用与 Agent 运行环境，最后用真实案例和研究专题判断下一步能力边界。
 
-```mermaid
+```mermaid skip-check: this reader navigation diagram is rendered as Mermaid and is outside the executable snippet checker
 flowchart LR
     A["第一部分：大模型算法<br/>原理 / 训练 / 推理 / 能力"] --> B["第二部分：大模型 Infra<br/>训练 / 推理 / 数据 / 治理"]
     B --> C["第三部分：Agent 工程<br/>Prompt / Context / Runtime"]

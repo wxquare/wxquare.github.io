@@ -439,7 +439,7 @@ Python 参考实现的几个边界值得记住。一，每个配置的 SDK 服�
 
 工具全名为 `mcp__<server>__<tool>`，需按全名加入 `allowedTools`\[2\]\[3\]。下面是 0.3.219 类型下的最小写法，注意 `tool()` 的第三个参数是 zod 的 shape，不是完整 schema。
 
-``` ts
+```ts skip-check: illustrative TypeScript depends on external SDK packages and placeholder services, so it is not a standalone type-check target
 import { tool, createSdkMcpServer, query } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
 
@@ -717,7 +717,7 @@ hook 回调与 `canUseTool` 的签名是两条不同的路径，务必分清。`
 - `maxTurns` 与 `maxBudgetUsd`：官方文档说明两者默认都不限制 \[10\]，必须自己设。
 - `env`：TS 的 `env` 会**替换**整个子进程环境 \[源码\]\[6\]，所以通常要展开 `process.env`。
 
-``` ts
+```ts skip-check: illustrative TypeScript depends on external SDK packages and placeholder services, so it is not a standalone type-check target
 import { query } from "@anthropic-ai/claude-agent-sdk";
 
 const q = query({
@@ -766,7 +766,7 @@ for await (const m of q) {                      // 迭代到流结束，不要�
 - schema 保持简单（string、number、enum、object）。某个工具的 schema 无法转换时，在 0.3.286 之前整个服务器的工具列表会变空（CHANGELOG 0.3.286）。
 - 错误处理：官方说明未捕获异常会被转成错误结果、循环继续；要给 Claude 明确信息，捕获后返回 `isError: true` \[3\]。
 
-``` ts
+```ts skip-check: illustrative TypeScript depends on external SDK packages and placeholder services, so it is not a standalone type-check target
 import { tool, createSdkMcpServer } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
 
@@ -810,7 +810,7 @@ const shop = createSdkMcpServer({ name: "shop", version: "1.0.0", tools: [getOrd
 - 构造 `hooks` 对象时过滤值为 `undefined` 的事件：0.3.321 才修复"任一事件为 `undefined` 导致全部 hook 丢失"（CHANGELOG）。
 - 回调内部自己限时。Stop、SubagentStop、SessionStart 回调超时在 0.3.273 前会被当成 hook 失败并丢弃其他 hook 的决定（CHANGELOG 0.3.273）。
 
-``` ts
+```ts skip-check: illustrative TypeScript depends on external SDK packages and placeholder services, so it is not a standalone type-check target
 import path from "node:path";
 import type { HookCallback, Options } from "@anthropic-ai/claude-agent-sdk";
 
@@ -855,7 +855,7 @@ const hooks = Object.fromEntries(
 - 必须处理 `signal`：0.3.281 之前 `close()` 之后回调仍会被调用（CHANGELOG 0.3.281）。
 - 流式输入是 `interrupt()`、`setModel()`、`setPermissionMode()` 的前提 \[7\]\[8\]。**由调用方代码决定何时结束输入流**：有后台子 agent 时，`result` 之后 CLI 可能还会回头调用 hooks 与回调，过早结束会在 0.3.284 之前触发 "Stream closed"（CHANGELOG 0.3.284）。
 
-``` ts
+```ts skip-check: illustrative TypeScript depends on external SDK packages and placeholder services, so it is not a standalone type-check target
 import { query } from "@anthropic-ai/claude-agent-sdk";
 import type { CanUseTool, PermissionResult, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 
@@ -914,7 +914,7 @@ const q = query({ prompt: inq.iterate(), options: { canUseTool, permissionMode: 
 - **上下文隔离**：子 agent 看不到父对话，唯一通道是 Agent 工具的 `prompt` 字符串；只有最终消息回到父上下文 \[12\]。
 - 环境变量 `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` 与 `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS` 显式设置。0.3.217 的 CHANGELOG 记深度"默认 1"（由 5 降下来），现行文档写"默认 3"，两者不一致 \[12\]；并发默认 20。
 
-``` ts
+```ts skip-check: illustrative TypeScript depends on external SDK packages and placeholder services, so it is not a standalone type-check target
 const options = {
   allowedTools: ["Read", "Grep", "Glob", "Agent"],
   agents: {
@@ -949,7 +949,7 @@ const options = {
 - **水平扩展**：长会话要按 `sessionId` 做一致性哈希固定到容器 \[6\]。
 - **版本锁定**：SDK 自带与其版本绑定的原生二进制 \[6\]，所以 `package.json` 里锁死 `0.3.219`，不要用 `^`。
 
-``` ts
+```ts skip-check: illustrative TypeScript depends on external SDK packages and placeholder services, so it is not a standalone type-check target
 import { startup } from "@anthropic-ai/claude-agent-sdk";
 
 const warm = await startup({ options: baseOptions, initializeTimeoutMs: 120_000 });
@@ -1240,7 +1240,7 @@ LangGraph.js 与 Python 版并行存在，定位同样是构建可控、有状�
 
 在独立的 Python 3.11 及以上环境安装 `langchain`、`langgraph` 的 1.x 版本，以及与所选模型对应的集成包。例如使用 Anthropic 模型适配时：
 
-```bash
+```bash skip-check: environment-specific commands are documented for readers and are not executed by the snippet checker
 python -m pip install "langchain>=1,<2" "langgraph>=1,<2" langchain-anthropic
 ```
 
@@ -2006,7 +2006,7 @@ PoC 的验收标准建议写成可观察的事实，而不是“看起来能用�
 
 以下命令仅用于复现本次调研的材料，请在各自独立的空目录中运行，不要在克隆目录内执行构建或安装。
 
-``` bash
+```bash skip-check: external package and repository commands are documented for readers and are not executed by the snippet checker
 # 解包要比较的两个版本（各放独立空目录）
 npm pack @anthropic-ai/claude-agent-sdk@0.3.219
 npm pack @anthropic-ai/claude-agent-sdk@0.3.322
