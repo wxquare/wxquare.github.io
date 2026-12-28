@@ -12,14 +12,14 @@ from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 BOOK_RELATIVE_ROOT = Path("books/reliable-system-design")
 SOURCE_RELATIVE_ROOT = BOOK_RELATIVE_ROOT / "src"
-EXPECTED_CHAPTERS = tuple(range(1, 20))
+EXPECTED_CHAPTERS = tuple(range(1, 19))
 CHAPTER_SPEC = {
     1: ('part01/01-system-design-guide-methodology.md', 20000, 50000),
     2: ('part01/02-coding-principles-design-patterns.md', 20000, 50000),
     3: ('part01/03-production-resilience-safeguards.md', 20000, 50000),
     4: ('part01/04-data-modeling-evolution.md', 20000, 50000),
     5: ('part01/05-reliable-write-invariants.md', 20000, 50000),
-    6: ('part01/06-cross-domain-transaction-orchestration.md', 20000, 50000),
+    6: ('part01/06-cross-domain-transaction-orchestration.md', 40000, 50000),
     7: ('part01/07-long-lifecycle-business-process.md', 20000, 50000),
     8: ('part01/08-task-scheduling-reliable-execution.md', 20000, 50000),
     9: ('part01/09-product-detail-cache-system.md', 20000, 50000),
@@ -32,7 +32,6 @@ CHAPTER_SPEC = {
     16: ('part02/16-product-center-supply-governance.md', 25000, 50000),
     17: ('part02/17-marketing-pricing-system.md', 25000, 50000),
     18: ('part02/18-ecommerce-discovery-checkout.md', 20000, 50000),
-    19: ('part02/19-ecommerce-order-fulfillment.md', 28000, 50000),
 }
 CHAPTER_LINK_RE = re.compile(
     r"\[第\s*(\d+)\s*章[^\]]*\]\((part0[12]/[^)]+\.md)\)"

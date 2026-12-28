@@ -11,7 +11,7 @@
 - [第 3 章 生产系统治理：可靠性保障、韧性设计与持续演进](part01/03-production-resilience-safeguards.md)
 - [第 4 章 数据建模与演进：字段归属、版本快照与兼容迁移](part01/04-data-modeling-evolution.md)
 - [第 5 章 库存系统设计：并发预占、流水记账与库存准确性](part01/05-reliable-write-invariants.md)
-- [第 6 章 跨域事务与副作用协调：部分成功、结果未知与补偿收敛](part01/06-cross-domain-transaction-orchestration.md)
+- [第 6 章 订单系统设计：从跨域协作到订单状态收敛](part01/06-cross-domain-transaction-orchestration.md)
 - [第 7 章 长生命周期业务流程：状态迁移、持久化等待与规则演进](part01/07-long-lifecycle-business-process.md)
 - [第 8 章 任务调度与可靠执行：条件领取、租约隔离与检查点恢复](part01/08-task-scheduling-reliable-execution.md)
 - [第 9 章 商品详情缓存系统设计：从多级缓存到热点保护与一致性控制](part01/09-product-detail-cache-system.md)
@@ -29,7 +29,6 @@
 - [第 16 章 商品中心与供给治理：多源建模、审核发布与生命周期](part02/16-product-center-supply-governance.md)
 - [第 17 章 营销与计价系统：权益约束、价格承诺与资损控制](part02/17-marketing-pricing-system.md)
 - [第 18 章 商品发现与交易准备：搜索、详情、购物车与结算](part02/18-ecommerce-discovery-checkout.md)
-- [第 19 章 订单与履约全生命周期：创单、支付、交付与售后](part02/19-ecommerce-order-fulfillment.md)
 
 ---
 

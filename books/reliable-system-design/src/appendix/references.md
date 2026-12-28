@@ -101,10 +101,10 @@
 | 17／ADR-01 | [17.1.4 营销与计价边界](../part02/17-marketing-pricing-system.md#1414-设计目标与-adr-01) | 规则自治与跨域报价协作成本 |
 | 17／ADR-02 | [17.3.5 价格快照](../part02/17-marketing-pricing-system.md#1451-adr-02快照传递而不是重复重算) | 逐阶段重算、客户端金额、服务端快照传递 |
 | 18／搜索 ADR | [18.5.2 索引与受控 Hydrate](../part02/18-ecommerce-discovery-checkout.md#search-read-adr) | 全实时、全索引、异步骨架加动态校验 |
-| 19／ADR-00 | [19.5.1 支付三级模型](../part02/19-ecommerce-order-fulfillment.md#1681-adr-00支付采用支付意图支付尝试渠道交易三级模型) | 订单绑渠道流水、单表支付、意图与尝试分层 |
-| 19／ADR-01 | [19.5.2 订单与资源协作](../part02/19-ecommerce-order-fulfillment.md#1682-adr-01采用结算凭证--订单本地事务--异步补偿) | 在参与方协议限制下比较 XA、Saga、TCC |
-| 19／ADR-02 | [19.5.3 不可变交易快照](../part02/19-ecommerce-order-fulfillment.md#1683-adr-02订单保存不可变交易快照) | 当前引用、外部快照引用、本地必要快照 |
-| 19／ADR-03 | [19.5.4 订单主状态所有权](../part02/19-ecommerce-order-fulfillment.md#1684-adr-03状态机由订单域拥有支付与履约通过标准事实事件驱动) | 领域事实输入与外部直接改写主状态 |
+| 6／ADR-00 | [6.4.2 支付三级模型](../part01/06-cross-domain-transaction-orchestration.md#1681-adr-00支付采用支付意图支付尝试渠道交易三级模型) | 订单绑渠道流水、单表支付、意图与尝试分层 |
+| 6／ADR-01 | [6.5.5 订单与资源协作](../part01/06-cross-domain-transaction-orchestration.md#1682-adr-01采用结算凭证--订单本地事务--异步补偿) | 在参与方协议限制下比较 XA、Saga、TCC |
+| 6／ADR-02 | [6.4.1 不可变交易快照](../part01/06-cross-domain-transaction-orchestration.md#1683-adr-02订单保存不可变交易快照) | 当前引用、外部快照引用、本地必要快照 |
+| 6／ADR-03 | [6.4.4 订单主状态所有权](../part01/06-cross-domain-transaction-orchestration.md#1684-adr-03状态机由订单域拥有支付与履约通过标准事实事件驱动) | 领域事实输入与外部直接改写主状态 |
 
 <a id="故障与练习案例定位"></a>
 ### 故障与练习案例
@@ -117,7 +117,7 @@
 | 支付已成功、订单未更新；慢依赖恢复 | [第 3 章 3.5](../part01/03-production-resilience-safeguards.md#37-完整案例依赖变慢后的恢复) | 支付权威、消费事务、未知结果与净清积压能力 |
 | 并发编辑与发布快照 | [第 4 章 4.4–4.5](../part01/04-data-modeling-evolution.md#47-完整案例异构对象的编辑发布) | 候选基线、发布意图、快照引用和清理窗口 |
 | 并发预占与重复执行 | [第 5 章 5.5](../part01/05-reliable-write-invariants.md#inventory-implementation) | 幂等身份、余额守卫、流水和互斥终态 |
-| 创单部分成功与补偿 | [第 6 章 6.4–6.5](../part01/06-cross-domain-transaction-orchestration.md#66-完整案例创单正常与失败链路) | 已执行步骤、原命令身份、取消裁决和查单 |
+| 创单部分成功与补偿 | [第 6 章 6.4–6.5](../part01/06-cross-domain-transaction-orchestration.md#164-完整案例故障恢复与对账) | 已执行步骤、原命令身份、取消裁决和查单 |
 | 审核驳回后重提、迟到回调 | [第 7 章 7.4–7.5](../part01/07-long-lifecycle-business-process.md#76-完整案例审核驳回与重提) | 业务轮次、规则版本和当前状态 |
 | 重叠导入轮次、租约过期、局部重试 | [第 8 章 8.4–8.5](../part01/08-task-scheduling-reliable-execution.md#86-完整案例批量导入与局部恢复) | 当前授权轮次、目标隔离、检查点和旧轮报告 |
 | 店铺冻结与商品事件乱序 | [第 10 章 10.2、10.4–10.5](../part01/10-data-flow-complex-read.md#93-数据准备传播版本与进度水位) | 各来源版本、删除规则与重建截点 |
@@ -127,7 +127,7 @@
 | 库存的日期与供应商扩展 | [第 5 章 5.5.6](../part01/05-reliable-write-invariants.md#inventory-extensions) | 日期集合、外部资源与数量库存的假设差异及新增协议 |
 | 结算到部分退款 | [第 17 章 17.4](../part02/17-marketing-pricing-system.md#146-完整案例结算到部分退款) | 成交快照、分摊、权益恢复及在途状态 |
 | 发现商品到提交结算 | [第 18 章 18.4](../part02/18-ecommerce-discovery-checkout.md#156-完整案例发现商品到提交结算) | 展示值、报价凭证、逐份资源绑定 |
-| 创单、支付、履约与售后 | [第 19 章 19.4](../part02/19-ecommerce-order-fulfillment.md#167-完整案例与故障对账治理) | 各域权威与迟到支付、部分履约、退款上限 |
+| 创单、支付、履约与售后 | [第 6 章 6.5](../part01/06-cross-domain-transaction-orchestration.md#167-完整案例与故障对账治理) | 各域权威与迟到支付、部分履约、退款上限 |
 
 ## 来源核验与维护
 
