@@ -1,0 +1,603 @@
+<!DOCTYPE HTML>
+<html lang="zh-CN" class="light sidebar-visible" dir="ltr">
+    <head>
+        <!-- Book generated using mdBook -->
+        <meta charset="UTF-8">
+        <title>第 17 章 Feed 流系统设计：推拉混合、连续分页与权限收敛 - System Design: Reliable Systems and E-Commerce Architecture</title>
+
+
+        <!-- Custom HTML head -->
+
+        <meta name="description" content="可靠系统设计与电商架构实践；覆盖系统设计方法论、生产可靠性、数据一致性、可靠异步处理、长流程治理与电商核心业务。">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="theme-color" content="#ffffff">
+
+        <link rel="icon" href="../favicon-de23e50b.svg">
+        <link rel="shortcut icon" href="../favicon-8114d1fc.png">
+        <link rel="stylesheet" href="../css/variables-8adf115d.css">
+        <link rel="stylesheet" href="../css/general-2459343d.css">
+        <link rel="stylesheet" href="../css/chrome-ae938929.css">
+        <link rel="stylesheet" href="../css/print-9e4910d8.css" media="print">
+
+        <!-- Fonts -->
+        <link rel="stylesheet" href="../fonts/fonts-9644e21d.css">
+
+        <!-- Highlight.js Stylesheets -->
+        <link rel="stylesheet" id="mdbook-highlight-css" href="../highlight-493f70e1.css">
+        <link rel="stylesheet" id="mdbook-tomorrow-night-css" href="../tomorrow-night-4c0ae647.css">
+        <link rel="stylesheet" id="mdbook-ayu-highlight-css" href="../ayu-highlight-3fdfc3ac.css">
+
+        <!-- Custom theme stylesheets -->
+
+
+        <!-- Provide site root and default themes to javascript -->
+        <script>
+            const path_to_root = "../";
+            const default_light_theme = "light";
+            const default_dark_theme = "navy";
+            window.path_to_searchindex_js = "../searchindex-c9dbb7c2.js";
+        </script>
+        <!-- Start loading toc.js asap -->
+        <script src="../toc-a345497f.js"></script>
+    </head>
+    <body>
+    <div id="mdbook-help-container">
+        <div id="mdbook-help-popup">
+            <h2 class="mdbook-help-title">Keyboard shortcuts</h2>
+            <div>
+                <p>Press <kbd>←</kbd> or <kbd>→</kbd> to navigate between chapters</p>
+                <p>Press <kbd>S</kbd> or <kbd>/</kbd> to search in the book</p>
+                <p>Press <kbd>?</kbd> to show this help</p>
+                <p>Press <kbd>Esc</kbd> to hide this help</p>
+            </div>
+        </div>
+    </div>
+    <div id="mdbook-body-container">
+        <!-- Work around some values being stored in localStorage wrapped in quotes -->
+        <script>
+            try {
+                let theme = localStorage.getItem('mdbook-theme');
+                let sidebar = localStorage.getItem('mdbook-sidebar');
+
+                if (theme.startsWith('"') && theme.endsWith('"')) {
+                    localStorage.setItem('mdbook-theme', theme.slice(1, theme.length - 1));
+                }
+
+                if (sidebar.startsWith('"') && sidebar.endsWith('"')) {
+                    localStorage.setItem('mdbook-sidebar', sidebar.slice(1, sidebar.length - 1));
+                }
+            } catch (e) { }
+        </script>
+
+        <!-- Set the theme before any content is loaded, prevents flash -->
+        <script>
+            const default_theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? default_dark_theme : default_light_theme;
+            let theme;
+            try { theme = localStorage.getItem('mdbook-theme'); } catch(e) { }
+            if (theme === null || theme === undefined) { theme = default_theme; }
+            const html = document.documentElement;
+            html.classList.remove('light')
+            html.classList.add(theme);
+            html.classList.add("js");
+        </script>
+
+        <input type="checkbox" id="mdbook-sidebar-toggle-anchor" class="hidden">
+
+        <!-- Hide / unhide sidebar before it is displayed -->
+        <script>
+            let sidebar = null;
+            const sidebar_toggle = document.getElementById("mdbook-sidebar-toggle-anchor");
+            if (document.body.clientWidth >= 1080) {
+                try { sidebar = localStorage.getItem('mdbook-sidebar'); } catch(e) { }
+                sidebar = sidebar || 'visible';
+            } else {
+                sidebar = 'hidden';
+                sidebar_toggle.checked = false;
+            }
+            if (sidebar === 'visible') {
+                sidebar_toggle.checked = true;
+            } else {
+                html.classList.remove('sidebar-visible');
+            }
+        </script>
+
+        <nav id="mdbook-sidebar" class="sidebar" aria-label="Table of contents">
+            <!-- populated by js -->
+            <mdbook-sidebar-scrollbox class="sidebar-scrollbox"></mdbook-sidebar-scrollbox>
+            <noscript>
+                <iframe class="sidebar-iframe-outer" src="../toc.html"></iframe>
+            </noscript>
+            <div id="mdbook-sidebar-resize-handle" class="sidebar-resize-handle">
+                <div class="sidebar-resize-indicator"></div>
+            </div>
+        </nav>
+
+        <div id="mdbook-page-wrapper" class="page-wrapper">
+
+            <div class="page">
+                <div id="mdbook-menu-bar-hover-placeholder"></div>
+                <div id="mdbook-menu-bar" class="menu-bar sticky">
+                    <div class="left-buttons">
+                        <label id="mdbook-sidebar-toggle" class="icon-button" for="mdbook-sidebar-toggle-anchor" title="Toggle Table of Contents" aria-label="Toggle Table of Contents" aria-controls="mdbook-sidebar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M0 96C0 78.3 14.3 64 32 64H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32C14.3 128 0 113.7 0 96zM0 256c0-17.7 14.3-32 32-32H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32c-17.7 0-32-14.3-32-32zM448 416c0 17.7-14.3 32-32 32H32c-17.7 0-32-14.3-32-32s14.3-32 32-32H416c17.7 0 32 14.3 32 32z"/></svg></span>
+                        </label>
+                        <button id="mdbook-theme-toggle" class="icon-button" type="button" title="Change theme" aria-label="Change theme" aria-haspopup="true" aria-expanded="false" aria-controls="mdbook-theme-list">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M371.3 367.1c27.3-3.9 51.9-19.4 67.2-42.9L600.2 74.1c12.6-19.5 9.4-45.3-7.6-61.2S549.7-4.4 531.1 9.6L294.4 187.2c-24 18-38.2 46.1-38.4 76.1L371.3 367.1zm-19.6 25.4l-116-104.4C175.9 290.3 128 339.6 128 400c0 3.9 .2 7.8 .6 11.6c1.8 17.5-10.2 36.4-27.8 36.4H96c-17.7 0-32 14.3-32 32s14.3 32 32 32H240c61.9 0 112-50.1 112-112c0-2.5-.1-5-.2-7.5z"/></svg></span>
+                        </button>
+                        <ul id="mdbook-theme-list" class="theme-popup" aria-label="Themes" role="menu">
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-default_theme">Auto</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-light">Light</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-rust">Rust</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-coal">Coal</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-navy">Navy</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-ayu">Ayu</button></li>
+                        </ul>
+                        <button id="mdbook-search-toggle" class="icon-button" type="button" title="Search (`/`)" aria-label="Toggle Searchbar" aria-expanded="false" aria-keyshortcuts="/ s" aria-controls="mdbook-searchbar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M416 208c0 45.9-14.9 88.3-40 122.7L502.6 457.4c12.5 12.5 12.5 32.8 0 45.3s-32.8 12.5-45.3 0L330.7 376c-34.4 25.2-76.8 40-122.7 40C93.1 416 0 322.9 0 208S93.1 0 208 0S416 93.1 416 208zM208 352c79.5 0 144-64.5 144-144s-64.5-144-144-144S64 128.5 64 208s64.5 144 144 144z"/></svg></span>
+                        </button>
+                    </div>
+
+                    <h1 class="menu-title">System Design: Reliable Systems and E-Commerce Architecture</h1>
+
+                    <div class="right-buttons">
+                        <a href="../print.html" title="Print this book" aria-label="Print this book">
+                            <span class=fa-svg id="print-button"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M128 0C92.7 0 64 28.7 64 64v96h64V64H354.7L384 93.3V160h64V93.3c0-17-6.7-33.3-18.7-45.3L400 18.7C388 6.7 371.7 0 354.7 0H128zM384 352v32 64H128V384 368 352H384zm64 32h32c17.7 0 32-14.3 32-32V256c0-35.3-28.7-64-64-64H64c-35.3 0-64 28.7-64 64v96c0 17.7 14.3 32 32 32H64v64c0 35.3 28.7 64 64 64H384c35.3 0 64-28.7 64-64V384zm-16-88c-13.3 0-24-10.7-24-24s10.7-24 24-24s24 10.7 24 24s-10.7 24-24 24z"/></svg></span>
+                        </a>
+                        <a href="https://github.com/wxquare/wxquare.github.io" title="Git repository" aria-label="Git repository">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 496 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M165.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6zm-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3zm44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9zM244.8 8C106.1 8 0 113.3 0 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C428.2 457.8 496 362.9 496 252 496 113.3 383.5 8 244.8 8zM97.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1zm-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7zm32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1zm-11.4-14.7c-1.6 1-1.6 3.6 0 5.9 1.6 2.3 4.3 3.3 5.6 2.3 1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2z"/></svg></span>
+                        </a>
+
+                    </div>
+                </div>
+
+                <div id="mdbook-search-wrapper" class="hidden">
+                    <form id="mdbook-searchbar-outer" class="searchbar-outer">
+                        <div class="search-wrapper">
+                            <input type="search" id="mdbook-searchbar" name="searchbar" placeholder="Search this book ..." aria-controls="mdbook-searchresults-outer" aria-describedby="searchresults-header">
+                            <div class="spinner-wrapper">
+                                <span class=fa-svg id="fa-spin"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M304 48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zm0 416c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM48 304c26.5 0 48-21.5 48-48s-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48zm464-48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM142.9 437c18.7-18.7 18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zm0-294.2c18.7-18.7 18.7-49.1 0-67.9S93.7 56.2 75 75s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zM369.1 437c18.7 18.7 49.1 18.7 67.9 0s18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9z"/></svg></span>
+                            </div>
+                        </div>
+                    </form>
+                    <div id="mdbook-searchresults-outer" class="searchresults-outer hidden">
+                        <div id="mdbook-searchresults-header" class="searchresults-header"></div>
+                        <ul id="mdbook-searchresults">
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- Apply ARIA attributes after the sidebar and the sidebar toggle button are added to the DOM -->
+                <script>
+                    document.getElementById('mdbook-sidebar-toggle').setAttribute('aria-expanded', sidebar === 'visible');
+                    document.getElementById('mdbook-sidebar').setAttribute('aria-hidden', sidebar !== 'visible');
+                    Array.from(document.querySelectorAll('#mdbook-sidebar a')).forEach(function(link) {
+                        link.setAttribute('tabIndex', sidebar === 'visible' ? 0 : -1);
+                    });
+                </script>
+
+                <div id="mdbook-content" class="content">
+                    <main>
+                        <h1 id="第-17-章-feed-流系统设计推拉混合连续分页与权限收敛"><a class="header" href="#第-17-章-feed-流系统设计推拉混合连续分页与权限收敛">第 17 章 Feed 流系统设计：推拉混合、连续分页与权限收敛</a></h1>
+<blockquote>
+<p><strong>本章结论</strong>：帖子和关系是权威事实，作者时间线与用户收件箱是可以重建的读模型。普通作者写时推送，大 V 读时拉取，把写放大与读放大控制在各自预算内；归并之后仍要检查删除状态与最新权限。连续翻页必须同时定义排序身份、候选边界、迟到处理和会话寿命。候选快照固定顺序，却不能冻结授权，也不能证明尚未到达的帖子已经收齐。</p>
+</blockquote>
+<p>本章是按用户指定交付的约一万中文汉字初稿，保留完整目录与端到端案例。以下容量、批次、时间线和协议均为题设或明确标注的教学假设，没有进行生产性能实验。外部资料的实际回读范围见章末；推拉阈值、会话设计和恢复协议属于本书结合题设的场景推导。阅读时可先沿 16.4 走一遍故事，再回到数据模型与取舍。</p>
+<p><a id="161-问题边界容量约束与核心模型"></a></p>
+<h2 id="171-问题边界容量约束与核心模型"><a class="header" href="#171-问题边界容量约束与核心模型">17.1 问题边界、容量约束与核心模型</a></h2>
+<p><a id="1611-从关注-510-个作者理解时间线"></a></p>
+<h3 id="1711-从关注-510-个作者理解时间线"><a class="header" href="#1711-从关注-510-个作者理解时间线">17.1.1 从“关注 510 个作者”理解时间线</a></h3>
+<p>面试题设如下：社交平台有一亿注册用户、一千万日活，关注流峰值每秒二十万次读取，发帖峰值每秒五千条；每次返回二十条，按发布时间倒序。普通用户关注数百人，头部作者有一千万粉丝。普通帖子正常情况下五秒内可见，大 V 允许稍高延迟；需要支持删除、拉黑、私密权限和断线续读。</p>
+<p>把平台比作邮局，普通作者发布后，可以提前把一张帖子索引卡放进粉丝的信箱；大 V 的粉丝过多，逐个投递会形成巨大的突发任务，因此保留作者公告栏，等粉丝来取信时合并进去。信箱里的卡片只说明“这条帖子值得检查”，不代表其内容永久有效。作者删帖、双方拉黑或者账号转为私密后，投递完成的卡片也必须失效。</p>
+<p>贯穿案例的读者叫 U，关注普通作者 A1 至 A500，以及大 V V1 至 V10。U 是活跃读者，系统持续维护其收件箱；本章假设这五百位普通作者采用推模式，十位大 V 采用拉模式。这是为解释机制固定的策略集合，真实系统不能仅凭账号称谓决定路径。</p>
+<p>本章只实现关注流，不加入“猜你喜欢”、广告竞价或相关性排序。热门榜和推荐流可以复用候选管道，但其曝光规则和排序版本不同，不能把推荐结果混入本例后仍声称是严格的时间倒序关注流。</p>
+<p><a id="1612-读写规模粉丝分布与可见性目标"></a></p>
+<h3 id="1712-读写规模粉丝分布与可见性目标"><a class="header" href="#1712-读写规模粉丝分布与可见性目标">17.1.2 读写规模、粉丝分布与可见性目标</a></h3>
+<p>题设的二十万读请求乘以每页二十条，意味着峰值每秒返回四百万个帖子条目，不等于每秒四百万次数据库查询。系统需要批量获取索引、正文和权限，否则每条帖子单独访问下游会放大连接数和尾延迟。读峰与发帖峰之比约为四十，但这还不足以证明写扩散划算，因为每条帖子的接收人数不同。</p>
+<p>假设每条普通帖平均推给二百个活跃粉丝，且五千条发帖全部属于这一类，则逻辑收件箱写入达到每秒一百万条。若再假设一张索引卡原始载荷四十字节，原始载荷约每秒四十 MB；索引、协议、副本、日志和存储引擎放大另算。这个演算只展示写放大，不是硬件选型结论。千万粉丝作者一次全推则需要一千万次逻辑投递，必须单独预算。</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>维度</th><th>题设或教学约定</th><th>必须核对的边界</th></tr>
+</thead>
+<tbody>
+<tr><td>普通帖新鲜度</td><td>题设正常情况下五秒内可见</td><td>从提交到目标读路径可检索，百分位待产品明确</td></tr>
+<tr><td>大 V 新鲜度</td><td>题设允许更高延迟</td><td>必须另订 SLO，不能变成无限延迟</td></tr>
+<tr><td>发帖成功</td><td>本章定义为事实与待发布事件持久提交</td><td>不代表所有粉丝已经收到</td></tr>
+<tr><td>撤权成功</td><td>本章要求后续新授权裁决拒绝访问</td><td>已授权在途响应与已下载内容另行定义</td></tr>
+<tr><td>连续翻页</td><td>有效会话内接续同一候选序列</td><td>不承诺无期限保存或收齐迟到事件</td></tr>
+</tbody>
+</table>
+</div>
+<p><a id="1613-帖子关系作者时间线与用户收件箱"></a></p>
+<h3 id="1713-帖子关系作者时间线与用户收件箱"><a class="header" href="#1713-帖子关系作者时间线与用户收件箱">17.1.3 帖子、关系、作者时间线与用户收件箱</a></h3>
+<p>帖子服务保存正文、作者、发布时间、状态和内容版本；关系服务保存关注、审批与拉黑事实；时间线服务负责生成候选。TAO 论文的公开摘要说明其围绕社交图建立专用模型和固定查询接口，本章借此强调关系访问也应按查询方向建模，而不是临时对全库执行关联查询。它并未直接证明本章的推拉策略。<a href="#ref-1">[1]</a></p>
+<p>Zanzibar 论文摘要强调授权决定需要尊重用户操作的因果顺序与外部一致性。<a href="#ref-2">[2]</a> 本章据此把候选索引与授权裁决分开；具体撤权协议属于本场景推导，不把一个版本字段等同于论文实现。</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>对象</th><th>保存的内容</th><th>权威性与恢复方式</th></tr>
+</thead>
+<tbody>
+<tr><td>帖子记录</td><td>正文、作者、可见范围、删除状态、版本</td><td>权威事实，依赖事务与备份恢复</td></tr>
+<tr><td>关注与拉黑关系</td><td>方向、状态、审批、关系版本</td><td>权威事实，禁止从旧收件箱反推</td></tr>
+<tr><td>作者时间线</td><td>某作者的帖子 ID 与排序键</td><td>派生索引，可按帖子记录重建</td></tr>
+<tr><td>用户收件箱</td><td>已推给某读者的帖子 ID 与排序键</td><td>派生索引，可按关系与作者索引补建</td></tr>
+<tr><td>浏览会话</td><td>固定候选、扫描位置、有效期</td><td>临时读状态，丢失后明确要求刷新</td></tr>
+</tbody>
+</table>
+</div>
+<p>所有作者都有作者时间线，普通作者也不例外。它既用于个人主页，也为冷用户重建和推拉切换提供来源。用户收件箱存的是许多作者帖子的索引卡，不复制正文；同一帖子即使被投递给许多人，也只维护一份权威内容。</p>
+<p>“我关注的人”和“关注我的人”方向不同：读取关注流要前者，发布扇出要后者。私密账号下，关注申请与获批关系也必须区分，不能把申请记录当成阅读资格。关注批准能否查看历史帖子是产品规则，本章选择获批后可查看当前允许的近期历史。</p>
+<p><a id="1614-发布时间可见时间与排序不变量"></a></p>
+<h3 id="1714-发布时间可见时间与排序不变量"><a class="header" href="#1714-发布时间可见时间与排序不变量">17.1.4 发布时间、可见时间与排序不变量</a></h3>
+<p>排序键定义为不可变的 <code>(published_at, post_id)</code>，按两列倒序排列。发布时间由服务端在发布时确定，唯一帖子 ID 解决同一时间的并列；编辑正文不能把旧帖重新顶到顶部。雪花类 ID 可以提供身份和大致时间信息，但不能直接当作跨机器精确发布时间证明。对时钟误差的接受范围应写入产品语义。</p>
+<p>需要区分三个时间：事实何时提交、索引何时可查、这次会话何时收集到候选。一条十点发布的帖子，可能十点零三秒才进入收件箱。即使所有列表严格有序，这条迟到记录也可能落在用户已经越过的分页位置之前。排序正确与传播完整是两个独立条件。</p>
+<p>本章维护四项不变量：一个帖子身份在同一候选序列最多出现一次；扫描位置只能按该序列推进；高版本删除不能被旧发布事件覆盖；每次输出都要通过当时的授权裁决。快照可以让旧候选不移动，但帖子后来被删除时仍应过滤。若过滤预算耗尽，可返回短页，不能为了凑够二十条跳过权限检查。</p>
+<p>新关注可以启动近期回填，取关则先影响在线过滤，再异步清理旧候选。重新关注是否重新展示已看内容，应由新会话和曝光政策决定。不要同时使用“最新关注关系”和“历史上曾推送”作为互相冲突的资格依据。</p>
+<p><a id="1615-mysql-存储模型分片与反向关注索引"></a></p>
+<h3 id="1715-mysql-存储模型分片与反向关注索引"><a class="header" href="#1715-mysql-存储模型分片与反向关注索引">17.1.5 MySQL 存储模型、分片与反向关注索引</a></h3>
+<p>下面给出核心收件箱表的 MySQL 8.0 教学 DDL。它展示唯一身份与分页索引，不包含完整部署、迁移和分片路由；本章没有运行数据库行为测试，不能据此宣称满足题设吞吐。</p>
+<pre><code class="language-sql">CREATE TABLE user_inbox_feed (
+    user_id BIGINT UNSIGNED NOT NULL,
+    post_id BIGINT UNSIGNED NOT NULL,
+    author_id BIGINT UNSIGNED NOT NULL,
+    published_at DATETIME(3) NOT NULL,
+    post_version BIGINT UNSIGNED NOT NULL,
+    PRIMARY KEY (user_id, post_id),
+    KEY idx_user_cursor (user_id, published_at DESC, post_id DESC)
+) ENGINE=InnoDB;
+</code></pre>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>表或视图</th><th>身份及查询索引</th><th>分片与职责</th></tr>
+</thead>
+<tbody>
+<tr><td>posts</td><td>主键 post_id；保存 author_id、正文、状态、范围、版本</td><td>可按帖子 ID 路由，正文批量查询按分片分组</td></tr>
+<tr><td>author_timeline</td><td>作者、发布时间、帖子 ID；作者与帖子唯一</td><td>按作者及时间桶组织，避免跨正文分片查作者历史</td></tr>
+<tr><td>follows</td><td>主键 follower_id、followee_id；状态及关系版本</td><td>按关注者组织，读取 U 的关注集合</td></tr>
+<tr><td>followers</td><td>作者、粉丝桶、粉丝 ID</td><td>反向派生视图，为发布任务枚举接收者</td></tr>
+<tr><td>blocks</td><td>拉黑方、被拉黑方、状态、版本</td><td>权威关系加必要反向视图，支持双向规则</td></tr>
+<tr><td>outbox</td><td>事件 ID、帖子 ID、对象版本、事件类型</td><td>与帖子同事务边界，支持可靠重投</td></tr>
+</tbody>
+</table>
+</div>
+<p>按关注者分片后，在单片建立被关注者索引，并不能让“查询作者全部粉丝”自动变成单片查询。反向视图要有自己的更新、修复和版本协议；其迟到主要影响候选完整性，实时权限仍查权威关系。</p>
+<p>MySQL 可以作为持久底座，热时间线可放入 Redis 或其他有序存储；是否全用 MySQL 取决于分片规模、缓存命中、写放大和运维成本。不能仅凭一个总 QPS 否定所有关系数据库方案，也不能忽略百万级索引写入的复制压力。收件箱按活跃窗口和条数保留，超过窗口后的浏览必须转入明确的历史路径。</p>
+<p><a id="162-发布链路与推拉混合决策"></a></p>
+<h2 id="172-发布链路与推拉混合决策"><a class="header" href="#172-发布链路与推拉混合决策">17.2 发布链路与推拉混合决策</a></h2>
+<p><a id="1621-可靠发布帖子事务outbox-与事件投递"></a></p>
+<h3 id="1721-可靠发布帖子事务outbox-与事件投递"><a class="header" href="#1721-可靠发布帖子事务outbox-与事件投递">17.2.1 可靠发布：帖子事务、Outbox 与事件投递</a></h3>
+<p>用户提交正文时携带发布幂等键。服务端验证作者身份与写入资格，在同一事务内写帖子、幂等结果和 Outbox 事件；事务成功即返回固定帖子 ID。同键同内容重试返回同一结果，同键不同内容报告冲突。这样网络超时不会直接变成两条动态。</p>
+<p>Outbox 模式把业务更新与待发送消息放在一个本地事务中，再由独立中继投递；中继可能重复发送，因此消费者仍需幂等。<a href="#ref-3">[3]</a> 在本场景中，这解决“帖子落库却永远没有传播事件”的缺口，并不保证队列、收件箱和正文缓存原子更新。</p>
+<p>事件携带帖子身份、作者、不可变排序键、对象版本与策略代次。消费者更新作者时间线，再按策略创建扇出任务。中继只有获得可靠确认才推进进度；确认丢失时允许重复投递。数据库提交后中继长时间不可用，发帖事实仍存在，但新鲜度目标已经受损，应告警而不是向用户补报一次虚假的发布失败。</p>
+<pre class="mermaid">
+flowchart TB
+    P[发布请求与幂等键] --&gt; T[帖子与 Outbox 同事务]
+    T --&gt; Q[可靠事件队列]
+    Q --&gt; A[作者时间线]
+    Q --&gt; D{作者策略}
+    D --&gt;|普通作者| F[分桶扇出任务]
+    F --&gt; I[活跃读者收件箱]
+    D --&gt;|拉模式作者| C[作者时间线缓存]
+    F --&gt;|部分失败| R[检查点重试与对账]
+    R --&gt; F
+</pre>
+
+<p>队列按作者或帖子分区可以减少局部乱序，但删除、关系变化来自不同对象，不能假定所有事件天然全局有序。正确性依赖各对象版本和在线裁决，不依赖消费者碰巧按理想顺序收到消息。</p>
+<p><a id="1622-普通作者分桶扇出与幂等写入"></a></p>
+<h3 id="1722-普通作者分桶扇出与幂等写入"><a class="header" href="#1722-普通作者分桶扇出与幂等写入">17.2.2 普通作者：分桶扇出与幂等写入</a></h3>
+<p>普通作者 A12 发帖后，工作者从反向关注视图读取活跃粉丝，按桶和接收者分片拆分任务。教学假设每批五百人，批次只是一种调度单位，不能把五百个目标分片包进一个跨库事务。任务身份由帖子、策略代次和粉丝桶组成，每个批次记录已确认进度。</p>
+<p>收件箱以用户和帖子唯一，重复投递不产生第二张卡片；需要比较版本，不能让较旧事件覆盖较新状态。数据库批量写入应显式处理唯一冲突，避免把所有错误都当成“已经存在”。网络超时后的结果未知时，查询或重放同一批身份，而不是生成一套无法核对的新任务。</p>
+<p>反向关系分页也需要边界。若边枚举边新增粉丝，仅依赖当前位置可能错过新关系。可使用关系快照或固定范围扫描，并由关注事件触发近期回填；读时再过滤已经取关者。任务结束意味着约定接收集合已处理，不代表此刻所有新粉丝都收到历史帖子。</p>
+<p>普通帖五秒目标要拆到事件中继、排队、关系枚举、收件箱写入和可读副本传播。只统计工作者执行时间，会掩盖队列等待。某桶失败时只重试该桶，成功桶保留完成证据；不能为了一个坏分片反复扫描全部粉丝。</p>
+<p><a id="1623-千万粉丝大-v作者时间线与共享缓存"></a></p>
+<h3 id="1723-千万粉丝大-v作者时间线与共享缓存"><a class="header" href="#1723-千万粉丝大-v作者时间线与共享缓存">17.2.3 千万粉丝大 V：作者时间线与共享缓存</a></h3>
+<p>V3 发帖后同样提交正文和事件，但不枚举一千万粉丝。系统更新 V3 的作者时间线及近期缓存，U 刷屏时从那里拉候选。大量粉丝读取同一份作者列表，缓存可以共享；每个读者最终是否能看，仍在后面的权限阶段分别裁决。</p>
+<p>大 V 的较高可见延迟应有独立目标，不能因为采用拉模式就故意等待队列积压。拉模式主要省掉粉丝级写扩散，作者索引更新本身仍应尽快完成。作者读缓存若延迟失效，新帖子仍可能不可见，需要版本、更新通知与过期兜底共同处理。</p>
+<p>十个大 V 是贯穿案例的固定条件，不是所有用户的上限。若某用户关注几千个拉模式作者，需要活跃作者索引、批量读取或局部聚合，否则读扩散重新失控。局部聚合引入的投影仍需可重建，不能把作者缓存命中率高当成无限扩散的理由。</p>
+<p><a id="1624-腰部作者冷用户与动态策略切换"></a></p>
+<h3 id="1724-腰部作者冷用户与动态策略切换"><a class="header" href="#1724-腰部作者冷用户与动态策略切换">17.2.4 腰部作者、冷用户与动态策略切换</a></h3>
+<p>策略输入至少包括发帖频率、活跃粉丝数、粉丝读频率、拉缓存命中率以及当前队列压力。高粉丝但极少发帖的作者，和中等粉丝却持续刷屏的作者，可能具有完全不同的成本。粉丝数阈值适合初始分组，生产上仍需要依据实际资源消耗调整。</p>
+<p>本场景可把高活跃读者作为推送目标，冷读者回访时重建近期时间线。这样节约无人读取的写入，但代价是回访延迟和重建流量。不能在日活规模上维护所有收件箱，却承诺注册用户随时获得相同的新鲜度；活跃识别窗口本身就是产品与成本取舍。</p>
+<p>推转拉时先开启拉取，再停止新扇出；拉转推时先回填到约定水位，再关闭拉路径。切换窗口允许同帖来自两路，按帖子身份去重；旧策略任务仍按其代次完成或被可审计地终止。只修改作者上的一个布尔值，容易在回填和停止读取之间制造空洞。</p>
+<p><a id="1625-adr纯推纯拉与混合方案的取舍"></a></p>
+<h3 id="1725-adr纯推纯拉与混合方案的取舍"><a class="header" href="#1725-adr纯推纯拉与混合方案的取舍">17.2.5 ADR：纯推、纯拉与混合方案的取舍</a></h3>
+<p>背景是题设同时存在高读量和千万粉丝超级节点，单一策略可能把资源集中到一侧。决策驱动因素包括普通帖新鲜度、突发写放大、在线尾延迟、冷用户成本与撤权语义。本章比较三种候选，而不是把组件名当成方案名。</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>维度</th><th>全量写时推</th><th>全量读时拉</th><th>分层混合</th></tr>
+</thead>
+<tbody>
+<tr><td>在线读取</td><td>候选集中，路径较短</td><td>随关注集合扩大</td><td>收件箱加有限拉来源</td></tr>
+<tr><td>发布成本</td><td>随粉丝数放大</td><td>接近作者自身更新</td><td>为可控接收集合写扩散</td></tr>
+<tr><td>新鲜度</td><td>受最慢扇出影响</td><td>受作者索引与缓存影响</td><td>两种水位都要观测</td></tr>
+<tr><td>恢复与复杂度</td><td>扇出补偿重</td><td>在线依赖多</td><td>两套路径与切换协议</td></tr>
+<tr><td>权限</td><td>仍需在线校验</td><td>仍需在线校验</td><td>仍需在线校验</td></tr>
+</tbody>
+</table>
+</div>
+<p>最终选择分层混合。获得的是对热点写入与普通读延迟的平衡，主动牺牲的是实现简单性、统一传播水位以及无条件即时完整性；不保证全平台同一时刻看见同一集合，也不提供无限期的稳定快照。已接受风险是两路传播不同步、冷用户回访变慢和策略切换期间重复候选。</p>
+<p>验证指标包括每类作者的实际索引写入成本、读请求来源数、扇出积压年龄、候选缺口和会话生成成本。当拉来源数量长期超预算、腰部作者写入占比失衡或回访重建拖累在线 SLO 时重新评审，可能调整阈值或增加局部聚合。权限严格性不因成本压力而自动下降。</p>
+<p><a id="163-从候选归并到正文返回"></a></p>
+<h2 id="173-从候选归并到正文返回"><a class="header" href="#173-从候选归并到正文返回">17.3 从候选归并到正文返回</a></h2>
+<p><a id="1631-一个收件箱与十个作者时间线的并行读取"></a></p>
+<h3 id="1731-一个收件箱与十个作者时间线的并行读取"><a class="header" href="#1731-一个收件箱与十个作者时间线的并行读取">17.3.1 一个收件箱与十个作者时间线的并行读取</a></h3>
+<p>U 打开关注流后，服务端先从认证上下文取得读者身份，再读取当前拉模式关注集合。本例是一个收件箱加十个作者时间线，共十一路逻辑输入。它们可以通过分片分组、批量缓存命令和并行请求读取，不等于十一次串行网络往返。普通作者近期帖子已经混合在收件箱中，无需再逐个查询五百个作者。</p>
+<p>纯拉并非不能实现。若 U 每次检查五百一十个作者，在题设每秒二十万请求下，仅按五百普通作者计算，就有每秒一亿次作者列表逻辑检查；批量查询和活跃索引能减少物理调用，但候选扫描和依赖管理成本仍存在。收件箱把重复合并工作提前到发布阶段，适合许多读者反复访问同一关注集合的条件。</p>
+<p>假设首次从收件箱取五十条，从每位大 V 取五条，共得到一百条候选。这个批次仅用于案例，不保证覆盖全局最新二十条；某个大 V 可能刚连续发了二十条。归并过程中，只要某来源耗尽且其后续仍可能进入结果，就要继续取该来源，不能只合并初始一百条后直接宣布完整。</p>
+<p>若某个大 V 来源超时，产品可选择返回标记不完整的结果或请求稍后重试。对于严格会话，不能静默漏掉该来源后继续承诺全局完整。缺失来源、候选截断和源端真正没有帖子，应在响应状态及监控中区分。</p>
+<p><a id="1632-多路归并稳定排序与帖子去重"></a></p>
+<h3 id="1732-多路归并稳定排序与帖子去重"><a class="header" href="#1732-多路归并稳定排序与帖子去重">17.3.2 多路归并、稳定排序与帖子去重</a></h3>
+<p>每一路按同一排序键倒序，归并器维护最大堆，初始放入各路首项；每次取出最大项，再补入该路下一项。设实际消费候选数为 C、来源数为 K，归并主要计算量为 C 乘以 K 的对数，但整体成本还包含候选抓取、权限与正文读取，不能把堆算法复杂度当成端到端延迟。</p>
+<p>候选按帖子 ID 去重，推拉策略切换、任务重试和回填可以让同帖从不同入口出现。去重不能仅比较文本，也不能用作者与发布时间替代身份，因为同一作者可能在同一毫秒发布多条。重复项被丢弃后，也需要推进它所在来源，否则会在下一轮重复取到。</p>
+<p>Redis 官方文档说明：同分数成员可以按字节字典序查询，本章据此可把定长编码的发布时间与帖子 ID 组成成员，并使用统一分数构造排序索引。<a href="#ref-4">[4]</a> 这是候选存储的一种实现选择；若改为时间戳分数，则必须处理同分数的 ID 次序。不能把完整大整数 ID 随意塞入浮点分数，再假定所有低位都精确保留。</p>
+<p>候选缓存与 MySQL 要使用相同编码和比较规则。正文编辑不修改排序键，内容版本与排序身份分离；返回列表按最终的排序键检查单调性。去重集合只覆盖当前会话或约定窗口，长期“已看”属于另一套曝光语义，不应无限增长在一个游标里。</p>
+<p><a id="1633-删除取关拉黑和私密权限过滤"></a></p>
+<h3 id="1733-删除取关拉黑和私密权限过滤"><a class="header" href="#1733-删除取关拉黑和私密权限过滤">17.3.3 删除、取关、拉黑和私密权限过滤</a></h3>
+<p>候选归并后先批量获取帖子状态与必要授权上下文，再决定可输出集合。若系统内部为效率提前读取正文，也不能在授权前把正文交给客户端。判定至少包括帖子正常、当前仍有关注资格、双方拉黑规则允许、私密账号关系已获批，以及帖子的可见范围允许。</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>变化</th><th>本章采用的在线行为</th><th>异步动作</th></tr>
+</thead>
+<tbody>
+<tr><td>作者删帖</td><td>新裁决拒绝该帖子</td><td>清索引、正文缓存与媒体引用</td></tr>
+<tr><td>U 取关作者</td><td>新读取过滤其关注流候选</td><td>清旧收件箱及会话候选残留</td></tr>
+<tr><td>任一方拉黑</td><td>按双向拒绝规则过滤</td><td>更新关系投影和候选清理</td></tr>
+<tr><td>账号转私密</td><td>重新判断获批关系</td><td>更新缓存与权限版本</td></tr>
+<tr><td>新增关注获批</td><td>新会话可纳入近期允许内容</td><td>近期回填，避免依赖旧扇出</td></tr>
+</tbody>
+</table>
+</div>
+<p>不能把“转私密”直接等同于所有粉丝失去资格，已有获批粉丝是否保留取决于产品规则。本例假设保留获批关系，未获批者拒绝。关系系统必须能区分普通关注、待审批与已批准，而不是仅凭账号私密位作全局决定。</p>
+<p><a id="1634-正文批量缓存热点保护与受控回源"></a></p>
+<h3 id="1734-正文批量缓存热点保护与受控回源"><a class="header" href="#1734-正文批量缓存热点保护与受控回源">17.3.4 正文批量缓存、热点保护与受控回源</a></h3>
+<p>正文读取采用“批量命中、分片聚合缺失、受控回源、按版本回填”。假设待处理批次包含三十个帖子 ID，应按缓存节点和正文分片分组，而不是发三十个串行 SQL。某一个正文暂不可用，可以按产品规则跳过或返回占位状态，但不得把读取异常缓存成永久删除。</p>
+<p>正文缓存保存帖子版本，旧回源结果不能覆盖较新内容；删除状态有单独屏障，防止请求先读旧正文、稍后又把它写回缓存。空值缓存适合抑制不存在 ID 的重复查询，但必须区分不存在、无权限与暂时失败，尤其不能把某用户的拒绝结果作为全局不存在缓存。</p>
+<p>大 V 新帖使用请求合并、预热和局部副本承接热点。过期时间加入扰动可以减少同时失效，却不能解决单热点键的总读压力；更不能把状态与权限也无条件延长 TTL。更完整的缓存层级与故障恢复参见<a href="10-product-detail-cache-system.html">第 10 章</a>，本章只展开它与时间线和授权的协作。</p>
+<p>图片视频通过对象存储及媒体服务分发。公开媒体长效 URL 一旦泄露，正文撤权未必能阻止直接访问；私密内容应使用鉴权入口或短期凭证。撤权后已经下载的内容无法收回，短期签名在到期前是否仍可用也要明确说明，不能只验证文本接口就宣布隐私链路已闭合。</p>
+<p><a id="1635-不足-20-条时的补扫预算与降级"></a></p>
+<h3 id="1735-不足-20-条时的补扫预算与降级"><a class="header" href="#1735-不足-20-条时的补扫预算与降级">17.3.5 不足 20 条时的补扫、预算与降级</a></h3>
+<p>假设归并前二十四个候选中，有一条删除、一条重复、一条作者已被拉黑、一条正文暂不可用，最终得到二十条。若前五十条被大量过滤，则继续从有剩余的来源补扫。可配置候选数、下游调用数和总执行时间三类预算；任何一类用尽，就停止本轮补扫，返回短页及明确的续读状态。</p>
+<p>扫描位置必须表示已经确定处理完的候选边界。预取了五十条但只消费二十四条，不能把位置推进到五十；否则未返回的二十六条被永久跳过。实现可以保存未消费缓冲，也可以让快照本身保存完整有序候选，后续仅移动扫描位置。</p>
+<p>这里的二十条是目标页大小，不是每次响应必须满足的不变量。真正不可破坏的是不返回已判定无权访问的内容、不丢弃尚未消费的候选，以及不给一个无法接续的伪游标。短页还要区分“暂时预算不足”和“序列已经结束”，否则客户端会错误停止加载。</p>
+<p><a id="164-完整案例第一页断线与连续翻页"></a></p>
+<h2 id="174-完整案例第一页断线与连续翻页"><a class="header" href="#174-完整案例第一页断线与连续翻页">17.4 完整案例：第一页、断线与连续翻页</a></h2>
+<p><a id="1641-普通作者和大-v-发帖后的数据变化"></a></p>
+<h3 id="1741-普通作者和大-v-发帖后的数据变化"><a class="header" href="#1741-普通作者和大-v-发帖后的数据变化">17.4.1 普通作者和大 V 发帖后的数据变化</a></h3>
+<p>以下时间与帖子 ID 都是教学假设，简化 ID 不表达真实发号顺序。十点整，A12 发布 P101；十点零一秒，V3 发布 P102；十点零三秒，V7 发布 P109；十点零四秒，A38 发布 P110。U 在十点零五秒打开 App，其他作者的历史帖子作为后续候选。</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>时间</th><th>动作</th><th>作者索引</th><th>U 的收件箱</th></tr>
+</thead>
+<tbody>
+<tr><td>10:00:00</td><td>A12 提交 P101</td><td>等待事件更新</td><td>尚无 P101</td></tr>
+<tr><td>10:00:01</td><td>V3 提交 P102</td><td>随事件加入 V3 时间线</td><td>无须写入 P102</td></tr>
+<tr><td>10:00:02</td><td>P101 的扇出到达 U</td><td>A12 时间线已有 P101</td><td>加入 P101</td></tr>
+<tr><td>10:00:03</td><td>V7 提交 P109</td><td>加入 V7 时间线</td><td>无须写入 P109</td></tr>
+<tr><td>10:00:04</td><td>A38 的 P110 完成索引与对 U 投递</td><td>A38 时间线已有 P110</td><td>加入 P110</td></tr>
+<tr><td>10:00:05</td><td>U 请求第一页</td><td>读取十个大 V 的时间线</td><td>读取混合普通作者候选</td></tr>
+</tbody>
+</table>
+</div>
+<p>P102 不在 U 的收件箱，却可以出现在 U 的关注流。P101 同时在作者索引和 U 的收件箱，但常规读取普通作者走收件箱，不必再查 A12。若切换或补建期间两路都提供 P101，统一去重即可。</p>
+<p><a id="1642-用具体候选列表归并出第一页-20-条"></a></p>
+<h3 id="1742-用具体候选列表归并出第一页-20-条"><a class="header" href="#1742-用具体候选列表归并出第一页-20-条">17.4.2 用具体候选列表归并出第一页 20 条</a></h3>
+<p>为了让扫描位置可核对，假设完成必要补取后得到候选快照 S 的前四十六项。第一个排序区间如下，十点以前的候选也按相同键排列。表中的位次是会话候选位置，不是帖子 ID 大小。</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>候选位置</th><th>帖子或区间</th><th>来源</th><th>本次处理</th></tr>
+</thead>
+<tbody>
+<tr><td>1</td><td>P110，10:00:04</td><td>普通作者 A38</td><td>返回</td></tr>
+<tr><td>2</td><td>P109，10:00:03</td><td>大 V V7</td><td>返回</td></tr>
+<tr><td>3</td><td>P108，10:00:02</td><td>普通作者 A21</td><td>已删除，跳过</td></tr>
+<tr><td>4</td><td>P102，10:00:01</td><td>大 V V3</td><td>返回</td></tr>
+<tr><td>5</td><td>P101，10:00:00</td><td>普通作者 A12</td><td>返回</td></tr>
+<tr><td>6–10</td><td>五条更旧帖子</td><td>普通作者</td><td>全部返回</td></tr>
+<tr><td>11</td><td>一条更旧帖子</td><td>普通作者</td><td>关系不允许，跳过</td></tr>
+<tr><td>12–16</td><td>五条更旧帖子</td><td>普通作者</td><td>全部返回</td></tr>
+<tr><td>17</td><td>一条更旧帖子</td><td>普通作者</td><td>已删除，跳过</td></tr>
+<tr><td>18–20</td><td>三条更旧帖子</td><td>两条普通、一条大 V</td><td>全部返回</td></tr>
+<tr><td>21</td><td>一条更旧帖子</td><td>普通作者</td><td>未获私密阅读资格，跳过</td></tr>
+<tr><td>22–24</td><td>三条更旧帖子</td><td>两条普通、一条大 V</td><td>全部返回</td></tr>
+</tbody>
+</table>
+</div>
+<p>前二十四项过滤四项，返回二十条，其中普通作者十六条、大 V 四条。这是时间排序自然产生的结果，没有固定的大 V 配额。候选快照在这里已经按帖子 ID 去重，重复事件不会占用上表的唯一候选位置；归并过程的原始扫描指标可以另外记录重复数。</p>
+<p>第一页结束时记录扫描位置二十四，下一页从二十五开始。第一个请求提前读到的后续候选仍保存在快照中。如果缓存还预取了未纳入快照的来源尾部，它们不能未经规则追加到已封存的序列；需要在封存前确定范围，或另选支持版本化续读的协议。</p>
+<p><a id="1643-时间键游标与候选快照的选择"></a></p>
+<h3 id="1743-时间键游标与候选快照的选择"><a class="header" href="#1743-时间键游标与候选快照的选择">17.4.3 时间键游标与候选快照的选择</a></h3>
+<p>普通时间键游标保存上一页最后处理的发布时间与 ID，下页查询严格更小的键，可以避免 OFFSET 在新帖插入后移动位置。但假设一条十点以前的帖子在第一页完成后才进入索引，若其键比当前游标更新，就不会出现在继续向旧处翻的页面中。游标解决接续位置，没有自动解决迟到完整性。</p>
+<p>Elasticsearch 官方分页文档说明，查询间刷新可能改变结果顺序，而 PIT 可以保留查询使用的索引状态。<a href="#ref-5">[5]</a> 本章借此区分“排序位置”与“固定候选状态”，并不要求 Feed 使用搜索引擎，也不认为一个分片的 PIT 自动覆盖全部关系与收件箱。</p>
+<p>本例选择服务端物化有限候选快照：在会话创建期间按来源顺序归并，收集最近二百个唯一候选，或在来源耗尽、构建预算用尽时结束。二百是教学范围，不是生产默认值。需要继续读取来源才能判断前二百项时，就执行补取；超时未完成则标记不完整，不能把最初的一百项直接当成完整快照。</p>
+<p>构建过程看到的是各来源在收集期间的状态，不是全局同一时刻事务快照。封存后的顺序稳定，但跨来源完整性仍不被保证。与时间键方案相比，它增加会话存储与首次构建成本，换取清晰的断线续读边界；严格历史完整性还需处理水位和一致的来源版本。</p>
+<p><a id="1644-断线期间的新帖删帖与拉黑"></a></p>
+<h3 id="1744-断线期间的新帖删帖与拉黑"><a class="header" href="#1744-断线期间的新帖删帖与拉黑">17.4.4 断线期间的新帖、删帖与拉黑</a></h3>
+<p>第一页返回后 U 断线。期间 A12 又发 P201，V3 又发 P202；快照第 30 项被作者删除，第 35 项对应作者把 U 拉黑。新帖进入普通收件箱或大 V 时间线，却不插入已经封存的 S；删除和拉黑虽然不改变 S 的位置，却会改变读取时的可见结果。</p>
+<pre class="mermaid">
+sequenceDiagram
+    participant U as 读者 U
+    participant F as Feed 服务
+    participant S as 候选会话 S
+    participant A as 权威状态与授权
+    U-&gt;&gt;F: 请求第一页
+    F-&gt;&gt;S: 封存候选，扫描位置 1 至 24
+    F-&gt;&gt;A: 批量裁决
+    F--&gt;&gt;U: 20 条，游标位置 24
+    Note over U,F: 断线，新帖进入来源，第 30 项删除，第 35 项拉黑
+    U-&gt;&gt;F: 携原游标重连
+    F-&gt;&gt;S: 从位置 25 继续
+    F-&gt;&gt;A: 重新裁决状态与权限
+    F--&gt;&gt;U: 跳过 30 和 35，返回 20 条至位置 46
+</pre>
+
+<p>旧快照中的卡片可以晚些清理，在线裁决不能等待清理完成。假设除此之外都可见，位置二十五至四十六共有二十二项，过滤两项后返回第二页二十条，新游标位置四十六。第一页和第二页没有因顶部新增而重复；撤权项也没有因存在于快照而泄露。</p>
+<p><a id="1645-重连续读迟到帖与处理水位"></a></p>
+<h3 id="1745-重连续读迟到帖与处理水位"><a class="header" href="#1745-重连续读迟到帖与处理水位">17.4.5 重连续读、迟到帖与处理水位</a></h3>
+<p>游标是服务端会话的不可篡改引用，绑定认证读者、快照代次、扫描位置和有效期。下面是解码后的教学示意，不是客户端可以自行修改的参数。会话寿命和结束状态需要在接口契约里公开说明。</p>
+<pre><code class="language-json">{
+  "session_id": "S",
+  "generation": 1,
+  "position": 24,
+  "expires_at": "2026-12-28T10:15:05Z"
+}
+</code></pre>
+<p>假设 P099 的发布时间是九点五十九分五十九秒，但扇出十点零六秒才到达。它没有进入 S，就不能在继续旧会话时凭空出现。本章基础承诺是下次刷新补齐；如果面试要求“截至某时刻全部帖子一个不漏”，必须升级协议，先确认各来源对应范围的处理水位。</p>
+<p>水位应代表“某个输入范围已经无缺口地处理”，不能取目前看到的最大事件时间冒充完整性。多个事件分区、反向关注更新、失败桶以及推拉切换都可能形成缺口。严格方案需要固定关系与策略版本，确认对应分区和任务完成，再形成候选；代价是等待、元数据与故障可用性。</p>
+<p>在常规社交浏览中，本章选择有限快照加刷新补迟到，主动接受当前会话不含所有迟到帖。若用于必须完整阅读的通知或审计任务，应改用持久消息序列与确认进度，不能把关注流的体验承诺迁移成消息交付保证。</p>
+<p><a id="1646-会话过期深翻页与客户端重试"></a></p>
+<h3 id="1746-会话过期深翻页与客户端重试"><a class="header" href="#1746-会话过期深翻页与客户端重试">17.4.6 会话过期、深翻页与客户端重试</a></h3>
+<p>教学假设会话有效十五分钟，最近二百个候选以内支持稳定续读；期满或快照丢失时返回明确的会话过期状态，客户端提示刷新。二百个候选过滤后可能不足十页，接口应区分候选耗尽、预算短页和会话过期。若用户需要长期历史，应使用更大快照或版本化历史索引，不能悄悄拼接当前实时列表。</p>
+<p>快照只保存 ID、排序信息与必要上下文，不复制二百份正文。即便每项原始载荷只有几十字节，大量并发会话仍会产生明显内存和复制成本；应按真实并发会话数计算，不能直接用全部读 QPS 乘十五分钟，因为很多请求属于同一会话，也不是所有会话同时活跃。</p>
+<p>客户端请求第二页后若响应丢失，可以重发同一个输入游标。服务端不应把游标当成一次性消费令牌，静默替用户再推进一页；相同输入位置从同一起点继续扫描，并重新检查当前权限。若权限变化导致返回项不同，响应可能不同，因此这不是冻结正文的字节级幂等。</p>
+<p><a id="165-故障恢复生产治理与方法论总结"></a></p>
+<h2 id="175-故障恢复生产治理与方法论总结"><a class="header" href="#175-故障恢复生产治理与方法论总结">17.5 故障恢复、生产治理与方法论总结</a></h2>
+<p><a id="1651-重复乱序和部分扇出的恢复"></a></p>
+<h3 id="1751-重复乱序和部分扇出的恢复"><a class="header" href="#1751-重复乱序和部分扇出的恢复">17.5.1 重复、乱序和部分扇出的恢复</a></h3>
+<p>考虑 A12 的一条帖子有三个粉丝桶，两个完成，第三个写入后确认丢失。恢复者看到的是第三桶结果未知，不是必然失败；重放同一个任务身份，利用收件箱唯一键和版本检查收敛。重试次数增加不应增加可见帖子数量。完成记录必须在约定持久边界内，否则进程重启后会反复扫描全部粉丝。</p>
+<p>删除事件可能比旧发布事件先到。假设帖子版本一发布、版本二删除，读模型先记录版本二的墓碑，之后收到版本一应拒绝复活；如果消费者没有状态条件，所谓幂等只防重复，却挡不住乱序覆盖。关系对象和帖子对象的版本不能直接互相比大小，应分别验证。</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>异常</th><th>保留的证据</th><th>恢复动作</th><th>收敛判断</th></tr>
+</thead>
+<tbody>
+<tr><td>重复发布事件</td><td>事件 ID、帖子版本</td><td>重放同一身份</td><td>不新增重复候选</td></tr>
+<tr><td>部分粉丝桶失败</td><td>桶范围与检查点</td><td>只补失败桶</td><td>目标集合处理完整</td></tr>
+<tr><td>删除早于发布到达</td><td>更高版本墓碑</td><td>丢弃旧事件</td><td>旧内容不复活</td></tr>
+<tr><td>反向关注视图落后</td><td>关系版本与变更日志</td><td>修复关系并近期回填</td><td>当前读者候选缺口消除</td></tr>
+<tr><td>缓存时间线丢失</td><td>作者事实与持久索引</td><td>限流重建</td><td>读路径追平且授权有效</td></tr>
+</tbody>
+</table>
+</div>
+<p><a id="1652-删除墓碑权限版本与撤权生效边界"></a></p>
+<h3 id="1752-删除墓碑权限版本与撤权生效边界"><a class="header" href="#1752-删除墓碑权限版本与撤权生效边界">17.5.2 删除墓碑、权限版本与撤权生效边界</a></h3>
+<p>本章把严格承诺定义在授权裁决的顺序上：撤权提交成功后才发起的新裁决，不能使用更旧的允许状态；与撤权并发且此前已经完成授权的响应，按单独的在途策略处理。若要求撤权返回后连此前在途响应都不得继续发送，还需要发送屏障、请求排空或重新检查等协议，成本更高，不能靠普通缓存删除自动实现。</p>
+<p>一种基础实现是授权服务提供线性一致的批量裁决，撤权和后续检查遵守同一权威顺序；无法访问权威裁决时，对需要保护的内容拒绝放行。为降低成本，可以设计有租约的允许缓存，但撤权成功必须等待相关租约失效或失效屏障确认。只给客户端一个新版本号，不能阻止未携带该版本的其他读者继续命中旧允许缓存。</p>
+<p>帖子删除也需要读取最新有效状态或可证明新鲜的拒绝屏障。正文缓存命中不等于帖子仍存在，用户会话中有 ID 更不等于仍有阅读权。高版本墓碑保留期必须覆盖事件重放、旧缓存和备份恢复的风险窗口；过早清理墓碑，会让离线很久的消费者重新投递旧内容。</p>
+<p>正文编辑、账号私密、关注审批和双方拉黑可能由不同事实源负责。授权服务需要明确组合语义及所需版本，无法确认时拒绝，而不是默认允许。详细的主体与授权边界参见<a href="16-security-access-control-resource-isolation.html">第 16 章</a>。本章的异步清理负责节约存储和减少过滤开销，不能承担权限正确性的最后一道防线。</p>
+<p><a id="1653-队列积压热点隔离与冷用户重建"></a></p>
+<h3 id="1753-队列积压热点隔离与冷用户重建"><a class="header" href="#1753-队列积压热点隔离与冷用户重建">17.5.3 队列积压、热点隔离与冷用户重建</a></h3>
+<p>普通作者扇出、大 V 作者索引更新、冷用户补建和删除清理应有独立资源配额。删除与撤权传播优先于可选历史回填，但最终读取仍须权威裁决，不能因为高优队列存在就假定立即生效。资源池完全独立还是共享保底额度，要通过成本与故障域评审确定。</p>
+<p>当普通扇出持续积压时，可以降低低活跃用户的推送范围，增加回访时补建；策略改变必须通过代次和重叠窗口发布。临时把所有人都切成纯拉，可能把发布积压转移成在线读风暴。应先估算额外来源数、作者缓存压力与回源并发，再逐步切换并保留回退路径。</p>
+<p>冷用户返回时先获取当前关系，建立有限近期候选，再异步扩展允许的历史。回访期间新发帖可以通过并行增量追平纳入新代次；切换前确认追平边界。用户看到短页或较旧内容时，应与产品约定一致，不能无期限把“重建中”当成成功。</p>
+<p><a id="1654-对账修复灰度切换与人工接管"></a></p>
+<h3 id="1754-对账修复灰度切换与人工接管"><a class="header" href="#1754-对账修复灰度切换与人工接管">17.5.4 对账修复、灰度切换与人工接管</a></h3>
+<p>对账按明确范围核验：抽取某作者某时间段的帖子，与目标活跃粉丝桶内的索引比较；再依据当前关系和删除状态解释差异。帖子未投递、帖子已经撤权、收件箱超过保留窗口是不同原因。不能拿作者全部历史与有限收件箱简单做差，就把正常淘汰当成丢失。</p>
+<p>修复任务带范围、来源版本、任务代次和审计身份。补索引前检查权威状态，不能批量把已删除帖灌回来；补建后也不能跳过在线权限。若源事实不完整或备份恢复产生新代次，应先恢复可解释的事实边界，再重建读模型，避免用派生缓存覆盖权威记录。</p>
+<p>灰度上线时可以对同一读者旁路生成新候选，与旧路径比较缺项、重复、顺序及过滤原因。不同构建时刻的新帖不应直接计作错误，需要固定比较范围或解释传播水位。通过小流量验证再扩大，不在未测量的全量范围内同时修改策略、缓存格式与分页协议。</p>
+<p>人工接管入口展示帖子 ID、权威状态、关系版本、事件位置、扇出桶与会话范围。操作调用同一幂等修复服务，记录操作者、范围和结果；禁止直接修改在线收件箱来“补一条”，却没有可重放证据。遇到错误授权，优先阻断访问再排查，不能只清卡片而保留正文泄露入口。</p>
+<p><a id="1655-可观测性容量验证与故障演练"></a></p>
+<h3 id="1755-可观测性容量验证与故障演练"><a class="header" href="#1755-可观测性容量验证与故障演练">17.5.5 可观测性、容量验证与故障演练</a></h3>
+<p>发布侧关注提交到可检索延迟、最老积压年龄、各桶完成率和实际索引写放大；读取侧关注来源数、归并扫描量、补扫次数、权限过滤率、正文命中与回源并发。会话侧观察创建耗时、内存占用、过期重启率与重复项。授权拒绝率要按原因拆分，正常私密过滤不能与依赖故障混成一条错误率。</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>演练</th><th>施加条件</th><th>验证的事实</th></tr>
+</thead>
+<tbody>
+<tr><td>确认丢失</td><td>收件箱写成功后中断工作者</td><td>重试不新增重复项，任务最终结束</td></tr>
+<tr><td>乱序到达</td><td>删除之后重放旧发布</td><td>墓碑阻止复活，新裁决拒绝</td></tr>
+<tr><td>迟到帖子</td><td>第一页后再完成旧帖扇出</td><td>旧会话稳定，新刷新补入，承诺不混淆</td></tr>
+<tr><td>断线重试</td><td>丢弃第二页响应后重复请求</td><td>不静默多推进一页，权限仍重新检查</td></tr>
+<tr><td>热点失效</td><td>清除大 V 作者和正文热缓存</td><td>请求合并与限流限制回源冲击</td></tr>
+<tr><td>权限服务失联</td><td>撤权后切断裁决依赖</td><td>不能证明新鲜度时不放行受保护内容</td></tr>
+</tbody>
+</table>
+</div>
+<p>性能验证应同时覆盖普通作者、千万粉丝作者、高频腰部作者、大关注集合及冷用户回访，并注入缓存失效和任务重试。只测缓存全热的第一页无法说明深翻页与权限大量过滤后的表现。任何容量结论都必须记录硬件、数据分布、负载及故障条件。</p>
+<p><a id="1656-评审清单反模式与重新决策条件"></a></p>
+<h3 id="1756-评审清单反模式与重新决策条件"><a class="header" href="#1756-评审清单反模式与重新决策条件">17.5.6 评审清单、反模式与重新决策条件</a></h3>
+<p>面试可以先用一段话回答：普通作者把索引推到活跃粉丝收件箱，大 V 只维护作者时间线；U 读取一个收件箱和十个大 V 来源，归并去重、批量取正文并检查权限，取够二十条。分页绑定有限候选会话，断线后从扫描位置接续，新内容刷新获取，删除和撤权每页重新裁决。随后再解释写放大、迟到完整性和恢复代价。</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>检查项</th><th>必须能够回答</th><th>常见反模式</th></tr>
+</thead>
+<tbody>
+<tr><td>事实归属</td><td>丢掉收件箱后凭什么重建</td><td>把候选缓存当成唯一事实</td></tr>
+<tr><td>关系方向</td><td>关注分片后怎样枚举粉丝</td><td>以为单片反向索引能查全平台</td></tr>
+<tr><td>推拉取舍</td><td>谁承担写放大与读放大</td><td>仅凭读写比或固定粉丝阈值决策</td></tr>
+<tr><td>分页</td><td>位置、候选边界与迟到如何处理</td><td>只写一个时间游标便承诺零漏项</td></tr>
+<tr><td>权限</td><td>撤权成功意味着哪个顺序边界</td><td>等异步清完所有收件箱才停止展示</td></tr>
+<tr><td>恢复</td><td>重试身份和完成证据在哪里</td><td>重放旧事件使删帖重新出现</td></tr>
+</tbody>
+</table>
+</div>
+<p>当活跃粉丝比例、作者发帖频率、拉来源数或会话成本显著变化，应重新比较候选方案。若业务从随手浏览升级为必须完整送达，则要重新定义交付与确认模型，不能只把缓存 TTL 调长。若加入推荐排序，则补充排序版本、曝光去重与反馈模型，原有时间键不再独自描述浏览身份。</p>
+<p>本章可迁移的判断顺序是：先确认谁有权改变事实，再定义用户看见内容的时限；依据分布决定在哪里预计算；为候选身份和接续边界建立协议；最后让异步修复有证据地收敛。推拉混合的价值来自资源预算与可恢复边界共同成立，而不是同时使用两种路径这个形式本身。</p>
+<p><a id="166-参考资料"></a></p>
+<h2 id="176-参考资料"><a class="header" href="#176-参考资料">17.6 参考资料</a></h2>
+<p>以下来源于 2026-12-28 回读。论文条目本次只核验公开出版页与摘要；官方滚动文档只核验下列主题，没有据此补造产品版本或实验结论。引用先列原始论文，再列模式与官方文档，正文编号与条目对应。全章的业务数值、具体时间线、策略阈值、分页会话和表结构属于题设或教学推导。</p>
+<ol>
+<li><a id="ref-1"></a> Nathan Bronson 等，<a href="https://www.usenix.org/conference/atc13/technical-sessions/presentation/bronson">TAO: Facebook’s Distributed Data Store for the Social Graph</a>，USENIX ATC，2013。核验范围：作者、年份、社交图专用模型与查询接口的摘要描述；不用于证明本章推拉阈值。</li>
+<li><a id="ref-2"></a> Ruoming Pang 等，<a href="https://research.google/pubs/zanzibar-googles-consistent-global-authorization-system/">Zanzibar: Google’s Consistent, Global Authorization System</a>，USENIX ATC，2019。核验范围：作者、出版信息及摘要中的授权因果顺序与外部一致性；不把本章方案等同于 Zanzibar 实现。</li>
+<li><a id="ref-3"></a> Chris Richardson，<a href="https://microservices.io/patterns/data/transactional-outbox.html">Pattern: Transactional outbox</a>，Microservices.io。核验范围：业务与消息意图同事务、独立中继、重复投递与消费者幂等。</li>
+<li><a id="ref-4"></a> Redis，<a href="https://redis.io/docs/latest/develop/data-types/sorted-sets/">Redis sorted sets</a>，官方滚动文档。核验范围：同分数成员的字典序及 BYLEX 范围查询；未执行 Redis 性能或故障实验。</li>
+<li><a id="ref-5"></a> Elastic，<a href="https://www.elastic.co/docs/reference/elasticsearch/rest-apis/paginate-search-results">Paginate search results</a>，Elasticsearch 官方滚动文档。核验范围：刷新影响翻页结果、search_after 与 PIT 的作用边界；Feed 快照协议是本书推导。</li>
+</ol>
+
+                    </main>
+
+                    <nav class="nav-wrapper" aria-label="Page navigation">
+                        <!-- Mobile navigation buttons -->
+                            <a rel="prev" href="../part01/16-security-access-control-resource-isolation.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                            </a>
+
+                            <a rel="next prefetch" href="../part01/18-instant-messaging-system-design.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                            </a>
+
+                        <div style="clear: both"></div>
+                    </nav>
+                </div>
+            </div>
+
+            <nav class="nav-wide-wrapper" aria-label="Page navigation">
+                    <a rel="prev" href="../part01/16-security-access-control-resource-isolation.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                    </a>
+
+                    <a rel="next prefetch" href="../part01/18-instant-messaging-system-design.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                    </a>
+            </nav>
+
+        </div>
+
+        <template id=fa-eye><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M288 32c-80.8 0-145.5 36.8-192.6 80.6C48.6 156 17.3 208 2.5 243.7c-3.3 7.9-3.3 16.7 0 24.6C17.3 304 48.6 356 95.4 399.4C142.5 443.2 207.2 480 288 480s145.5-36.8 192.6-80.6c46.8-43.5 78.1-95.4 93-131.1c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C433.5 68.8 368.8 32 288 32zM432 256c0 79.5-64.5 144-144 144s-144-64.5-144-144s64.5-144 144-144s144 64.5 144 144zM288 192c0 35.3-28.7 64-64 64c-11.5 0-22.3-3-31.6-8.4c-.2 2.8-.4 5.5-.4 8.4c0 53 43 96 96 96s96-43 96-96s-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6z"/></svg></span></template>
+        <template id=fa-eye-slash><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M38.8 5.1C28.4-3.1 13.3-1.2 5.1 9.2S-1.2 34.7 9.2 42.9l592 464c10.4 8.2 25.5 6.3 33.7-4.1s6.3-25.5-4.1-33.7L525.6 386.7c39.6-40.6 66.4-86.1 79.9-118.4c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C465.5 68.8 400.8 32 320 32c-68.2 0-125 26.3-169.3 60.8L38.8 5.1zM223.1 149.5C248.6 126.2 282.7 112 320 112c79.5 0 144 64.5 144 144c0 24.9-6.3 48.3-17.4 68.7L408 294.5c5.2-11.8 8-24.8 8-38.5c0-53-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6c0 10.2-2.4 19.8-6.6 28.3l-90.3-70.8zm223.1 298L373 389.9c-16.4 6.5-34.3 10.1-53 10.1c-79.5 0-144-64.5-144-144c0-6.9 .5-13.6 1.4-20.2L83.1 161.5C60.3 191.2 44 220.8 34.5 243.7c-3.3 7.9-3.3 16.7 0 24.6c14.9 35.7 46.2 87.7 93 131.1C174.5 443.2 239.2 480 320 480c47.8 0 89.9-12.9 126.2-32.5z"/></svg></span></template>
+        <template id=fa-copy><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M502.6 70.63l-61.25-61.25C435.4 3.371 427.2 0 418.7 0H255.1c-35.35 0-64 28.66-64 64l.0195 256C192 355.4 220.7 384 256 384h192c35.2 0 64-28.8 64-64V93.25C512 84.77 508.6 76.63 502.6 70.63zM464 320c0 8.836-7.164 16-16 16H255.1c-8.838 0-16-7.164-16-16L239.1 64.13c0-8.836 7.164-16 16-16h128L384 96c0 17.67 14.33 32 32 32h47.1V320zM272 448c0 8.836-7.164 16-16 16H63.1c-8.838 0-16-7.164-16-16L47.98 192.1c0-8.836 7.164-16 16-16H160V128H63.99c-35.35 0-64 28.65-64 64l.0098 256C.002 483.3 28.66 512 64 512h192c35.2 0 64-28.8 64-64v-32h-47.1L272 448z"/></svg></span></template>
+        <template id=fa-play><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M73 39c-14.8-9.1-33.4-9.4-48.5-.9S0 62.6 0 80V432c0 17.4 9.4 33.4 24.5 41.9s33.7 8.1 48.5-.9L361 297c14.3-8.7 23-24.2 23-41s-8.7-32.2-23-41L73 39z"/></svg></span></template>
+        <template id=fa-clock-rotate-left><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M75 75L41 41C25.9 25.9 0 36.6 0 57.9V168c0 13.3 10.7 24 24 24H134.1c21.4 0 32.1-25.9 17-41l-30.8-30.8C155 85.5 203 64 256 64c106 0 192 86 192 192s-86 192-192 192c-40.8 0-78.6-12.7-109.7-34.4c-14.5-10.1-34.4-6.6-44.6 7.9s-6.6 34.4 7.9 44.6C151.2 495 201.7 512 256 512c141.4 0 256-114.6 256-256S397.4 0 256 0C185.3 0 121.3 28.7 75 75zm181 53c-13.3 0-24 10.7-24 24V256c0 6.4 2.5 12.5 7 17l72 72c9.4 9.4 24.6 9.4 33.9 0s9.4-24.6 0-33.9l-65-65V152c0-13.3-10.7-24-24-24z"/></svg></span></template>
+
+
+
+        <script>
+            window.playground_copyable = true;
+        </script>
+
+
+        <script src="../elasticlunr-ef4e11c1.min.js"></script>
+        <script src="../mark-09e88c2c.min.js"></script>
+        <script src="../searcher-c2a407aa.js"></script>
+
+        <script src="../clipboard-1626706a.min.js"></script>
+        <script src="../highlight-abc7f01d.js"></script>
+        <script src="../book-a0b12cfe.js"></script>
+
+        <!-- Custom JS scripts -->
+        <script src="../mermaid-eefea253.min.js"></script>
+        <script src="../mermaid-init-437ff316.js"></script>
+
+
+
+    </div>
+    </body>
+</html>

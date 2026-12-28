@@ -1,0 +1,1274 @@
+<!DOCTYPE HTML>
+<html lang="zh-CN" class="light sidebar-visible" dir="ltr">
+    <head>
+        <!-- Book generated using mdBook -->
+        <meta charset="UTF-8">
+        <title>第 13 章 准实时统计系统设计：销量榜、广告指标与海量行为处理 - System Design: Reliable Systems and E-Commerce Architecture</title>
+
+
+        <!-- Custom HTML head -->
+
+        <meta name="description" content="可靠系统设计与电商架构实践；覆盖系统设计方法论、生产可靠性、数据一致性、可靠异步处理、长流程治理与电商核心业务。">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="theme-color" content="#ffffff">
+
+        <link rel="icon" href="../favicon-de23e50b.svg">
+        <link rel="shortcut icon" href="../favicon-8114d1fc.png">
+        <link rel="stylesheet" href="../css/variables-8adf115d.css">
+        <link rel="stylesheet" href="../css/general-2459343d.css">
+        <link rel="stylesheet" href="../css/chrome-ae938929.css">
+        <link rel="stylesheet" href="../css/print-9e4910d8.css" media="print">
+
+        <!-- Fonts -->
+        <link rel="stylesheet" href="../fonts/fonts-9644e21d.css">
+
+        <!-- Highlight.js Stylesheets -->
+        <link rel="stylesheet" id="mdbook-highlight-css" href="../highlight-493f70e1.css">
+        <link rel="stylesheet" id="mdbook-tomorrow-night-css" href="../tomorrow-night-4c0ae647.css">
+        <link rel="stylesheet" id="mdbook-ayu-highlight-css" href="../ayu-highlight-3fdfc3ac.css">
+
+        <!-- Custom theme stylesheets -->
+
+
+        <!-- Provide site root and default themes to javascript -->
+        <script>
+            const path_to_root = "../";
+            const default_light_theme = "light";
+            const default_dark_theme = "navy";
+            window.path_to_searchindex_js = "../searchindex-c9dbb7c2.js";
+        </script>
+        <!-- Start loading toc.js asap -->
+        <script src="../toc-a345497f.js"></script>
+    </head>
+    <body>
+    <div id="mdbook-help-container">
+        <div id="mdbook-help-popup">
+            <h2 class="mdbook-help-title">Keyboard shortcuts</h2>
+            <div>
+                <p>Press <kbd>←</kbd> or <kbd>→</kbd> to navigate between chapters</p>
+                <p>Press <kbd>S</kbd> or <kbd>/</kbd> to search in the book</p>
+                <p>Press <kbd>?</kbd> to show this help</p>
+                <p>Press <kbd>Esc</kbd> to hide this help</p>
+            </div>
+        </div>
+    </div>
+    <div id="mdbook-body-container">
+        <!-- Work around some values being stored in localStorage wrapped in quotes -->
+        <script>
+            try {
+                let theme = localStorage.getItem('mdbook-theme');
+                let sidebar = localStorage.getItem('mdbook-sidebar');
+
+                if (theme.startsWith('"') && theme.endsWith('"')) {
+                    localStorage.setItem('mdbook-theme', theme.slice(1, theme.length - 1));
+                }
+
+                if (sidebar.startsWith('"') && sidebar.endsWith('"')) {
+                    localStorage.setItem('mdbook-sidebar', sidebar.slice(1, sidebar.length - 1));
+                }
+            } catch (e) { }
+        </script>
+
+        <!-- Set the theme before any content is loaded, prevents flash -->
+        <script>
+            const default_theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? default_dark_theme : default_light_theme;
+            let theme;
+            try { theme = localStorage.getItem('mdbook-theme'); } catch(e) { }
+            if (theme === null || theme === undefined) { theme = default_theme; }
+            const html = document.documentElement;
+            html.classList.remove('light')
+            html.classList.add(theme);
+            html.classList.add("js");
+        </script>
+
+        <input type="checkbox" id="mdbook-sidebar-toggle-anchor" class="hidden">
+
+        <!-- Hide / unhide sidebar before it is displayed -->
+        <script>
+            let sidebar = null;
+            const sidebar_toggle = document.getElementById("mdbook-sidebar-toggle-anchor");
+            if (document.body.clientWidth >= 1080) {
+                try { sidebar = localStorage.getItem('mdbook-sidebar'); } catch(e) { }
+                sidebar = sidebar || 'visible';
+            } else {
+                sidebar = 'hidden';
+                sidebar_toggle.checked = false;
+            }
+            if (sidebar === 'visible') {
+                sidebar_toggle.checked = true;
+            } else {
+                html.classList.remove('sidebar-visible');
+            }
+        </script>
+
+        <nav id="mdbook-sidebar" class="sidebar" aria-label="Table of contents">
+            <!-- populated by js -->
+            <mdbook-sidebar-scrollbox class="sidebar-scrollbox"></mdbook-sidebar-scrollbox>
+            <noscript>
+                <iframe class="sidebar-iframe-outer" src="../toc.html"></iframe>
+            </noscript>
+            <div id="mdbook-sidebar-resize-handle" class="sidebar-resize-handle">
+                <div class="sidebar-resize-indicator"></div>
+            </div>
+        </nav>
+
+        <div id="mdbook-page-wrapper" class="page-wrapper">
+
+            <div class="page">
+                <div id="mdbook-menu-bar-hover-placeholder"></div>
+                <div id="mdbook-menu-bar" class="menu-bar sticky">
+                    <div class="left-buttons">
+                        <label id="mdbook-sidebar-toggle" class="icon-button" for="mdbook-sidebar-toggle-anchor" title="Toggle Table of Contents" aria-label="Toggle Table of Contents" aria-controls="mdbook-sidebar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M0 96C0 78.3 14.3 64 32 64H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32C14.3 128 0 113.7 0 96zM0 256c0-17.7 14.3-32 32-32H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32c-17.7 0-32-14.3-32-32zM448 416c0 17.7-14.3 32-32 32H32c-17.7 0-32-14.3-32-32s14.3-32 32-32H416c17.7 0 32 14.3 32 32z"/></svg></span>
+                        </label>
+                        <button id="mdbook-theme-toggle" class="icon-button" type="button" title="Change theme" aria-label="Change theme" aria-haspopup="true" aria-expanded="false" aria-controls="mdbook-theme-list">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M371.3 367.1c27.3-3.9 51.9-19.4 67.2-42.9L600.2 74.1c12.6-19.5 9.4-45.3-7.6-61.2S549.7-4.4 531.1 9.6L294.4 187.2c-24 18-38.2 46.1-38.4 76.1L371.3 367.1zm-19.6 25.4l-116-104.4C175.9 290.3 128 339.6 128 400c0 3.9 .2 7.8 .6 11.6c1.8 17.5-10.2 36.4-27.8 36.4H96c-17.7 0-32 14.3-32 32s14.3 32 32 32H240c61.9 0 112-50.1 112-112c0-2.5-.1-5-.2-7.5z"/></svg></span>
+                        </button>
+                        <ul id="mdbook-theme-list" class="theme-popup" aria-label="Themes" role="menu">
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-default_theme">Auto</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-light">Light</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-rust">Rust</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-coal">Coal</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-navy">Navy</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-ayu">Ayu</button></li>
+                        </ul>
+                        <button id="mdbook-search-toggle" class="icon-button" type="button" title="Search (`/`)" aria-label="Toggle Searchbar" aria-expanded="false" aria-keyshortcuts="/ s" aria-controls="mdbook-searchbar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M416 208c0 45.9-14.9 88.3-40 122.7L502.6 457.4c12.5 12.5 12.5 32.8 0 45.3s-32.8 12.5-45.3 0L330.7 376c-34.4 25.2-76.8 40-122.7 40C93.1 416 0 322.9 0 208S93.1 0 208 0S416 93.1 416 208zM208 352c79.5 0 144-64.5 144-144s-64.5-144-144-144S64 128.5 64 208s64.5 144 144 144z"/></svg></span>
+                        </button>
+                    </div>
+
+                    <h1 class="menu-title">System Design: Reliable Systems and E-Commerce Architecture</h1>
+
+                    <div class="right-buttons">
+                        <a href="../print.html" title="Print this book" aria-label="Print this book">
+                            <span class=fa-svg id="print-button"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M128 0C92.7 0 64 28.7 64 64v96h64V64H354.7L384 93.3V160h64V93.3c0-17-6.7-33.3-18.7-45.3L400 18.7C388 6.7 371.7 0 354.7 0H128zM384 352v32 64H128V384 368 352H384zm64 32h32c17.7 0 32-14.3 32-32V256c0-35.3-28.7-64-64-64H64c-35.3 0-64 28.7-64 64v96c0 17.7 14.3 32 32 32H64v64c0 35.3 28.7 64 64 64H384c35.3 0 64-28.7 64-64V384zm-16-88c-13.3 0-24-10.7-24-24s10.7-24 24-24s24 10.7 24 24s-10.7 24-24 24z"/></svg></span>
+                        </a>
+                        <a href="https://github.com/wxquare/wxquare.github.io" title="Git repository" aria-label="Git repository">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 496 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M165.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6zm-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3zm44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9zM244.8 8C106.1 8 0 113.3 0 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C428.2 457.8 496 362.9 496 252 496 113.3 383.5 8 244.8 8zM97.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1zm-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7zm32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1zm-11.4-14.7c-1.6 1-1.6 3.6 0 5.9 1.6 2.3 4.3 3.3 5.6 2.3 1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2z"/></svg></span>
+                        </a>
+
+                    </div>
+                </div>
+
+                <div id="mdbook-search-wrapper" class="hidden">
+                    <form id="mdbook-searchbar-outer" class="searchbar-outer">
+                        <div class="search-wrapper">
+                            <input type="search" id="mdbook-searchbar" name="searchbar" placeholder="Search this book ..." aria-controls="mdbook-searchresults-outer" aria-describedby="searchresults-header">
+                            <div class="spinner-wrapper">
+                                <span class=fa-svg id="fa-spin"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M304 48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zm0 416c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM48 304c26.5 0 48-21.5 48-48s-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48zm464-48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM142.9 437c18.7-18.7 18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zm0-294.2c18.7-18.7 18.7-49.1 0-67.9S93.7 56.2 75 75s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zM369.1 437c18.7 18.7 49.1 18.7 67.9 0s18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9z"/></svg></span>
+                            </div>
+                        </div>
+                    </form>
+                    <div id="mdbook-searchresults-outer" class="searchresults-outer hidden">
+                        <div id="mdbook-searchresults-header" class="searchresults-header"></div>
+                        <ul id="mdbook-searchresults">
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- Apply ARIA attributes after the sidebar and the sidebar toggle button are added to the DOM -->
+                <script>
+                    document.getElementById('mdbook-sidebar-toggle').setAttribute('aria-expanded', sidebar === 'visible');
+                    document.getElementById('mdbook-sidebar').setAttribute('aria-hidden', sidebar !== 'visible');
+                    Array.from(document.querySelectorAll('#mdbook-sidebar a')).forEach(function(link) {
+                        link.setAttribute('tabIndex', sidebar === 'visible' ? 0 : -1);
+                    });
+                </script>
+
+                <div id="mdbook-content" class="content">
+                    <main>
+                        <h1 id="第-13-章-准实时统计系统设计销量榜广告指标与海量行为处理"><a class="header" href="#第-13-章-准实时统计系统设计销量榜广告指标与海量行为处理">第 13 章 准实时统计系统设计：销量榜、广告指标与海量行为处理</a></h1>
+<blockquote>
+<p><strong>本章结论</strong>：销量榜通过权威流水、销量历史和排序投影回答顺序与名次；广告指标通过归因、时间桶、窗口计算和版本化分发回答多窗口表现；海量行为处理用 HLL 估 UV，以精确集合裁决名单，并通过分桶与外排输出完整唯一 ID。三者共享输入、版本和恢复治理，但结果语义、更新方式、资源瓶颈与验收证据各不相同。</p>
+</blockquote>
+<p>本章以三个并列案例说明海量更新如何变成可查询或可交付的结果。13.1 节统一业务契约、容量和可恢复状态；13.2–13.4 节分别走通三个案例的处理链路、异常与恢复；13.5 节横向比较选型与检查要点。案例数字均为教学假设，协议组合为本书场景推导。</p>
+<p><a id="121-共用设计基础业务契约容量与可恢复状态"></a></p>
+<h2 id="131-共用设计基础业务契约容量与可恢复状态"><a class="header" href="#131-共用设计基础业务契约容量与可恢复状态">13.1 共用设计基础：业务契约、容量与可恢复状态</a></h2>
+<p><a id="1211-从查询结果确定计算语义"></a></p>
+<h3 id="1311-从查询结果确定计算语义"><a class="header" href="#1311-从查询结果确定计算语义">13.1.1 从查询结果确定计算语义</a></h3>
+<p>先拿三个实际查询确定要算什么。商品页要查询“今天某品类销量前 100 的 SKU，以及某个 SKU 的名次”，广告后台要查询“某广告截至当前的最近一小时曝光、点击和激活数”，运营要查询“今天有多少独立访客、某个 ID 是否在名单中”。同一条行为记录可以进入多个统计任务，但三个查询需要保留的状态不同。</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>查询</th><th>统计对象与计算</th><th>时间窗口</th><th>精度要求</th></tr>
+</thead>
+<tbody>
+<tr><td>今日销量榜</td><td>按品类、SKU 汇总已支付件数，扣除归属该日的退款，按销量及平局规则排序</td><td>固定自然日，按业务时区零点切换；修订仍归原日</td><td>销量和名次要求精确，允许展示短时落后</td></tr>
+<tr><td>最近一小时广告指标</td><td>按广告汇总曝光、点击、激活，点击率用点击数除以曝光数</td><td>滑动窗口，查询截止时间推进时，旧贡献也要移出</td><td>计数按去重和归因规则计算，迟到回传可修订</td></tr>
+<tr><td>今日访客与名单</td><td>UV 按访客身份去重；名单查询返回指定 ID 是否存在</td><td>UV 可按自然日统计；名单按生效版本查询</td><td>UV 可接受约定的统计误差；名单裁决要求精确</td></tr>
+</tbody>
+</table>
+</div>
+<p>表中精度和时效是案例假设，实际项目要分别确认。精确计数也可能暂时不完整，近似估计也可能已经处理完当前输入。接口必须分别说明计算误差、数据新鲜度和迟到修订规则。</p>
+<p><strong>固定窗口与滑动窗口。</strong> 假设业务时区为 Asia/Shanghai，今日榜统计当天 00:00 至次日 00:00 的支付贡献，次日收到属于昨日的退款仍修订昨日榜。最近一小时指标在 10:00 查询时覆盖 [09:00, 10:00)，在 10:05 查询时覆盖 [09:05, 10:05)。09:02 的点击此时已移出，10:03 的点击进入，即使 10:00 后没有新事件，窗口结果也会随时间推进而变化。每五分钟输出一次最近一小时结果属于周期触发的滑动统计，两个相邻窗口仍有重叠。若用一分钟桶近似任意秒级边界，需要说明边界误差，或对首尾不完整桶读取明细补算。</p>
+<p><strong>准实时要求。</strong> 分别约定事件发生到结果可见的时间、查询请求耗时和允许迟到的期限。例如教学假设为 95% 的正常到达事件在发生后 10 秒内可见，查询 P99 不超过 100 毫秒，广告回传允许在 24 小时内修订。若事件本身晚到 30 分钟，不能承诺它在发生后 10 秒可见，应单独记录到达延迟及收到后的修订耗时。窗口结束也不等于结果已封存，封存时间由迟到政策和输入进度共同决定。</p>
+<p><strong>规模与误差。</strong> 至少记录平均和峰值事件数每秒、单条记录大小、活跃对象数、窗口长度、分桶粒度、保留期及查询并发。假设峰值每秒 2 万条、每条 500 字节，持续一小时约产生 36 GB 原始数据，尚未计入副本、索引和编码开销。若有 10 万个活跃广告，每个广告保留 24 小时的分钟桶，最多约 1.44 亿个广告分钟桶；稀疏存储可减少实际数量，仍须测量单桶大小与修订开销。UV 若允许约 1% 的典型统计误差，可评估 HLL，并用精确样本测误差分布；若要求逐人核对或按数结算，应保留可精确去重的身份。这里的 1% 不代表每次估计都落在该范围内。</p>
+<p>Dataflow 论文指出，无界乱序输入需要在正确性、延迟和成本之间取舍。<a href="#ref-1">[1]</a> 本章据此分别检查窗口归属、输入进度和服务可见性。销量榜用于商品发现，广告画像用于报表与策略输入；涉及支付、库存或预算裁决时，应查询相应权威账本。页面补齐商品标题与可售状态时，也应以商品服务的当前结果为准。</p>
+<p>每个接口至少明确统计对象、指标口径、时间区间、截止时间、规则版本和结果状态。昨日销量变化可能来自退款或迟到支付；广告激活数增加可能来自延迟回传。后台应能追溯修订原因与输入范围，调用方才能区分零值、陈旧值和数据缺失。</p>
+<p><a id="1212-容量延迟与方案选择"></a></p>
+<h3 id="1312-容量延迟与方案选择"><a class="header" href="#1312-容量延迟与方案选择">13.1.2 容量、延迟与方案选择</a></h3>
+<p>业务系统和大数据方案都可以提供准实时统计，选择取决于状态规模、窗口复杂度、恢复要求和团队运维能力。先用真实峰值和数据分布验证简单方案是否满足合同，再决定是否引入独立计算平台。</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>实现路线</th><th>适用条件</th><th>需要验证的边界</th></tr>
+</thead>
+<tbody>
+<tr><td>业务服务 + 数据库</td><td>对象和窗口较少，写入量可控，允许定时汇总；可用事务保存事实与统计状态</td><td>热点行竞争、索引更新、历史扫描及重试去重</td></tr>
+<tr><td>业务服务 + Redis</td><td>高频读榜、位标记或近似 UV；业务库或日志保留重建依据</td><td>单键热点、内存、副本与故障恢复，异步结果新鲜度</td></tr>
+<tr><td>流计算 + 在线查询存储</td><td>多源持续输入、多个滑动窗口、乱序和迟到修订较多</td><td>状态大小、检查点、积压追赶、结果幂等交付</td></tr>
+<tr><td>离线批处理 + 结果发布</td><td>全量历史重算、精确去重或周期报表允许较长完成时间</td><td>扫描与排序成本、批次完成时间及发布完整性</td></tr>
+</tbody>
+</table>
+</div>
+<p>Redis 常用结构应按查询语义选择，具体能力与边界见 13.1.5 节。它们既可作为业务服务的计算部件，也可承接流计算产出的查询投影。</p>
+<p>例如每日活跃人数若要求精确且用户编号连续，可按日设置位并统计置位数；若只观察趋势且容许统计误差，可按日维护 HLL。若要查询最近一小时任意时刻的去重人数，应保存更细时间桶并处理边界，或维护支持到期的精确状态。不能把每分钟 UV 相加当作一小时 UV。若要跨大量对象处理迟到事件和多窗口修订，再评估流计算的状态与恢复成本。第 13.2 至 13.4 节分别展开排序、窗口和集合处理。</p>
+<p>容量预算应拆成输入事件、计算状态、结果更新和在线读取四张账。输入峰值决定接收与去重压力，单对象历史长度决定重算成本，完整状态输出频率决定下游写入，页面访问量决定排序查询和画像读取负载。将这四者合并为一个 QPS，容易错误地认为只要消息系统能接收输入，整条链路就可以承接峰值。实际可能出现输入正常、重算队列积压，或者计算完成而在线实例长期没有应用新结果的情况。</p>
+<p>以销量榜为例，同一个 SKU 在短时间内收到许多订单，可以先在可靠计算层归并，再输出一份较新的完整状态；如果更新均匀分散在大量 SKU，归并收益就会降低。以广告画像为例，即使某个窗口中没有新事件，时间推进仍可能让旧贡献到期，从而产生新的结果。由此可见，事件数不能直接等同于输出数。容量实验必须同时包含高活跃对象、长尾静默对象和集中迟到对象，分别验证正常更新、定时到期和历史修订的负载。</p>
+<p>架构决策要以同一组维度比较候选：正确性与时效、读写延迟、吞吐、恢复能力、资源成本和团队负担。MySQL 基线获得较少组件和清晰本地事务，承担高频排序更新、名次计数和历史扫描成本；Redis 投影获得较短的在线查询路径，承担异步传播、内存约束和重建治理；有状态计算获得持续维护大规模窗口的能力，承担检查点、状态迁移和积压恢复的复杂度。海量行为处理再将状态拆成 HLL、精确名单和外排文件，用不同资源换取各自需要的语义。本章通过三个案例说明这些交换关系，不将任何组件名称当作容量承诺。</p>
+<p>验收指标需要给出观察起点和终点。事件到达延迟、计算延迟、结果发布延迟和服务应用延迟分别测量，再观察用户实际可见延迟。百分位统计之外，还应报告最老未处理变更、最大重算年龄、尚未完成加载的实例数和恢复阶段净追赶速率。平均延迟很低却长期存在少量永不收敛对象，仍然说明系统没有兑现合同。数值阈值由业务承诺和压测确定，章节中的示例只用于推导方法。</p>
+<p><a id="1213-权威事实计算状态与查询投影"></a></p>
+<h3 id="1313-权威事实计算状态与查询投影"><a class="header" href="#1313-权威事实计算状态与查询投影">13.1.3 权威事实、计算状态与查询投影</a></h3>
+<p>三个案例都区分输入事实、可恢复计算状态与对外交付结果。销量榜的排序投影、广告的在线画像以及行为 UV 的估计值都不能替代完整输入；风控精确集合本身承担成员事实，Bloom 只承担加速；离线最终清单则标识一组已提交且完整的唯一记录文件。</p>
+<p>共同模型可以用三个问题检查：谁能修改原始事实，谁能生成新的指标状态，谁能对外发布结果。支付或退款服务修改业务事实，计算者根据已接受事实生成指标，投影者按照版本接纳结果。一个运维修复脚本若直接改 ZSet 分数，却没有修正计算状态和修订记录，下一次正常输出就会把手工修复覆盖。广告服务若在内存中临时补一个计数，也会在重启后丢失解释。修复必须从具有相应权限的层发起，并沿正常传播链路留下证据。</p>
+<p>事件身份与状态身份也不同。业务变更 ID 标识一笔支付或退款，状态身份标识某个日期、品类和 SKU 的累计结果。许多事件可以合成一个状态，状态版本可以跳跃而不丢最终结果；事件增量存在缺口时却不能直接跳过。广告场景同样需要区分一次回传、一次归因修订和一份完整画像。将这些身份分别命名，有助于避免把“消息投递成功”“事件首次计入”和“画像版本更新”混为同一个动作。</p>
+<p>模型应显式表达删除和真实零值。零销量 SKU 可以保留权威状态与版本而不出现在排名中，广告可以存在但在某个窗口没有事件；对象被删除或停止提供服务，则需要另一种状态。不存在、零值、陈旧、部分缺失和不可用的业务含义不同。存储层允许用相似结构保存它们，接口层仍应明确区分。尤其在恢复时，缺失的文件分片、没有追到的日志和确实为零的数据不能被统一填零，否则故障会被包装成看似正常的业务下降。</p>
+<p>历史状态的保留由可解释的计算需求决定。销量首次达成时间可能需要回看累计曲线，滑动窗口需要未来移出的历史贡献，迟到修订需要定位原贡献，重建需要基线之后的完整输入。每一种历史都应标明保留理由和删除前提。若仅按 Redis 内存预算或对象文件存储费用设置保留期，计算层将来可能收到一笔合法修订，却再也无法恢复其正确含义。</p>
+<p><a id="1214-版本进度与查询一致性"></a></p>
+<h3 id="1314-版本进度与查询一致性"><a class="header" href="#1314-版本进度与查询一致性">13.1.4 版本、进度与查询一致性</a></h3>
+<p>版本和进度必须共同解释结果。某个对象的修订版本更高，表示该对象的新状态在既定生产者协议下更新；它不说明其他对象是否已同步更新。一个分区的消费位置更靠后，表示该分区的输入处理推进；它不自动说明所有分区都到达相同业务时间。发布批次则标识一组经过验证的可用结果。对整榜排名和跨广告汇总而言，只比较单对象版本无法证明整个集合处在同一截点。</p>
+<p>因此接口有两种合理选择。实时查询返回当前投影，并明确结果可能在不同请求之间变化；快照查询先选择不可变发布批次，再在这一批次内完成多次读取。前者获得低发布等待，后者获得稳定的集合身份。销量榜的 Top K 与个人名次若必须一致，需要同一个排名快照；广告画像中的四个窗口若要求来自同一计算截止，需要同一个完整画像。跨广告报表要求更强集合一致性时，再使用对应报表批次，不能从逐广告更新推导全局原子性。</p>
+<p>恢复身份还要区分业务规则版本和执行代次。规则变化会改变统计意义，需要新规则结果的对照与迁移；执行代次变化只表示新的执行者接管相同规则和历史。新进程不能随意生成一个很大的版本号覆盖旧数据，因为数字大小无法证明它继承了完整输入。接管者必须先恢复状态，核对源位置，获得写入资格，再开始发布。旧写者被隔离以后，才能将新代次解释为后续合法结果。</p>
+<p>三个案例对恢复身份的使用也不同。榜单恢复要重新得到同口径的顺序与名次，广告恢复要恢复窗口状态并接续结果分发，行为处理分别要证明 HLL 可重放、名单版本足够新、离线输入覆盖完整。共享的是版本与输入边界的表达方式，具体正确性仍由各案例的结果合同决定。</p>
+<p><a id="1315-常用统计数据结构"></a></p>
+<h3 id="1315-常用统计数据结构"><a class="header" href="#1315-常用统计数据结构">13.1.5 常用统计数据结构</a></h3>
+<p>先区分查询要的是顺序、单个位置的状态、集合成员判断，还是去重数量。下面四种结构对应不同的结果语义，可以组合使用，但各自保存的信息不同。</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>结构</th><th>保存的信息</th><th>典型查询</th><th>主要边界</th></tr>
+</thead>
+<tbody>
+<tr><td>Redis ZSet（有序集合）</td><td>成员及其分数</td><td>销量 Top K、成员名次、分数区间</td><td>分数为双精度浮点数，同分按成员字节序排序；复杂平局规则需单独编码并验证精度</td></tr>
+<tr><td>Bitmap（位图）</td><td>整数偏移对应的 0 或 1</td><td>指定用户是否签到、统计置位人数</td><td>对映射稀疏或编号很大的集合，空间由最大偏移决定</td></tr>
+<tr><td>Bloom filter（布隆过滤器）</td><td>哈希映射形成的位状态</td><td>判断 ID 是否可能属于已覆盖集合</td><td>存在误判为存在的情况；完整写入且未破坏的过滤器才可据负例排除成员</td></tr>
+<tr><td>Redis HLL（HyperLogLog）</td><td>用于估算集合基数的寄存器状态</td><td>日 UV、多个时间桶的去重人数估计</td><td>只能估算数量，无法枚举成员、判断某个 ID 是否存在或直接删除单个成员</td></tr>
+</tbody>
+</table>
+</div>
+<p><strong>排序与位标记。</strong> ZSet 可用 <code>ZADD</code> 更新成员分数，用 <code>ZRANGE ... REV</code> 和 <code>ZREVRANK</code> 查询倒序榜单与从零开始的名次索引。Redis 的同分排序规则见命令说明。<a href="#ref-2">[2]</a> 若业务还要求按首次达成时间排序，应先验证编码范围和同分顺序，第 13.2 节展开这一约束。位图可用 <code>SETBIT</code> 标记、<code>GETBIT</code> 查询、<code>BITCOUNT</code> 统计置位数。<a href="#ref-3">[3]</a> 例如将稳定的用户整数编号作为每日签到位偏移，可重复置位而不重复计数。编号映射必须稳定且无碰撞，不能直接把任意长 ID 当作偏移。</p>
+<p><strong>成员判断与基数估计。</strong> 布隆过滤器可先筛掉确定不在已加载集合中的 ID，可能存在的结果仍需查精确集合。Redis 的布隆过滤器文档说明了误判语义。[[21]] 若名单按版本异步加载，即使过滤器对自身已加载内容没有漏判，负例也无法排除尚未加载的成员。需要按当前权威版本裁决时，应验证版本覆盖范围，必要时回查权威数据。Redis HLL 用 <code>PFADD</code> 接收元素，用 <code>PFCOUNT</code> 估算基数，使用 <code>PFMERGE</code> 合并集合状态。[[20]] 其典型相对标准误差约为 0.81%，实际误差需结合样本评估，单次误差没有该数值的硬上限。<a href="#ref-4">[4]</a> <a href="#ref-5">[5]</a></p>
+<p>以下命令使用独立的教学示例键。示例假设 Redis 支持相应命令，用户编号已稳定映射为非负整数。</p>
+<pre><code class="language-text">ZADD demo:rank 12 sku-a 8 sku-b
+ZRANGE demo:rank 0 9 REV WITHSCORES
+ZREVRANK demo:rank sku-a
+SETBIT demo:checkin:day1 42 1
+GETBIT demo:checkin:day1 42
+BITCOUNT demo:checkin:day1
+PFADD demo:uv:day1 user-a user-b
+PFADD demo:uv:day2 user-b user-c
+PFCOUNT demo:uv:day1 demo:uv:day2
+</code></pre>
+<p>多桶 UV 应合并兼容的 HLL 状态后估计并集，不能直接相加各桶 UV，否则跨桶重复访客会被重复计算。精确签到人数可用位图计数，前提是编号空间适合且每人对应唯一位置。滑动窗口移除旧贡献时，位图和 HLL 都不能简单减去一个桶的计数来得到去重结果。可保留时间桶并重新合并仍在窗口内的状态；任意秒级边界还需处理不完整桶。若要求精确删除或更正，保留可重放明细或支持引用计数的精确状态。</p>
+<p>这些结构通常只是查询状态。过期、故障或口径变更时，需从权威输入重建并核对进度；同一业务事实重复到达时，位标记和 HLL 的重复加入不会增加成员基数，但销量增量仍需单独去重。容量评估还应考虑单键热点、时间桶数量、过期策略和重建成本。</p>
+<p><a id="103-商品销量榜redis-排序索引与在线查询"></a>
+<a id="122-案例一商品销量榜redis-排序索引与在线查询"></a></p>
+<h2 id="132-案例一商品销量榜redis-排序索引与在线查询"><a class="header" href="#132-案例一商品销量榜redis-排序索引与在线查询">13.2 案例一：商品销量榜——Redis 排序索引与在线查询</a></h2>
+<p><a id="1031-流水销量状态与可靠交接"></a>
+<a id="1221-业务口径销量状态与可靠交接"></a></p>
+<h3 id="1321-业务口径销量状态与可靠交接"><a class="header" href="#1321-业务口径销量状态与可靠交接">13.2.1 业务口径、销量状态与可靠交接</a></h3>
+<p>假设平台按统计品类展示当日 SKU 销量 Top 100，并提供单 SKU 名次。每个 SKU 只归属一个统计品类，订单固定当时的品类快照；商品改类目不会迁移旧订单贡献。销量是已支付件数，退款冲减原订单，零销量不入榜。支付确认后计入，归属下单日，正向有效时间取下单时刻；退款取约定的退款业务有效时间，仍归属原订单日。</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>契约</th><th>教学假设或规则</th><th>设计影响</th></tr>
+</thead>
+<tbody>
+<tr><td>规模</td><td>全站 500 万 SKU、50 个品类，最大品类 100 万 SKU</td><td>总容量与单榜容量分别估算</td></tr>
+<tr><td>峰值</td><td>全站更新 5 万次/秒，查询 2 万次/秒</td><td>还需测量品类倾斜和查询比例</td></tr>
+<tr><td>时间</td><td>Asia/Shanghai 自然日，左闭右开；本案例一天 86,400 秒</td><td>新日建新榜，迟到修正原日</td></tr>
+<tr><td>完整排序</td><td>销量降序、首次达到或超过当前净销量的时间升序、SKU 字节逆字典序</td><td>唯一名次，按秒比较时间</td></tr>
+<tr><td>时效</td><td>假设允许秒级最终一致；修正期和封榜截止由产品确定</td><td>延迟预算与留存期须分别验收</td></tr>
+</tbody>
+</table>
+</div>
+<p>首次达成必须按业务有效时间和同秒稳定顺序解释。曲线 1→2→3→2 当前为 2，取第一次到 2；重新涨回 3，仍取第一次到 3。一次购入 5 件后退款 2 件，当前 3 件的时间取首次到 5，因此规则包含“或超过”。它不是最近一次达成，也不是最后更新时间。</p>
+<p>接口区分未知 SKU、零销量、有排名但不在 Top 100、数据过期。响应携带归属日、排序规则版本、截止时间与进度身份。SKU 状态版本只比较同一个 SKU，不能充当整榜版本。Top 100 快照与实时名次可能对应不同进度；要求一致时，两者绑定同一不可变排名快照，接受额外发布延迟与存储。过滤下架商品后的展示位置也应与原始统计名次分别表达。</p>
+<p>权威支付、退款流水保留唯一业务变更 ID、原订单身份、品类与归属日。计算层按日、品类、SKU 保存可重放的销量曲线，输出 <code>(sales, achievedOffset, version)</code> 完整状态；索引只保存查询投影。流水提交、计算状态提交、索引应用是三个边界，不能用一次 Redis 成功证明源事件已可靠处理。</p>
+<pre class="mermaid">
+flowchart TB
+    F[支付与退款权威流水] --&gt; D[业务变更去重与串行计算]
+    D --&gt; H[销量历史与计算检查点]
+    H --&gt; V[完整状态与可靠待投递记录]
+    V --&gt; P[版本检查与同槽原子投影]
+    P --&gt; T[Top 100 快照]
+    P --&gt; R[单 SKU 名次]
+    F -.迟到重算.-&gt; H
+    V -.失败重投.-&gt; P
+</pre>
+
+<p>同一变更的去重、计算状态和待投递结果必须在可靠提交边界内衔接。MySQL 可用本地事务与 Outbox；事件流可用检查点和匹配的输出提交协议，复用本章的共同模型与广告实现。旧完整状态可按版本丢弃，旧增量不能随意丢弃。生产者重启不能把版本归零；切换代次前必须完整交接历史与输入位置。</p>
+<p>下面是单 SKU 的参考重算模型，输入已按业务变更 ID 去重，<code>event_order</code> 在该 SKU 内唯一。它验证口径，时间复杂度 O(E log E)，并非每次更新扫描全部流水的生产方案；生产可按检查点重放受影响区间。非法负销量应隔离调查，不能裁剪成零掩盖上游错误。</p>
+<pre><code class="language-python">from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class SalesEvent:
+    effective_seconds: int
+    event_order: int
+    delta: int
+
+
+def rebuild_state(events: list[SalesEvent], day_start_seconds: int) -&gt; tuple[int, int]:
+    ordered = sorted(events, key=lambda event: (event.effective_seconds, event.event_order))
+    seen_orders: set[int] = set()
+    sales = 0
+    curve: list[tuple[int, int]] = []
+    for event in ordered:
+        if event.event_order in seen_orders or event.delta == 0:
+            raise ValueError("duplicate order or zero delta")
+        seen_orders.add(event.event_order)
+        offset_seconds = event.effective_seconds - day_start_seconds
+        if offset_seconds &lt; 0 or (event.delta &gt; 0 and offset_seconds &gt;= 86400):
+            raise ValueError("event outside business window")
+        sales += event.delta
+        if sales &lt; 0 or sales &gt; 100_000_000:
+            raise ValueError("invalid cumulative sales")
+        curve.append((sales, offset_seconds))
+    if sales == 0:
+        return 0, 0
+    for historical_sales, offset_seconds in curve:
+        if historical_sales &gt;= sales:
+            if offset_seconds &gt;= 86400:
+                raise ValueError("positive attainment outside original day")
+            return sales, offset_seconds
+    raise ValueError("missing attainment")
+</code></pre>
+<p>当前值和一个时间无法恢复历史档位，必须保留曲线、达成历史或等价可重放记录。写侧合并只能发生在正确计算之后，不能把正负增量净额当作完整历史。</p>
+<p>商品榜单的最小可靠实现先从业务提交边界开始。订单支付成功之后，由权威服务保存支付明细和待发布变更；榜单服务通过公开事件或接口接收它，不读取业务库中的未提交状态。退款事件必须引用原订单或原支付项，并保留退款件数和唯一退款身份。同一订单可以有多笔退款，去重键不能只使用订单号，否则第二次合法退款会被误认为重复。对事件金额、件数和归属的校验先于排序计算，避免用统计修补业务事实。</p>
+<p>接收端保存原始事件时，应把来源、业务变更 ID、规范化内容和接收结果关联起来。重复 ID 同内容可以返回原结果；重复 ID 不同内容意味着生产者合同被破坏，需要隔离调查，不能覆盖旧记录。数据库唯一键能帮助阻止重复写入，但不能自动判断所有唯一冲突都是同一件事。应用还要区分同事件重试、同序号异内容、错误归属以及基础设施失败，决定返回稳定拒绝、重复成功还是可重试错误。</p>
+<p>同一 SKU 的计算需要串行化或可验证的并发控制。关系模型中可以先锁定该日、该品类、该 SKU 的状态行，再读取已接受的相关事件，计算新状态并递增版本。若状态行尚不存在，需要通过唯一主键保证并发创建最终收敛到同一行。持有锁时只执行有界的本地操作，避免等待远程服务；历史很长时，可以从可信检查点重放受影响区间，并将计算任务转移到异步队列。异步化以后，业务事件已经接收和指标已经更新也要分别表达。</p>
+<p>本地事务的提交内容应至少包括事件接收结果、计算后状态以及可靠待投递记录。投递器在提交后将完整状态送往 Redis，收到成功或可解释的重复结果后，才推进自己的投递进度。调用超时属于结果未知，应使用同一状态版本重试，不能重新生成一次销量变更。若投递器在 Redis 已更新但确认尚未落库时崩溃，重试由完整状态版本消除重复；如果先删除待投递记录再调用 Redis，崩溃窗口就会造成永久漏投。</p>
+<p>Outbox 的扫描应有固定领取身份、有限批量和重试计划。多个投递器可以并行领取不同对象，但不能依赖其发送顺序保证同 SKU 的到达顺序。下游版本接纳负责拒绝旧结果，上游计算负责保证高版本完整包含已提交历史。队列中存在多个完整状态时可以按对象合并到最高兼容版本，前提是墓碑、规则版本和生产者身份得到保留。若只携带增量，则需要连续位置和缺口补拉，不能借用完整状态的丢旧策略。</p>
+<p>初期实现可以把流水、状态与 Outbox 放在同一 MySQL 实例，便于明确事务边界。规模增长后，首先按观测拆解成本：事件插入是否饱和，热点状态行是否长期等待，曲线重算是否占用过多时间，还是名次查询争抢索引资源。只把查询迁移到 Redis，能够解除部分读取和排序压力，却不会减少源库每次计算和提交的成本。只有明确瓶颈之后，才决定增加分片、缩短重算区间或引入专门计算作业。</p>
+<p>业务归属需要独立治理。原订单保存的品类快照决定贡献写入哪张旧榜；商品当前所属品类用于新订单统计，两者可能不同。若产品要求历史榜随商品改类目重新计算，这是一种受控规则迁移，需要重算受影响对象和发布新批次。不能在查询时临时读取当前类目，把历史销量搬到新榜，因为旧品类的索引、缓存和审计记录都会失去对应关系。</p>
+<p><a id="1032-排序编码数据布局与原子投影"></a>
+<a id="1222-排序编码数据布局与原子投影"></a></p>
+<h3 id="1322-排序编码数据布局与原子投影"><a class="header" href="#1322-排序编码数据布局与原子投影">13.2.2 排序编码、数据布局与原子投影</a></h3>
+<p>先用 MySQL 状态表验证业务口径。下面是关系模型示例；参数化查询和事务代码是应用流程片段，省略连接、重试、权限与分区配置。<code>VARBINARY</code> 保证 SKU 字节比较；混合方向索引以 MySQL 8.0 InnoDB 为适用基线。<a href="#ref-6">[6]</a></p>
+<pre><code class="language-sql">CREATE TABLE sales_change (
+    change_id VARBINARY(64) PRIMARY KEY,
+    sku_id VARBINARY(64) NOT NULL,
+    category_id BIGINT NOT NULL,
+    stat_date DATE NOT NULL,
+    effective_time DATETIME(3) NOT NULL,
+    event_order BIGINT NOT NULL,
+    delta INT NOT NULL,
+    received_at DATETIME(3) NOT NULL,
+    UNIQUE KEY uk_event (sku_id, stat_date, effective_time, event_order)
+) ENGINE=InnoDB;
+
+CREATE TABLE sku_daily_state (
+    stat_date DATE NOT NULL,
+    category_id BIGINT NOT NULL,
+    sku_id VARBINARY(64) NOT NULL,
+    sales BIGINT NOT NULL,
+    achieved_offset INT NOT NULL,
+    version BIGINT NOT NULL,
+    updated_at DATETIME(3) NOT NULL,
+    PRIMARY KEY (stat_date, category_id, sku_id),
+    KEY idx_rank (stat_date, category_id, sales DESC, achieved_offset ASC, sku_id DESC)
+) ENGINE=InnoDB;
+</code></pre>
+<p>Top 100 沿匹配索引读取；是否采用索引必须检查执行计划。<a href="#ref-7">[7]</a></p>
+<pre><code class="language-sql">SELECT sku_id, sales, achieved_offset
+FROM sku_daily_state
+WHERE stat_date = ? AND category_id = ? AND sales &gt; 0
+ORDER BY sales DESC, achieved_offset ASC, sku_id DESC
+LIMIT 100;
+</code></pre>
+<p>目标 SKU 的状态读取与以下计数应处在同一一致性快照，排除不存在或零销量，再绑定目标的销量、偏移和 ID。计数仍可能遍历大量候选；Top 100 快，不代表靠后的精确名次也快。</p>
+<pre><code class="language-sql">SELECT COUNT(*) + 1
+FROM sku_daily_state
+WHERE stat_date = ? AND category_id = ?
+  AND sales &gt; 0
+  AND (
+    sales &gt; ?
+    OR (sales = ? AND achieved_offset &lt; ?)
+    OR (sales = ? AND achieved_offset = ? AND sku_id &gt; ?)
+  );
+</code></pre>
+<pre><code class="language-sql">START TRANSACTION;
+INSERT INTO sales_change
+  (change_id, sku_id, category_id, stat_date, effective_time, event_order, delta, received_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+-- 应用捕获唯一键冲突后先 ROLLBACK，核对原记录同 ID 同内容再返回重复。
+INSERT INTO sku_daily_state (stat_date, category_id, sku_id, sales, achieved_offset, version, updated_at)
+VALUES (?, ?, ?, 0, 0, 0, ?)
+ON DUPLICATE KEY UPDATE sku_id = sku_id;
+SELECT sales, achieved_offset, version
+FROM sku_daily_state
+WHERE stat_date = ? AND category_id = ? AND sku_id = ?
+FOR UPDATE;
+-- 按 sku_id、category_id、stat_date 读取事件，按 effective_time、event_order 重放，得到新的 sales/offset。
+UPDATE sku_daily_state
+SET sales = ?, achieved_offset = ?, version = version + 1, updated_at = ?
+WHERE stat_date = ? AND category_id = ? AND sku_id = ?;
+COMMIT;
+</code></pre>
+<p>事务须校验重复变更的内容一致；只有同 ID 同内容才是重试，其他唯一键冲突进入调查。读取流水使用可看到最新已提交前序变更的隔离方式，例如 READ COMMITTED 下先锁状态再读流水；死锁重试整个事务。事务若还要驱动 Redis，必须同时记录 Outbox，提交后由投递器重试；禁止先提交数据库再依赖一次缓存调用完成交接。</p>
+<p>Redis 用 ZSet 承接排序，用每 SKU 的 Hash 保存版本元数据。应用固定键模板：<code>rank:sales:{日期:品类}</code> 与 <code>meta:sales:{日期:品类}:skuId</code>。同分比较由 member 字节序兜底，日榜编码为：</p>
+<pre><code class="language-text">offsetSeconds = achievedAt - 归属日零点，范围 [0, 86399]
+score = sales * 86400 + (86399 - offsetSeconds)
+maxSales * 86400 + 86399 &lt;= 2^53 - 1
+</code></pre>
+<p>Redis 分数采用双精度；这里保守使用安全整数上界。<a href="#ref-2">[2]</a> 日销量上限假设为 1 亿时编码仍在界内，客户端、Lua 和序列化均需遵守。倒序读取时同时实现销量、达成时间和 SKU 兜底；<code>ZRANGE ... REV</code> 适用于 Redis 6.2 起。<a href="#ref-8">[8]</a> <code>ZREVRANK</code> 返回索引加一才是名次，不存在时返回暂无排名。<a href="#ref-9">[9]</a></p>
+<pre><code class="language-redis">ZADD rank:sales:{20261225:phone} 386999 sku1001
+ZRANGE rank:sales:{20261225:phone} 0 99 REV WITHSCORES
+ZREVRANK rank:sales:{20261225:phone} sku1001
+</code></pre>
+<p>更新、Top K、单 SKU 名次成本分别为 O(log N)、O(log N + K)、O(log N)。下面是 Redis 7.0 语义下的原子投影示例：只执行有界读写，不在 Lua 内扫描订单。所有访问键显式通过 KEYS 传入；脚本运行期间阻塞服务器。<a href="#ref-10">[10]</a></p>
+<pre><code class="language-lua">-- KEYS：rank、meta；ARGV：skuId、sales、achievedOffset、version、expireAtSeconds。
+local function integer(text)
+    if not text or not string.match(text, '^%d+$') then return nil end
+    local value = tonumber(text)
+    if not value or value &gt; 9007199254740991 then return nil end
+    return value
+end
+local rankType = redis.call('TYPE', KEYS[1]).ok
+local metaType = redis.call('TYPE', KEYS[2]).ok
+if (rankType ~= 'none' and rankType ~= 'zset') or
+   (metaType ~= 'none' and metaType ~= 'hash') then
+    return redis.error_reply('INVALID_KEY_TYPE')
+end
+local sales = integer(ARGV[2])
+local offset = integer(ARGV[3])
+local version = integer(ARGV[4])
+local expireAt = integer(ARGV[5])
+local now = tonumber(redis.call('TIME')[1])
+if not ARGV[1] or ARGV[1] == '' or not sales or sales &gt; 100000000 or
+   not offset or offset &gt;= 86400 or not version or version == 0 or
+   not expireAt or expireAt &lt;= now or (sales == 0 and offset ~= 0) then
+    return redis.error_reply('INVALID_ARGUMENT')
+end
+local oldText = redis.call('HGET', KEYS[2], 'version')
+if oldText then
+    local old = integer(oldText)
+    if not old or old == 0 then return redis.error_reply('CORRUPT_VERSION') end
+    if version &lt; old then return 'STALE' end
+    if version == old then
+        if tonumber(redis.call('HGET', KEYS[2], 'sales')) ~= sales or
+           tonumber(redis.call('HGET', KEYS[2], 'achievedOffset')) ~= offset then
+            return redis.error_reply('VERSION_CONFLICT')
+        end
+        return 'DUPLICATE'
+    end
+end
+local score = sales * 86400 + (86399 - offset)
+if score &gt; 9007199254740991 then return redis.error_reply('SCORE_OVERFLOW') end
+redis.call('HSET', KEYS[2], 'sales', ARGV[2],
+    'achievedOffset', ARGV[3], 'version', ARGV[4])
+if sales == 0 then
+    redis.call('ZREM', KEYS[1], ARGV[1])
+else
+    redis.call('ZADD', KEYS[1], score, ARGV[1])
+end
+redis.call('EXPIREAT', KEYS[1], expireAt)
+redis.call('EXPIREAT', KEYS[2], expireAt)
+return 'APPLIED'
+</code></pre>
+<p>调用方按固定模板绑定 meta 与 SKU，使用同槽键；Cluster 的 Hash Tag 决定同槽布局，不会把一个大 ZSet 自动拆开。<a href="#ref-11">[11]</a> 固定绝对过期时间由服务端封榜策略决定，所有同榜调用保持一致，不能随重试续长。<a href="#ref-12">[12]</a> 零销量移除榜项但留下版本屏障；必须禁止对屏障和索引任意独立淘汰。出现资源或运行错误时，原子执行不等于自动回滚，应暂停分区、检查已写状态并从真源修复；同版本重试不能代替修复检查。</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>候选方案</th><th>一致性与恢复</th><th>延迟与吞吐</th><th>成本与运维</th></tr>
+</thead>
+<tbody>
+<tr><td>MySQL 状态表</td><td>本地事务；可从流水重建</td><td>Top K 较短，精确名次需计数；热点行争用</td><td>组件少，索引与重算消耗主库资源</td></tr>
+<tr><td>MySQL + Redis</td><td>可靠投递、最终一致；索引可重建</td><td>名次查询较短；单榜受单槽约束</td><td>新增复制、投影与对账治理</td></tr>
+<tr><td>事件流 + 在线投影</td><td>检查点与重放；仍须保证下游提交</td><td>可拆计算，但热点 SKU 与全局排名仍受限</td><td>更多状态、积压、恢复和运维负担</td></tr>
+</tbody>
+</table>
+</div>
+<p>ADR：当前假设强调秒级展示、高频名次和可重建，选择 MySQL 流水/状态加可靠投递、Redis 排序；启用前验证源库写入和单槽预算。获得较短名次读路径，牺牲跨存储即时一致性，接受暂时陈旧、投影故障与额外运维风险；不保证整榜同一时刻快照或无损故障切换。验证读写 P99、新鲜度、最大榜内存与重建时间。小规模可停留 MySQL；读超限再加索引，计算写入或多窗口重算超限再评估事件流。增加 Redis 不能自动解决源库写入瓶颈。</p>
+<p>排序索引的更新包含两个逻辑对象：用于查询顺序的 ZSet，以及用于拒绝旧状态的元数据。它们必须共享能够证明一致性的写入边界。业务调用方不能自行选择任意 meta 键或任意过期时间，否则可能借一个 SKU 的高版本阻挡另一个 SKU，或者提前删除版本证据。服务端先根据受信任的日期、品类和对象身份生成固定键，再将所有访问键传给脚本。权限控制、参数校验和原子操作共同构成投影协议。</p>
+<p>脚本成功只证明当前实例上本次操作按规定完成。它不自动证明复制确认、持久化落盘和故障切换后的保留性质。上线时应记录实际 Redis 版本、复制和持久化策略，并将这些策略与重放能力一起验收。若故障可能丢失最近一段索引状态，恢复流程必须能从可靠完整状态或日志重新应用；版本元数据和 ZSet 一起恢复，不能只恢复其中一个。内存不足时应停止接纳并暴露投影失败，避免独立淘汰让旧成员复活。</p>
+<p>同版本同内容返回重复的前提，是该对象投影没有在外部被破坏。操作员误删 ZSet 后，保留下来的 Hash 可能让正常重试返回重复，但排名仍然缺项。因此数据损坏属于独立恢复路径，需要校验索引与元数据的一致性，并在新命名空间重建。不能把幂等脚本当作任意损坏修复器，也不能不断提高版本号来掩盖索引缺失。恢复版本来自重新计算或合法重发布，修复过程应说明输入截点与写入资格。</p>
+<p>编码测试应覆盖相邻销量、最早和最晚偏移、同秒不同 SKU 以及最大合法值。客户端语言的整数、JSON 编码、Lua 数值和 Redis double 之间每一次转换都要保持精确；仅在最后检查 ZADD 的返回值不足以发现前面已经发生的舍入。时间精度升级或活动周期延长时，重新计算安全边界，再决定继续使用组合分数还是更换结构。业务要求毫秒级排序时，不应在实现中悄悄退化成秒级。</p>
+<p><a id="1033-top-k精确名次与快照查询"></a>
+<a id="1223-top-k精确名次与快照查询"></a></p>
+<h3 id="1323-top-k精确名次与快照查询"><a class="header" href="#1323-top-k精确名次与快照查询">13.2.3 Top K、精确名次与快照查询</a></h3>
+<p>Top K 与精确名次代表两种不同的读取模式。Top K 只关心排序前缀，适合生成短期共享快照；精确名次关心目标之前的全部对象，依赖完整有序集合。若系统为了节省内存只保存前一千名，就不能回答任意 SKU 的真实名次，也无法保证下一次退款后候选会正确补入。产品可以选择只展示“前一千名之外”，但这应成为明确查询合同，不能把截断存储伪装成完整排名。</p>
+<p>实时 Top K 查询返回一组成员后，还需要读取元数据或补齐商品卡片。两次读取之间销量可能变化，导致返回的顺序和展示的销量不属于同一状态。可选择在一个有界同槽读取中取得成员与必要字段，或先构建不可变 Top K 快照再提供服务。快照应包含发布身份、统计截止、规则版本、成员顺序和所需指标值。查询返回某个快照后，页面刷新沿用还是切换新快照，由交互合同决定；不能只缓存成员列表，再混入另一时刻的销量解释排序。</p>
+<p>对于个人名次，先验证目标属于请求的统计品类和日期，再判断其是否有正销量。未知对象、零销量和索引暂未追平应有不同状态。若客户端携带最低已知版本，服务可以在有限预算内等待或提示统计中，但不能让一次名次请求无限阻塞。读己写的最低版本只约束目标对象，不保证其他 SKU 与它处在同一时间截点；严格集合排名仍需要冻结快照。接口文档应将这两种承诺分别命名。</p>
+<p>列表分页比 Top 100 更容易暴露动态排序问题。使用偏移量在持续变化的榜单中翻页，可能重复或跳过对象；只按上一页最后一个 score 翻页，又会遗漏同分 member 的兜底顺序。完整游标应绑定榜单快照身份与完整排序边界，并校验规则版本。若业务只需要首页榜单，可以主动限制深分页，换取更简单的缓存与稳定语义；开放任意深度则必须承担快照保留和游标失效治理成本。</p>
+<p>补齐商品信息时，要保留原始名次与展示位置的区别。统计榜中某 SKU 下架，页面可以按产品规则隐藏并继续补候选，但第六个显示的商品未必就是统计第六名。运营置顶、广告插入和地域可售过滤也会改变最终位置。响应可保留统计名次、过滤原因与展示序号，便于审计；价格和库存仍在交易前由权威服务核验。销量榜不因为展示成功就形成库存或价格承诺。</p>
+<p>缓存键至少绑定日期、统计品类、规则身份和发布身份，按需再包含站点与展示过滤范围。不能把用户差异化过滤后的列表放进全品类共享缓存，造成跨地域或权限污染。快照过期时可以返回最后一份经过验证的结果并标注时效，或者明确暂不可用；缓存缺失不应直接触发大量请求同时重算全榜。刷新由有界任务承担，并限制并发、超时和回源预算，避免读流量反过来压垮计算层。</p>
+<p><a id="1034-热点分桶与架构演进"></a>
+<a id="1224-热点分桶与架构演进"></a></p>
+<h3 id="1324-热点分桶与架构演进"><a class="header" href="#1324-热点分桶与架构演进">13.2.4 热点、分桶与架构演进</a></h3>
+<p>容量同时看全站与最大品类。假设采样索引每项 150 字节，全站全量上榜约 750 MB，最大品类约 150 MB；另计 Hash、历史日榜、流水、副本与重建余量。最热品类若承接假设的 40% 更新，就是每秒 2 万次，均摊每类 1,000 次没有容量保证。</p>
+<p>优先合并同 SKU 的完整状态输出，例如假设 50～200 ms；Top 100 采用假设 1～3 秒快照并合并刷新。不同 SKU 的写入无法靠同键合并减少，热点单 SKU 也不会因品类分桶自动分散。间隔必须纳入秒级新鲜度预算，并以实测调整。</p>
+<p>单榜仍超预算时才按 <code>hash(skuId) % bucketCount</code> 分桶，桶号进入 Hash Tag。相同截点下每桶取 Top K，再按完整排序键归并可得全局 Top K：桶内第 K+1 名已有 K 个成员领先，不可能入围。各桶需冻结到同一可解释截点，不能只要求水位都超过某值却允许继续写入。</p>
+<p>精确名次是各桶完整排序键领先成员数之和再加一；桶内 <code>ZREVRANK</code> 不能替代。相同 score 还需比较 member，不能只计更高分。此计数不一定有现成的高效 ZSet 命令，不能假设 O(log N)；大规模同分时应采用排名快照或另建支持完整键计数的结构。代价是跨桶扇出、快照协调与发布延迟，需单独评估。</p>
+<p>分桶之前先确定分散的到底是哪一种压力。按品类分槽能够分散不同榜的写入；按 SKU 分桶能够拆分大品类中的多个对象；同一爆款的所有更新仍然落到相同状态单元。若热点来自单 SKU 高并发，先在可靠计算层合并完整结果，或者按可合并的贡献分片聚合，再由唯一逻辑状态合成排序结果。引入中间聚合后也必须保留事件去重与历史达成语义，不能简单相加各分片的首次达成时间。</p>
+<p>桶数变化属于一次数据布局迁移。路由函数、桶数和布局代次共同标识一份索引，查询必须固定同一布局。新旧布局并存时，生产者从同一持久来源向两边投影，各自记录进度；完成基线加载和增量追赶后，在相同截点比较结果，再切换查询指针。客户端不应自行缓存永久路由，更不能在一个请求中读取一半旧桶、一半新桶。旧布局的保留期限由回退窗口和追赶能力决定。</p>
+<p>跨桶读取的统一截点需要真实实现。仅仅让各桶报告水位大于某个值，还不足以构造历史快照，因为部分桶可能已经包含更晚更新。可以让计算者在屏障处产生不可变桶快照，也可以保留对应批次的结果，再由发布清单绑定这些快照。无论选择哪种方式，发布者都要证明桶集合完整、规则一致、布局一致和截止一致。一个桶缺失时，不能返回其余桶并宣称完整全局榜；若允许部分结果，应在合同中明确。</p>
+<p>精确名次读取还要考虑慢桶。全局名次需要所有桶的领先数量，缺一桶就无法给出精确答案。此时可以返回统一排名快照的旧名次，或者明确名次暂不可用；不能把超时桶按零计数。Top K 也类似：除非有可靠上界证明超时桶没有候选进入前 K，否则省略该桶会改变结果。降级方案应根据可证明的性质设计，而不是只把接口状态码保持成功。</p>
+<p><a id="1035-完整链路异常处理与重建恢复"></a>
+<a id="1225-完整链路异常处理与重建恢复"></a></p>
+<h3 id="1325-完整链路异常处理与重建恢复"><a class="header" href="#1325-完整链路异常处理与重建恢复">13.2.5 完整链路、异常处理与重建恢复</a></h3>
+<p>用品类手机、归属日 2026-12-25 的教学数据走通闭环。偏移从当日零点计算；版本只在同 SKU 内比较。sku1002 在 10:01:00 支付 3 件，状态为 <code>(3, 36060, 1)</code>，用于观察相对名次。</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>步骤</th><th>sku1001 事件与有效时间</th><th>计算后销量／达成偏移／版本</th><th>两个 SKU 的先后</th></tr>
+</thead>
+<tbody>
+<tr><td>1</td><td>支付 +2，10:00:00</td><td>2／36000／1</td><td>sku1002、sku1001</td></tr>
+<tr><td>2</td><td>支付 +1，10:00:05</td><td>3／36005／2</td><td>sku1001、sku1002</td></tr>
+<tr><td>3</td><td>退款 -1，11:00:00</td><td>2／36000／3</td><td>sku1002、sku1001</td></tr>
+<tr><td>4</td><td>支付 +2，12:00:00</td><td>4／43200／4</td><td>sku1001、sku1002</td></tr>
+<tr><td>5</td><td>同一支付重复到达</td><td>4／43200／4，不重复计算</td><td>不变</td></tr>
+<tr><td>6</td><td>退款 -1，有效于 11:30，13:00 到</td><td>3／36005／5</td><td>sku1001、sku1002</td></tr>
+<tr><td>7</td><td>支付 +1，有效于 12:30，13:10 到</td><td>4／45000／6</td><td>sku1001、sku1002</td></tr>
+</tbody>
+</table>
+</div>
+<p>表内比较以 sku1002 已可见为前提。步骤 6 插入历史退款后重放，当前 3 件仍在 10:00:05 首次达到；步骤 7 当前变为 4，首次达成后移到 12:30。最终 score 分别为 386999 和 309539。若再加入同销量、同秒的 sku1003，它按字节逆序排在 sku1002 前，不能按插入顺序兜底。</p>
+<p>投影先收到 v6、后收到 v5，后者返回 STALE；v6 同内容重试返回 DUPLICATE，同版本异内容报冲突。退款至零则 ZREM 并保留元数据，新版本必须来自包含全部历史的权威计算；只重投旧正向完整状态不能复活成员。Redis 丢失部分索引却保留元数据时，重复返回也不能证明索引完整，应按恢复流程重建。</p>
+<p>跨日再加入一笔 23:59:50 的订单，次日支付确认才到达：仍写原日榜，偏移 86390；次日退款也修正原日。不能拿消费时刻计算偏移或截断越界值。封榜后走受控重开或调整，修正期、最大重投与恢复窗口共同决定留存；截止后旧流量必须被入口策略拒绝，不能仅靠 TTL 清理。</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>榜单</th><th>计算边界</th><th>额外约束</th></tr>
+</thead>
+<tbody>
+<tr><td>日榜</td><td>自然日累计，退款归原日</td><td>当前平局规则、封榜与受控修正</td></tr>
+<tr><td>最近一小时</td><td>滑动窗口，旧贡献到期移出</td><td>重新定义平局规则；分钟近似标明误差，精确窗口维护到期与补处理</td></tr>
+<tr><td>活动总榜</td><td>活动起止内独立聚合</td><td>达成时间重新计算，不能合并每日 Top 100、score 或名次</td></tr>
+</tbody>
+</table>
+</div>
+<p>小时热榜退款须关联原贡献，已经移出窗口的订单不能直接扣减当前窗口。活动内完整日销量可在口径一致时相加，截断日榜不能代表完整贡献。若销量上限仍为 1 亿、活动 11 天且按毫秒比较，组合分数约 9.50×10^16，越过安全整数范围；不能用小数补精度，应改用多列索引或其他完整有序结构，再发布快照。</p>
+<p>恢复使用下述协议：在新命名空间加载带版本屏障的基线，绑定日志下一位置，追平增量后按相同截点比较成员、状态和排名，再灰度切读，保留可追赶的旧布局。分桶迁移也由持久日志补齐，跨槽双写没有 Lua 原子保证。页面降级返回真实旧版本与过期状态；允许延迟不等于允许把缺失销量当零。</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>检查清单／故障</th><th>应有验收证据</th></tr>
+</thead>
+<tbody>
+<tr><td>重复、同版本冲突、旧结果乱序</td><td>同内容幂等、异内容告警、旧状态不回退</td></tr>
+<tr><td>退款、重新达成、一次多件</td><td>增量结果与固定截点完整重算一致</td></tr>
+<tr><td>跨日、封榜、零销量旧消息</td><td>归属正确，屏障有效，过期入口受控</td></tr>
+<tr><td>热点、分桶、同分边界</td><td>压测预算成立，统一截点下 Top K 与名次一致</td></tr>
+<tr><td>投影异常、进程重启、索引丢失</td><td>暂停与修复有效，基线加日志恢复无缺口</td></tr>
+</tbody>
+</table>
+</div>
+<p>反模式包括把 TTL 当滑动窗口、把 score 当销量增减、只重算当前 Top 100、用消费者时间当事件时间。它们都遗漏了贡献或排序边界。验收应分别证明销量算对、排序一致、结果够新、故障可恢复；任何单项请求成功率都不足以替代这四项证据。</p>
+<p>恢复演练从一次明确故障开始。假设投影消费者已经将版本六写入 Redis，但尚未记录投递完成就退出。新消费者接管同一待投递记录，以原版本和原内容重试，得到重复成功后推进投递进度。这里没有重新消费支付并增加销量，因为业务事件接收已经提交。演练应同时核对销量状态、版本元数据、ZSet 成员和 Outbox 进度，证明重复投递只改变交付证据，不改变业务数量。</p>
+<p>另一种故障发生在数据库事务提交前。若事件、状态和 Outbox 处于同一本地事务，崩溃后它们应一起存在或一起不存在；接收端使用原业务变更 ID 重试。测试不能只检查最终销量，还要检查是否出现孤立事件或没有待投递记录的高版本状态。若应用把三次写入拆开，就必须分别补充恢复协议；不能在正常路径运行成功之后假定崩溃窗口不存在。</p>
+<p>退款迟到需要按历史位置重算。对一个已经有多笔支付和退款的 SKU，测试驱动先构建按有效时间排序的完整参考曲线，再模拟任意到达顺序。每次接纳合法事件后，生成新的完整状态并投影；最后比较所有到达顺序下的净销量、首次达成时间和名次。原始事件重复与完整状态重复分别注入，确认两层去重互不替代。非法流水进入隔离，不能为了让参考结果相等而丢弃异常或裁剪数量。</p>
+<p>索引全丢时，新命名空间的重建先固定基线截点，再从相应日志位置追增量。重建任务记录范围、规则、布局和生成者身份；只在全部必要成员和版本屏障写入后，才允许发布。若加载期间又发生退款，增量必须覆盖它；若日志保留不足以接续基线，则换更新基线或重新从权威状态开始。页面是否继续展示旧快照取决于时效合同，重建任务不能以清空在线榜为默认起手式。</p>
+<p>回退同样需要完整历史。切换以后继续更新旧布局，能够保留有限时间内的快速回退能力；如果停止旧布局投影，回退前必须先追平。只保留一份旧 ZSet 或旧程序并不能保证恢复服务，因为其销量和墓碑可能已经过时。切换记录要包括从哪份发布切到哪份发布、谁拥有写入权、观察到的差异、回退条件和清理前提，以便人工接管时恢复同一个决定。</p>
+<p>封榜与清理应形成独立状态机：开放接收、允许修订、已封榜、受控调整、可归档。支付归属日结束并不代表所有合法贡献已经到齐，退款修订期结束也不代表所有旧消息都已经消失。清理前分别核对业务修订政策、最大重投窗口、索引恢复需要和审计要求；归档后若允许查询历史榜，需要能够返回当时规则和发布身份。重新开放旧榜是新的受控操作，应记录原因并隔离过期自动重投。</p>
+<p><a id="1036-容量实验对账与验收"></a>
+<a id="1226-容量实验对账与验收"></a></p>
+<h3 id="1326-容量实验对账与验收"><a class="header" href="#1326-容量实验对账与验收">13.2.6 容量实验、对账与验收</a></h3>
+<p>销量榜的验收基准应是一份简单、确定且可解释的完整重算模型。测试输入包含日期、品类、SKU、事件身份、有效时间、稳定序号和正负件数。基准先去重并校验合法性，再计算每个对象的净销量与首次达成时间，最后按完整规则排序。生产实现可以采用不同存储和增量算法，但在相同输入截点下必须与基准一致。基准代码直接从活动 Markdown 提取，避免单独复制一份实现后逐渐漂移。</p>
+<p>确定性用例至少覆盖一次多件、连续退款、退款后重新达到旧销量、同秒事件、零销量、原日末秒、次日修订以及排序上界。随机用例应生成合法业务历史，再打乱到达顺序和重复投递，检查最终结果。随机种子、失败输入和具体差异都要留存，才能稳定复现。只生成随机正向加一会掩盖首次达成时间和退款路径的问题；只比较前一百名又可能漏掉边界外候选错误。</p>
+<p>分桶验证在冻结数据上进行。先计算完整全局排序，再将对象分配到不同桶；检查每桶 Top K 归并等于全局前 K，检查所有目标的领先数求和等于完整名次。用例必须包含第 K 名附近大量同分、同秒不同 SKU、桶分布倾斜和不足 K 个成员的桶。布局迁移再增加新旧桶数和规则不匹配的拒绝用例，证明发布者不会把不兼容的桶拼成一张榜。</p>
+<p>负载实验将正常服务和恢复竞争放在一起。至少记录全站写入、最热品类、最热 SKU、Top K 与名次查询比例、快照刷新频率、元数据留存和副本成本。恢复时同时开启基线加载与日志追赶，观察在线查询尾延迟和净追赶速率。若恢复消费速度不高于新增速度，系统无法在有限时间追平，需要增加资源、降低正常输出或更换基线；不能用瞬时峰值吞吐证明持续恢复能力。</p>
+<p>验收结果应按层展示。事件层报告重复与冲突，计算层报告重算差异与积压年龄，投影层报告版本回退、索引缺项和元数据不一致，服务层报告结果新鲜度与部分失败。告警负责把差异定位到可操作对象，例如某日某品类某 SKU 的错误版本；只报告全局销量相差若干件，会迫使值班者重新扫描大量数据。修复完成后再以相同截点核验，避免把自然更新导致的数值变化误认为修复成功。</p>
+<p>下面的验收矩阵把结果与证据对应起来。</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>实验</th><th>注入方式</th><th>通过证据</th></tr>
+</thead>
+<tbody>
+<tr><td>提交未知</td><td>在本地事务提交与回包之间断开连接</td><td>原业务身份重试，事件与状态只生效一次</td></tr>
+<tr><td>投递未知</td><td>Redis 应用成功后终止投递器</td><td>原版本重试，排名不变，交付进度最终完成</td></tr>
+<tr><td>迟到退款</td><td>将有效时间较早的退款最后送达</td><td>净销量、达成时间和全局名次等于重算</td></tr>
+<tr><td>部分索引损坏</td><td>删除榜项并保留元数据</td><td>对账发现差异，恢复流程补齐，不依赖重复成功</td></tr>
+<tr><td>分桶缺失</td><td>使一个桶超时或未完成快照</td><td>不宣称精确全局结果，按合同返回旧快照或不可用</td></tr>
+<tr><td>恢复竞争</td><td>查询高峰同时加载基线并追日志</td><td>尾延迟与恢复时长均在实测预算内</td></tr>
+</tbody>
+</table>
+</div>
+<p>生产上线前还需要观察规则是否便于解释。首次达成时间虽然能够实现，却要求保存更多历史，并让退款后的排名变化不直观；如果业务收益不足，可以由产品选择更简单的平局规则，重新发布规则版本。这种简化应通过明确业务决策完成，不能由开发者在遇到实现困难时私自替换。架构评审既评估能否做对，也评估保持这份承诺需要付出多少持续成本。</p>
+<p><a id="104-广告指标批流计算与在线画像服务"></a>
+<a id="123-案例二广告指标批流计算与在线画像服务"></a></p>
+<h2 id="133-案例二广告指标批流计算与在线画像服务"><a class="header" href="#133-案例二广告指标批流计算与在线画像服务">13.3 案例二：广告指标——批流计算与在线画像服务</a></h2>
+<p><a id="1041-批处理基线与计算路线选择"></a>
+<a id="1231-业务目标容量约束与计算路线选择"></a></p>
+<h3 id="1331-业务目标容量约束与计算路线选择"><a class="header" href="#1331-业务目标容量约束与计算路线选择">13.3.1 业务目标、容量约束与计算路线选择</a></h3>
+<p>星河广告是本章虚构的教学平台。它需要按广告读取最近一小时、最近二十四小时、最近七天及业务当日的曝光、点击、下载、激活和支付订单数，供报表、预算保护和投放策略使用。所有平台名、字段组织及容量数值都是本章设计，不对应任何真实公司的内部系统。按目标优化的投放只能作为理解场景的背景；本章研究的是统计产物怎样稳定服务线上，并不展开模型训练、竞价策略或真实公司的收入实现。</p>
+<p>设想投放服务在一次请求中收到某广告最近一小时点击数为一百、激活数为二十。业务首先会问：这一小时截止于什么时候？激活按发生时间还是关联曝光时间归入窗口？二十是真实收到的激活，还是根据延迟分布估计的最终数量？如果刚刚发生的点击尚未回传，调用方能否知道这个缺口？这些问题比选择某个流计算框架更早出现，因为它们决定了数据是否可解释，以及在故障时还能否安全使用。</p>
+<p>可以把统计过程想成整理账本。每条事件是一张凭证；把同一分钟的凭证合在一起，就得到一个“分钟桶”；再把有关的桶相加，便能得到某广告最近一小时等统计结果。本章把供接口查询的这一组结果称为“画像”。数据经过复制和缓存后，仍要能查清它来自哪些输入、用了哪版规则。</p>
+<p>不同指标的算法也不同。点击数和金额可以相加、相减；点击率需要保留点击数和曝光数，不能直接相加两个点击率；分位数还需要专门的统计结构。后面讲窗口到期和迟到修正时，这些区别会决定哪些值能直接加减，哪些必须重新计算。</p>
+<p>本章的业务边界是，从持久化输入事件开始，到一条携带版本和时效元数据的画像对在线请求可见。输入之前的客户端采集和真实性由上游契约约束；输出之后的调价、预算扣减和交易承诺由各自权威服务裁决。统计画像可以辅助决策，但不能自动替代预算余额或支付账本。即使画像最终一致，权威扣减也应保持自己的幂等与并发控制；相关职责可回读<a href="12-data-flow-complex-read.html">搜索系统设计</a>。</p>
+<p>以下均为教学假设，用于推导容量和恢复方案。最终分片数、并发度和保留期必须由输入流量、热点分布、资源测量及故障演练决定，不能由广告数量直接推出。</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>维度</th><th>教学假设或明确契约</th><th>需要据此验证的内容</th></tr>
+</thead>
+<tbody>
+<tr><td>活跃广告</td><td>假设一百万个</td><td>状态键数、稀疏性与全量覆盖</td></tr>
+<tr><td>画像发布</td><td>假设每分钟产生一次应更新结果</td><td>计算、排队、分发和应用预算</td></tr>
+<tr><td>服务实例</td><td>假设五百个全量副本</td><td>广播带宽与恢复流量隔离</td></tr>
+<tr><td>画像内存</td><td>假设每实例约二 GB</td><td>双份数据、索引与运行时峰值</td></tr>
+<tr><td>序列化基线</td><td>假设约五百 MB</td><td>下载、解压、校验与重放速度</td></tr>
+<tr><td>时间口径</td><td>业务时区为 Asia/Shanghai</td><td>跨日、自然日与窗口边界</td></tr>
+<tr><td>金额口径</td><td>人民币整数微元</td><td>溢出、币种与精度检查</td></tr>
+<tr><td>转化延迟</td><td>允许迟到，分布待测量</td><td>状态保留、补算与成熟度保护</td></tr>
+</tbody>
+</table>
+</div>
+<p>按这些假设，七天共一百六十八个小时，每广告每小时一桶的稠密状态为一亿六千八百万桶。假设每桶原始指标占八十字节，原始统计量约十三点四四 GB；改成每分钟一桶，则约一百亿零八千万桶、八百零六点四 GB。这里采用十进制单位，不含键、对象头、索引、去重集合、检查点、日志和副本。实际稀疏存储可能明显更小，但状态热键、序列化和恢复开销也可能远超字段本身。</p>
+<p>最终画像约二 GB，与上述历史状态的大小并不矛盾。画像只保留每个广告四个窗口的汇总值；历史桶还要保存每段时间的贡献，以便以后扣除到期数据、修正迟到数据。不能拿画像大小估算计算检查点，也不能把集群一份历史状态误算成每个在线实例的必需状态。把数据分成输入日志、计算状态、结果日志、在线基线和服务内存五类，是成本与恢复评审的第一步；它们的保留周期与副本策略可能完全不同。</p>
+<p>假设业务希望正常情况下事件在两分钟内影响服务结果，可以先把总预算分给接收、归因、计算、结果提交、传输和应用，剩余部分作为波动余量。这只是待验证的预算分解，不是框架性能承诺。事件已经提交输入日志，到结果日志可读取的耗时属于计算链路；结果日志可读，到实例应用的耗时属于分发链路；用户请求进入到返回的耗时属于在线路径。三者应分别记录，避免一个很快的 RPC 掩盖十分钟前的画像。</p>
+<p>预算还要区分正常处理、迟到修正和灾后恢复。迟到事件发生至到达的时间，通常无法由计算系统压缩；系统应报告输入年龄与到达后处理耗时。重启期间则要约束从开始加载到可服务的时间，以及恢复流量对健康实例的影响。如果只给出平均延迟，热点广告和慢分区可能长期超标；验收应按广告规模、分区和生命周期分层观察尾部，明确哪些路径允许降级、哪些必须拒绝使用过期画像。</p>
+<p>批处理先选定输入范围，再对这个范围执行计算。它适合初始化、历史重算和对账，因为输入清单、规则版本和结果可以一并固定。批任务每次完成后发布一个可识别的结果版本，恢复时可重做失败分片或整批重算。它的主要限制是数据新鲜度取决于调度、扫描和发布周期；把任务调度得更频繁，还会放大重复扫描与小文件开销。若业务允许按小时更新，简单的批处理可能比维护长生命周期状态更易运维。</p>
+<p>微批可以理解为“不断运行的小批处理”：先攒一小段输入，处理完这一批，再接着处理下一批。每批都记录已经读到哪里，更新累计状态，并输出结果。旧式 DStream 用离散批次解释流，适合帮助理解“连续业务由一串有限工作单元组成”的模型；新系统则应按实际需要比较 Structured Streaming 和 Flink，而不是把旧接口当成默认选择。Structured Streaming 的声明式查询、状态管理和检查点有助于保持计算结构一致，但外部写入的保证仍取决于具体接收端。官方文档明确说明 foreachBatch 默认提供至少一次写入，去重或事务边界需要实现者补齐。<a href="#ref-13">[13]</a></p>
+<p>持续处理按记录或小组持续推进状态，能减少等待批次的延迟，但不意味着事件到达后立即对外可见。状态检查点、事务提交、窗口触发和发布规则仍可能形成等待。一个作业可以持续计算、每分钟生成画像，再由在线服务异步应用；此时压低单条算子的处理时间，未必改善最终生效时间。设计者应测量完整关键路径，再决定需要改变触发策略、结果提交周期还是分发速度。</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>方式</th><th>输入与恢复单元</th><th>主要收益</th><th>需要承担的限制</th></tr>
+</thead>
+<tbody>
+<tr><td>有界批处理</td><td>固定输入清单与批次版本</td><td>易重算、易对账、发布边界清晰</td><td>扫描和调度形成新鲜度下限</td></tr>
+<tr><td>有状态微批</td><td>源位置、批次与持久化状态</td><td>兼顾持续输入与批次控制</td><td>外部副作用需去重或事务协作</td></tr>
+<tr><td>持续流处理</td><td>可重放日志与受管状态快照</td><td>持续维护状态与细粒度触发</td><td>长生命周期状态和升级恢复更复杂</td></tr>
+</tbody>
+</table>
+</div>
+<p>对星河广告而言，假设分钟级生效已经满足业务，首要问题是可靠地维护七天窗口并恢复，而不是追求每个算子的最低延迟。初始化和补算可以继续使用批处理，日常更新使用有状态流水线；二者共享相同时间口径、指标定义和校验器。真正需要统一的是模型与结果契约，而不是所有工作必须由同一个引擎执行。引擎选型还要看团队是否能操作状态升级、处理热点和解释恢复过程。</p>
+<p>批、微批、流之间的关系可以用下图理解。三者都可以生成同一种画像，差异主要在工作单元和状态推进方式；输出可靠性仍需要后续交付协议负责。</p>
+<pre class="mermaid">
+flowchart TB
+  I[同一业务事件与规则] --&gt; B[有界输入批处理]
+  I --&gt; U[连续输入分为微批]
+  I --&gt; F[持续维护分片状态]
+  B --&gt; P[同一种画像契约]
+  U --&gt; P
+  F --&gt; P
+  P --&gt; V[固定截点核验与可靠发布]
+</pre>
+
+<p>计算完成以后，结果可以作为不可变文件发布，可以进入可靠消息日志，也可以写入在线键值存储。这三条路径都有效，选择依据是查询模式、刷新粒度、恢复需求和团队能力。文件适合形成可核验的整体版本，消息日志适合持续传播单广告变化，外部存储适合共享查询与按需读取。把三者全部串起来不一定更可靠，反而可能增加需要一致处理的位置、权限和故障点。</p>
+<p>文件方式把结果组织成有清单的版本。在线实例一次加载整批，在内存中切换引用，读请求不必依赖远端查询。其代价是小变化也可能触发大量传输，而且下载、解析和校验形成明显冷启动成本。消息方式把每次变化作为可重放记录传播，在线实例局部替换画像；其代价是消费位置与内存状态必须有明确恢复协议。外部存储方式把共享数据集中维护，减少各实例完整复制，却把存储可用性和热点带进查询路径。</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>路径</th><th>适用前提</th><th>能保证的边界</th><th>不能自动保证的部分</th></tr>
+</thead>
+<tbody>
+<tr><td>不可变文件与发布指针</td><td>允许批次刷新，结果可完整加载</td><td>核验后发布一个明确数据版本</td><td>多实例同时生效与下载期间增量衔接</td></tr>
+<tr><td>可靠结果日志</td><td>需要局部更新、重放或多个消费者</td><td>按日志协议持久化与读取变化</td><td>消费者内存持久化及全广告同时可见</td></tr>
+<tr><td>在线键值存储</td><td>共享读取、按需访问可承受远端延迟</td><td>存储承诺范围内的单键写读语义</td><td>跨键批次原子性和本地缓存同步</td></tr>
+</tbody>
+</table>
+</div>
+<p>无论哪条路径，发布者都应提供可解释的结果身份、配置语义和失败恢复证据。文件长度正确不代表指标正确，消息成功提交不代表实例已应用，键值写入成功也不代表所有缓存都失效。可以复用相同画像契约和校验逻辑，但不同路径需要不同生效指标。评审不能只问“是否用了消息队列”，而应问“结果在哪个边界成为可信事实，故障以后从哪个边界继续”。</p>
+<p>把计算结果直接写入在线键值存储是有效候选。若写入速率、查询延迟和可用性满足需求，团队可以省去单独的结果消息层。只有需要独立扩缩容、削峰、重放、多消费者或解耦故障域时，再引入消息日志及专门更新任务。组件越少并不自动正确，但每增加一层都应能解释它承担了哪项必要责任，以及其积压和失败如何处理。</p>
+<p>单键画像可用完整对象覆盖并在存储端比较版本。若存储只提供普通覆盖写，旧任务的延迟重试可能把新值改回去；更新任务需使用条件写入、单键串行或其他等价约束。应用重试时保持相同身份，超时后先承认结果未知，再查询或安全重试。不能把客户端超时当作写入一定失败，也不能用盲目重写解决所有不确定性。</p>
+<p>批量写入多个广告通常不意味着全批同时可见。若需要固定版本视图，可以把键放在发布版本命名空间中，全部写入并完成核验后切换读引用；请求开始时固定命名空间。旧版本保留至旧读者结束及回滚窗口过去。此方案增加存储与清理成本，也会使局部实时更新变得复杂，因此只有业务确实需要全批一致时才采用，不能为了形式整齐把所有单键查询都变成版本化全量发布。</p>
+<p>本地缓存降低远端读延迟，却引入旧版本回填：请求一较早发出并读到旧值，请求二已把新值写入缓存，随后请求一返回旧值覆盖新值。缓存接纳也应比较版本，或者由单一路径串行更新。缓存失效通知只是一种提示，不能保证每个进程都已失效；保底有效期、按版本读取和主动校验要与业务容忍度匹配。过期画像不能因为缓存命中就被当成有效。</p>
+<p>热点广告可能把共享存储的读流量集中到单键。可以在服务层合并同键请求、限制并发回源、使用带版本的本地副本，或将热门画像提前分发。相关准入和热点隔离方法见<a href="14-high-concurrency-hotspot-governance.html">高并发与热点治理</a>。这里的选择仍要保留时效语义：为了保护存储使用陈旧值时，返回其真实截止时间，而不是刷新一个新的缓存时间伪装成新数据。</p>
+<p>写入部分失败的恢复应按键与版本跟踪。批任务可以记录失败键清单并重试，流式任务可以保留待确认记录，不能只根据批次请求总成功率推断所有广告都已完成。对账要能定位“日志已有新版本、存储仍是旧版本”的具体键，并安全补发同一结果。补发渠道也必须经过同样版本与权限检查，避免人工修复成为绕过协议的旁门。</p>
+<p>本章作出如下场景决策：假设在线请求需要稳定的本地读取，画像约二 GB，局部更新较多且实例需要快速重建，则采用“可靠完整画像日志作为变化通道、受控物化器生成全量基线、在线实例加载后重放”的混合方式。文件承担恢复起点，日志承担起点之后的变化；两者不是互相独立的双写事实源，而是绑定位置的同一物化过程的两种表示。</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>决策维度</th><th>纯文件</th><th>纯共享存储</th><th>基线加结果日志</th></tr>
+</thead>
+<tbody>
+<tr><td>查询延迟</td><td>本地查询稳定</td><td>依赖远端及缓存命中</td><td>本地查询稳定</td></tr>
+<tr><td>更新粒度</td><td>常为整批</td><td>单键可更新</td><td>单广告完整替换</td></tr>
+<tr><td>恢复成本</td><td>下载并核验</td><td>服务可直接按需读取</td><td>下载后重放，协议更复杂</td></tr>
+<tr><td>带宽</td><td>小变化也可能全量传输</td><td>读流量集中到共享层</td><td>基线传输加持续广播</td></tr>
+<tr><td>一致性</td><td>可固定整批版本</td><td>按存储承诺及命名空间</td><td>默认单广告一致，跨广告不同时</td></tr>
+<tr><td>团队负担</td><td>发布和加载治理</td><td>存储与缓存治理</td><td>额外承担游标、保留和追赶治理</td></tr>
+</tbody>
+</table>
+</div>
+<p>背景是低延迟本地读取和持续更新同时存在，驱动因素包括查询尾延迟、变化稀疏性、恢复时间及团队能够维护日志与物化器。获得的是局部刷新、可重放恢复和查询与远端存储隔离；牺牲的是部署简单性、广播带宽和状态恢复协议的简洁。默认不保证全部广告或全部实例同一墙上时刻生效，也不提供在线画像与预算权威账本的分布式事务。</p>
+<p>已接受的风险包括物化器故障造成基线变旧、慢副本追赶失败和日志保留不足。应监控基线年龄、最旧可恢复位置、加载和追赶耗时、实例生效分布及查询尾延迟。若恢复时长接近保留窗口、广播成本显著高于共享读取，或团队无法稳定操作多份状态，就重新评估服务分片或共享存储。阈值应由业务预算和测量确定，不在此虚构一个适用于所有公司的数字。</p>
+<p>该决策还保留渐进路径：早期可采用完整文件刷新验证契约，变化量增加后再加入结果日志；若实例数增长导致全量广播不经济，则按广告分片服务，并把路由和副本职责纳入协议。每一步都以可重算结果和恢复演练为前提。把“未来可能需要”当成今天必须部署全部组件的理由，会让核心正确性更难验证。</p>
+<p>广告案例先建立可重复的有界批处理基线。一个批次固定输入文件或分区位置、规则版本、归因条件和计算截止，再生成完整结果与清单。失败时重做固定范围，成功时用同一输入重算得到同样结果。这个基线既可以直接服务时效要求较宽的业务，也可以成为持续计算的对账依据。批处理的价值不仅在于简单，还在于把输入集合与发布结果之间的关系固定下来，便于识别增量实现的偏差。</p>
+<p>迁移到持续计算前，应先判断延迟来自哪里。若主要时间消耗在结果文件发布和五百实例分发，替换计算引擎未必缩短最终可见延迟；若每批大量重扫历史而计算频率越来越高，有状态增量才可能显著减少重复工作。若业务只要求定时报告，维护长期窗口状态与复杂恢复可能得不偿失。选择依据应来自事件到在线可见的分段测量，而非仅比较两种框架的单算子吞吐。</p>
+<p>广告结果如何服务也有多种选择。共享存储查询减少每实例全量复制，但增加请求路径依赖和远程读取延迟；本地画像加载获得较短请求路径，同时承担广播带宽、启动时间和多副本版本差异。本案例保留本地加载路线用于展开发布与恢复，但在低请求量、严格集中治理或内存成本较高的约束下，可以选择共享查询服务。两个方向都需要结果时效与失败合同，不能把本地缓存存在视为天然正确。</p>
+<p>批流共存期间使用同一道题对账。比较时固定输入范围、统计截止和规则，先比较最底层有效贡献，再比较窗口画像和发布结果。若批处理只读取成熟输入，而流处理包含尚会修订的近期事件，直接比较墙上时间相同的结果会产生无法解释的差异。验收报告应记录哪些差异来自输入进度，哪些来自规则，哪些在对齐后仍然存在；后者才进入算法和实现调查。</p>
+<p><a id="1042-事件归因时间桶与多窗口计算"></a>
+<a id="1232-事件模型归因与多窗口计算"></a></p>
+<h3 id="1332-事件模型归因与多窗口计算"><a class="header" href="#1332-事件模型归因与多窗口计算">13.3.2 事件模型、归因与多窗口计算</a></h3>
+<p>事件模型应至少包含事件标识、广告标识、行为类型、事件时间、接收时间、来源以及适用的关联曝光信息。支付金额只有在币种和计量单位确定后才能聚合；订单数也要明确按订单创建、支付成功还是有效结算计数。缺失关联信息的转化进入等待与异常流程，并保留可追溯标识。归因规则单独版本化，规则变化引起的归属迁移要能撤回旧贡献再加入新贡献。</p>
+<p>历史桶以广告、时间粒度和归因口径为键，保存可修订的指标向量。一个事件批次可以更新多个历史桶；桶是业务时间上的组织方式，不是接收批次的别名。事件去重状态回答某个输入是否已经产生贡献，桶修订状态回答当前有效贡献是多少，两者不能只靠一个累计值替代。若源端撤销或修正了订单，系统还需要识别其修订身份与旧贡献；不能把负数消息随意当成另一条独立事实。</p>
+<p>在线画像以广告标识为查询键，调用方不必传入某个目标类型来选择同一广告的不同计数口径。完整画像同时带四个窗口，每个窗口有明确起止边界与各类指标。真实计数与最终转化估计使用不同字段，估计值还需携带方法版本和成熟度信息。把不同业务动作统一塞进一个 conversion_count 会使查询代码看似简单，却把语义歧义推迟给每个调用方。</p>
+<p>下面是协议结构示意，未包含业务鉴权、完整枚举和运行时代码，不是可直接上线的接口定义。时间采用整型毫秒仅为示例，生产协议还需约定合法范围与时钟异常处理。</p>
+<pre><code class="language-protobuf">syntax = "proto3";
+message Counts {
+  int64 impressions = 1;
+  int64 clicks = 2;
+  int64 downloads = 3;
+  int64 activations = 4;
+  int64 paid_orders = 5;
+  int64 amount_micros_cny = 6;
+}
+message Window {
+  int64 start_ms = 1;
+  int64 end_ms = 2;
+  Counts actual = 3;
+}
+message AdProfile {
+  string ad_id = 1;
+  string config_version = 2;
+  uint64 producer_epoch = 3;
+  uint64 revision = 4;
+  int64 generated_at_ms = 5;
+  int64 data_as_of_ms = 6;
+  int64 expires_at_ms = 7;
+  Window last_hour = 8;
+  Window last_day = 9;
+  Window last_week = 10;
+  Window business_day = 11;
+}
+</code></pre>
+<p>四个窗口统一左闭右开，并以同一个 data_as_of 为截止点，保证一次请求不会拼出半新半旧的窗口。generated_at 记录生成时间，不能替代数据截止时间；expires_at 表示该画像还能使用到何时，也不意味着未来不会再有迟到修正。配置版本决定聚合和归因语义，生产者代次与修订号决定同一兼容语义下的新旧次序。跨配置比较应由迁移协议规定，不能随意按字符串大小选胜者。</p>
+<p>假设用户昨天看过广告，今天凌晨付款，支付通知又晚了十分钟才到。这件事至少涉及四个时间：曝光发生时间、付款发生时间、平台收到通知的时间，以及计算任务真正处理通知的时间。它们各有用途：付款时间说明何时成交，接收时间帮助计算回传延迟，处理时间帮助判断是否排队，曝光时间帮助判断这笔支付应归给哪次广告展示。若模型按曝光归因窗口统计支付，就必须把贡献归到关联曝光所属桶；若报表按支付发生时间统计，就应另建相应口径，不能在一张含糊的桶表中混用。</p>
+<p>一个输入批次因此可以同时修订今天、昨天和更早的桶。按批次时间写入单一桶会让迟到事件错误集中到今天，并导致历史转化率永远无法收敛。相反，事件时间本身也不是无需验证的真理：设备时钟异常、未来时间和单位错误会生成离谱桶。入口应验证允许范围，把超前事件暂存或隔离，并记录原始时间和处理决定。合法的历史回补与明显坏数据应走不同流程。</p>
+<p>窗口采用左闭右开，意味着恰好发生在截止点的事件属于下一段。例如 [09:00,10:00) 包含九点整，不包含十点整。边界约定应同时用于桶划分、初始化、增量推进和对账，否则只有边界秒出错的系统会在平均指标上长期隐身。若要求按分钟精确推进，就要保存相应精度的桶或可重算明细；一个小时合计无法告诉我们最后一分钟的贡献，不能用平均分摊冒充精确值。</p>
+<p>业务当日窗口的起点来自指定时区的日历边界。上海时区的示例较简单，但实现仍应调用时区库，而不是把本机零点或固定减去二十四小时作为通用算法。业务在跨地区扩展后，时区规则和夏令时可能改变某日长度。配置迁移还应明确旧画像和新画像的业务日语义是否兼容，避免调用方在同一页面混合不同日边界。</p>
+<p>水位线用于表达系统对事件时间进度的估计。Flink 的窗口文档解释了允许迟到、状态保留和迟到触发之间的关系：保留期内的迟到元素可能使同一窗口再次输出更新结果。<a href="#ref-14">[14]</a> 这支持把输出视为可修订版本，而不是不可改变的终稿。水位线已经越过窗口，仍不能证明现实世界的转化都已发生或所有上游都已回传；业务成熟度需要结合回传分布和异常监控判断。</p>
+<p>对超过保留期的合法事件，可以进入有标识的补算队列，按广告和时间范围重算，再发布更高修订版本。补算应说明影响哪些窗口、是否改变已结算报表，以及谁批准对外修订；不能一边删除状态，一边承诺任意历史事件都能实时修正。若外部回传发生系统性延迟，延长水位线容忍只能保留更多状态，无法修复输入缺失。此时需要告警、上游追查和业务降级。</p>
+<p>按广告标识分片有一个直接好处：同一广告的事件、历史修订、到期推进和画像版本由同一逻辑所有者串行处理。分片可以迁移到不同工作进程，但逻辑所有权不能因进程重启而失去约束。跨广告统计应另建聚合，不要为了某个全局报表把所有广告塞进单个任务。热点广告仍可能压满一个键，届时需要先辨认去重、聚合还是归因访问是瓶颈，再考虑分层聚合或子键拆分。</p>
+<p>状态至少包含桶贡献、窗口累计、已处理事件或修订标识、等待归因信息、到期计划及当前画像版本。每项状态都要有保留依据：桶保留覆盖最长窗口和允许修正范围；去重状态覆盖上游可能重试或重放的范围；等待归因状态覆盖关联事件合理的到达差。各项保留期不同，但它们之间必须能解释。例如先删除去重标识却仍允许上游重放历史原始事件，就可能让同一贡献重新进入桶。</p>
+<p>把累计值放进一个普通字典，只解决了“眼下怎样保存”的问题。进程退出后字典会消失，数据变多后它也不会自动分散到其他机器。分布式状态还要解决分片、故障恢复、扩缩容，以及保存相互一致的恢复点等问题。使用框架时应明确哪些状态由框架管理、哪些外部数据需要版本化读取，以及恢复后是否会重新执行副作用。把一个大 Map 放在协调进程，还会把吞吐、内存和故障域集中到单点；适合演示的小样例不能直接成为容量设计。</p>
+<p>状态序列化格式也是长期协议。字段新增、桶粒度调整和归因配置切换可能使旧检查点无法直接解释。上线前要验证状态兼容性、迁移耗时及回退路径；大规模状态格式转换不应在所有分片同时恢复时临时发生。可以采用新旧作业并行、固定截点重算或框架支持的受控迁移，但必须证明新结果仍满足相同不变量。迁移过程中产生的代次也要防止旧作业继续发布覆盖新结果。</p>
+<p>归因访问若依赖外部服务，重试时可能读到不同版本，从而使同一输入在恢复后产生不同贡献。可行的处理包括把归因结果写入可重放事实流、按版本查询历史规则，或在处理状态中保存已确定的归因决定。选择取决于业务是否允许后续修订；关键是明确变化属于预期更正还是不确定重放。不能一面声称计算确定性，一面把不断变化的外部查询藏在算子内部。</p>
+<p>Flink 的故障恢复文档将快照描述为源位置与算子状态的一致组合，恢复时允许重新读取输入；恰好一次指事件对受管状态的影响，而非物理执行次数只有一次。<a href="#ref-15">[15]</a> 本章据此要求恢复对象包含历史桶、累计值、去重信息和定时器。只有一份最终画像无法推导这些细节，因此在线基线和计算检查点必须分别设计、分别保留、分别演练。</p>
+<p>初始化最容易验证的算法，是固定截止时间和规则版本，扫描该广告保留范围内的有效桶，对每个窗口独立判断归属并求和。一次扫描可以同时累加多个窗口和多个字段。不能用互斥的分支表达四个窗口，因为一个十分钟前的桶应同时属于一小时、二十四小时、七天以及当日窗口。只有业务确实互斥的分类才适合互斥分支。每个窗口还要保留独立名称身份；即使某一时刻最近一小时与当日窗口恰好拥有相同边界，也仍是两个输出字段，不能仅用起止时间去重为一个窗口。</p>
+<p>桶的有效贡献应是输入去重和源端修订后的结果。假设某分钟原始回传出现两次相同点击，桶只能增加一次；若之后上游撤销该点击，则该桶贡献从一变为零，而不是又增加一条名为撤销的点击。初始化必须选择同样的有效事实集合，才能与增量维护对比。以原始行数重算而以去重计数增量，会得到两个各自自洽却无法相等的数字。</p>
+<p>下面是算法骨架，省略了存储访问、异常归因和并发同步。它强调窗口判断独立、截止时间固定及指标向量逐字段相加，不能直接作为完整生产程序部署。</p>
+<pre><code class="language-text">build_profile(ad_id, cutoff, rule_version):
+    windows = define_four_windows(cutoff, business_timezone)
+    sums = zero_vectors_for(windows)
+    for bucket in effective_buckets(ad_id, rule_version):
+        for window in windows:
+            if window.start &lt;= bucket.time &lt; window.end:
+                sums[window] += bucket.current_contribution
+    return immutable_profile(ad_id, windows, sums, rule_version)
+</code></pre>
+<p>对完整桶而言，桶时间判断可直接使用约定的桶起点；若窗口边界切穿桶，就必须按明细细分或承认近似。比如按小时桶存储却要求截止到十点零一分的一小时窗口，窗口起点为九点零一分，首尾两桶都不是完整小时。此时可以保留小时整桶加边界分钟明细，也可以统一使用分钟桶；方案需要比较状态量与精度需求，不能只说“按小时汇总能节省内存”。</p>
+<p>初始化还要说明读取的一致截点。若扫描过程中桶不断变化，前半段来自旧版本、后半段来自新版本，结果就没有单一可解释输入范围。可选择从冻结的输入清单计算、从一致快照读取，或在受控状态任务中记录边界并重放变化。这个问题与文件是否下载完整不同：完整读取了一份混合时刻的数据，仍然可能得到错误的业务结果。用于对账的重算也必须固定同一截点。</p>
+<p>对于一百万广告，不能默认每分钟扫描全部七天桶。初始化复杂度可以较高，但正常运行应让工作量与事件变更和窗口到期相关。冷广告长期没有事件，也仍有到期和有效期更新需求；可以用到期索引定位真正变化的广告，合并同一广告的多个定时任务，并限制恢复时的到期风暴。索引丢失应能从受管状态重建，不能成为一份无保护的旁路事实。</p>
+<p>增量维护的核心是集合差。旧窗口和新窗口的交集不必重新计算，只需扣除移出部分并加入进入部分。假设一小时窗口从 [09:00,10:00) 推进到 [09:01,10:01)，旧总数一百，九点到九点零一分贡献三，十点到十点零一分贡献二，那么新总数为九十九。这一推导依赖桶贡献是当前有效值，且每次边界变化恰好处理一次。</p>
+<p>如果随后九点三十分的桶由五修正为六，该桶仍属于当前一小时窗口，累计值增加一，变成一百。之后它离开窗口时必须扣六；若到期索引只记住最初的五，就会留下幽灵贡献。设计可以在到期时读取桶的当前值，也可以同步更新到期项，但不能让桶值与扣减依据各自变化。该问题在金额退款、订单撤销和归因改挂中同样存在。</p>
+<p>一条今天八点的修正，可能已不属于最近一小时，却仍属于二十四小时、七天和业务当日。更新时应分别判断每个窗口的当前边界，不要把“修正的是旧桶”直接等同于“不影响在线结果”。同样，昨日桶在跨日后不属于当日窗口，但仍可能属于其他长窗口。四窗口一起生成完整画像，使调用方不会看到短窗口已修正、长窗口仍停留旧值的中间状态。</p>
+<pre class="mermaid">
+flowchart LR
+  A[旧窗口累计一百] --&gt; B[扣除移出桶三]
+  B --&gt; C[加入进入桶二]
+  C --&gt; D[新累计九十九]
+  D --&gt; E[窗口内旧桶修订增加一]
+  E --&gt; F[当前累计一百]
+  F --&gt; G[后续到期扣修订后桶值]
+</pre>
+
+<p>边界推进和本批事件应用的顺序也必须固定。一种容易验证的方式是：先用处理前保存的桶值把所有窗口推进到本次截止点，再把本批有效事件转成桶差值，同时更新仍包含该桶的窗口。若先把新事件加入桶，再用新桶值进入窗口，随后又把事件差值加入累计，就会重复计数。其他顺序也可能正确，但应给出等价证明并用边界用例检验，不能依赖“平时差不多”。</p>
+<p>核心不变量是：在固定广告、截止时间、规则版本和有效输入版本下，每个窗口累计等于该窗口内有效桶贡献之和。并发实现可用单键串行、受控锁或事务状态更新实现；存储工具不同，不变量不变。版本发布应在四个窗口均完成更新后发生。一次错误输出即使下一分钟被修正，也可能已经影响业务决策，因此不能把短暂不一致视为天然可接受。</p>
+<p>可加指标可以按向量维护，金额应检查范围和币种，均值应保存分子与分母，空分母要返回明确的不可计算状态。最大值在移出最大桶后无法只靠旧最大值减去一个数恢复；分位数、去重人数和拟合模型也需专用结构、近似误差界或重算。选择算法时先问指标满足什么合并和撤回性质，再问是否能用同一窗口框架承载。</p>
+<p>广告归因要把事件发生和业务贡献分开。一次激活回传可能在点击后很久到达，计入哪个广告、哪个窗口以及是否属于有效转化，由归因规则决定。事件原文应保留稳定身份和必要关联，归因输出保存所选对象、有效时间和规则版本。若迟到关联让归因对象发生变化，需要撤回旧贡献并加入新贡献，不能只在新广告上再加一次。与销量退款类似，修订必须能找到原贡献，而非发送无法关联来源的负数。</p>
+<p>曝光和点击等可加计数可以按时间桶累积；比率应保存分子分母，在查询或画像生成时统一计算。对分位数、去重人数等非简单可加指标，需要选择能够解释合并和到期语义的状态结构。不能因为多种指标都放进同一个画像，就对它们执行相同的减旧加新操作。每个指标的计算合同都应说明基础贡献、合并方式、撤回方式、允许误差以及恢复依据。</p>
+<p>滑动窗口的推进必须覆盖静默对象。某广告没有新输入，过去的一小时贡献仍会随时间到期；若只有新事件触发计算，它的画像可能永久停留在旧值。可以使用受管定时器、按到期桶组织的调度或周期性推进任务，但需要让推进位置与状态一起恢复。故障停机跨越多个时间边界后，应补处理所有应到期贡献，或从可信桶重建当前窗口，不能只从当前时间启动下一次定时器。</p>
+<p>时间桶粒度决定状态规模、计算成本和误差。按分钟聚合能够显著减少状态对象，但无法在任意秒边界精确移出部分分钟贡献。若产品允许分钟精度，接口明确统计截止与粒度；若要求事件时间精确窗口，则需要保留更细贡献或边界索引。粒度升级是一种模型迁移，需要旧数据支持新精度；只有小时桶的历史不能凭空恢复过去的秒级分布。容量估算应把这一信息损失一起列入取舍。</p>
+<p>状态分片先按主要更新对象组织，再考虑热点。单广告极热时可以局部聚合可合并贡献，但归因修订、去重身份和窗口边界也要保持一致。聚合结果属于完整状态还是增量，决定下游能否跳过旧版本。分片数量增加还会影响检查点对象数、重分配时间和恢复网络流量；不能只用稳态 CPU 均衡度评价方案。对于状态很大但更新稀疏的广告集合，也要避免周期性扫描全部对象形成固定成本。</p>
+<p>计算状态应有可检查的不变量。例如同一窗口累计值等于当前有效贡献之和，已撤回贡献不再参与未来窗口，窗口截止单调推进但允许历史桶修订，删除对象的旧更新不能重新出现。每次检查点和迁移无需全量验证所有不变量，但应保存足够身份和抽样证据，在对账发现差异时能够逐层定位。状态序列化格式改变时，使用影子恢复和同输入重算验证兼容性，再允许新作业接管发布。</p>
+<p><a id="1043-增量修正检查点与结果提交"></a>
+<a id="1233-增量修正检查点与结果提交"></a></p>
+<h3 id="1333-增量修正检查点与结果提交"><a class="header" href="#1333-增量修正检查点与结果提交">13.3.3 增量修正、检查点与结果提交</a></h3>
+<p>去重、防止恢复重放重复、迟到回补和源端更正解决的是四个问题。去重识别同一个业务事件多次到达；恢复重放要求源位置与状态一致；迟到回补把合法事件放回正确历史位置；源端更正则替换已确认的旧事实。若把它们都命名为“幂等”，评审很难辨认到底哪个状态负责判断重复，以及超出保留期以后还能保证什么。</p>
+<p>事件标识应包含足以区分来源的命名空间。不同来源碰巧使用同一个本地编号时，不能互相去重；同一业务行为经两条采集链路到达时，又可能需要关联为同一个事实。系统应明确哪些重复由采集端消除，哪些由聚合端识别，以及争议事件如何审计。去重状态满了不能静默关闭保护，应按约定限流、隔离或降级，并暴露丢弃和重复命中指标。</p>
+<p>源端修订适合保存稳定对象标识、修订序号和当前贡献。假设订单金额从十元修正为八元，桶变化为负二元，而非再次增加八元。若修订二先于修订一到达，要比较可持久化版本，避免低版本把金额改回去。归因从广告甲转移到广告乙则涉及两个键，可能需要可靠修订日志与可追踪的撤回、加入流程；过程中容许的短暂差异应在对账和业务消费中明确。</p>
+<p>计算恢复从一致检查点恢复受管状态，再重放对应输入位置之后的记录。若结果已经写入外部系统而检查点尚未完成，恢复可能再次产生同一输出；因此输出端还需版本覆盖、事务性接收或其他匹配机制。不能因为框架受管状态恰好一次，就宣称任意外部写入都天然恰好一次。结果日志的身份和输出版本还要跨重启保持稳定，避免旧结果以新身份重新混入。</p>
+<p>恢复演练应覆盖检查点损坏、部分分片恢复较慢、定时器集中到期、归因依赖不可用及输入日志保留不足。无法恢复到已承诺位置时，应停止发布并进入受控重算；继续输出一个看似新鲜却漏掉历史状态的画像比明确降级更难发现。对于长期积压，还要检查追赶能力是否大于持续到达速率，否则作业即使一直运行，也永远无法恢复到正常新鲜度。</p>
+<p>成熟度保护是业务对迟到转化的另一层处理。平台可以根据实际测量分布，对尚未成熟的短窗口限制调价幅度，或同时返回真实值和预测最终值。但预测必须保留方法版本和不确定性，不能覆盖真实计数。回传故障和链路积压应触发独立告警，不能因为估计值看起来平稳而被隐藏。计算系统的责任是让事实、估计和异常都可辨认。</p>
+<p>结果日志承载的是计算产物，不必让每个在线副本重新执行原始事件聚合。默认消息携带一个广告的完整最新画像，消费者在版本检查后整体替换。与增量计数消息相比，这种方式增加单条消息大小，却简化了重复、乱序和补发处理。对于变化很频繁的大对象，可以考虑字段增量，但必须同时定义前置版本、缺口检测和全量修复；不能只发送“加一”然后依赖消息系统永不重复。</p>
+<p>分区键使用广告标识，使同一广告的更新进入相同顺序域。结果版本仍然必要，因为故障重放、补算、迁移和多路径投递可能带来旧数据。消费者接受比当前版本新的兼容更新，同版本同内容视为重复，同版本不同内容视为冲突，低版本忽略并记录指标。不同广告之间不假设总顺序；若业务要求某次查询同时读取同一批次的多广告结果，应额外固定发布版本或接受显式的读语义。</p>
+<p>删除消息携带广告标识和可比较版本，并保留墓碑。假设广告乙在版本二百被删除，之后收到版本一百九十九的旧更新，消费者必须拒绝复活。墓碑的保留期要覆盖所有可能重放的旧路径，包括旧基线、延迟消息及人工补发。若墓碑已经回收，协议必须保证不会再有旧更新进入；否则需要新的代次屏障或重建流程。把删除简单实现为 Map 删除，会丢掉这项判断依据。</p>
+<p>配置版本和业务版本也需分别检查。较高修订号不代表消费者能理解新的字段语义；消费者遇到不兼容配置，应隔离消息并保持最后兼容画像或退出服务，按契约处理。消息大小、格式错误和单广告异常不能无限阻塞整个分区；可用受控异常队列记录身份及原因，但跳过一条关键删除或修订必须成为可观察的业务缺口，不能静默把隔离当成功。</p>
+<p>Uber 的公开广告事件处理案例把事务性日志、事件去重、记录标识和下游 upsert 组合起来，说明端到端正确性来自多个边界的协作。<a href="#ref-16">[16]</a> 本章借用这一方法论，不复制其拓扑和参数。末端覆盖能使同一画像重放不重复累计，却不能修复上游已经把一条点击算成两条的问题；因此输入去重、计算恢复和输出接纳仍各自需要证据。</p>
+<p>结果日志还承担恢复与审计角色。保留期应覆盖最坏基线生成、下载、应用、追赶及故障发现时间，并留有可验证余量。压缩日志若只保留各键最新记录，是否足以从某份旧基线恢复，取决于删除和位置语义，不能自动等同于完整历史。服务恢复所需的是确定无缺口的状态推进路径；仅仅“主题里还有很多数据”不能证明某个恢复位置仍可用。</p>
+<p>检查点给出的是一组相互匹配的输入位置和计算状态，不应被解释为所有外部副作用已经完成。若结果输出在检查点恢复后重放，下游需要用稳定结果身份、事务提交或完整状态版本消除重复。若输出被丢弃而输入位置已经推进，单纯恢复检查点也无法补回。设计时必须把源读取、算子状态和结果提交放在同一张时序图上，逐个说明崩溃后哪一方负责重试。</p>
+<p>对每个广告输出完整画像，可以降低下游重复与乱序处理的复杂度，但增加输出载荷。合并同广告的待发布状态时，保留最高兼容版本、删除语义、统计截止和输入证据；不同规则或不同代次的状态不能只按一个整数版本比较。若采用差值输出，则下游需要累计状态、连续序号和缺口处理，恢复成本会移到服务端。选择哪一种方式，应同时评估平时带宽和恢复复杂度。</p>
+<p>修订任务与正常输入共享资源时，要限制历史重算对新鲜数据的影响。可以建立独立队列和配额，将恢复吞吐、正常更新吞吐与后台对账分别预算；但最终仍要保证修订在业务允许期限内完成。若修订持续积压，旧结果虽然有更高生成时间，也不能被包装成已经包含全部输入的新鲜画像。结果元数据应表达计算截止与未决修订状况，策略端按合同选择降级、等待或停用。</p>
+<p><a id="1044-结果发布在线加载与副本分发"></a>
+<a id="1234-结果发布在线加载与副本分发"></a></p>
+<h3 id="1334-结果发布在线加载与副本分发"><a class="header" href="#1334-结果发布在线加载与副本分发">13.3.4 结果发布、在线加载与副本分发</a></h3>
+<p>画像可用性至少区分当前有效、允许陈旧和过期不可用。调用方在请求中声明允许的数据年龄或业务模式，服务响应返回实际画像的截止时间、版本及状态。若预算保护所需的字段过期，调用方应按约定收紧策略或交由权威服务确认；报表则可能展示最后有效值和更新时间。缺失画像与真实零值必须区分，否则加载失败会被误解为广告从未产生行为。</p>
+<p>单广告更新以完整不可变对象发布。版本必须跨作业重启可比较，例如由持久化分配的生产者代次与单调修订号组成；只用进程内计数器会在重启后退回小值，只用墙上时间则会受时钟回拨和同毫秒并发影响。同版本对应不同内容属于协议冲突，需要告警和隔离，不能任意覆盖。版本顺序、内容校验和配置兼容性共同决定是否接纳更新。</p>
+<p>本章把完成分成三层：计算完成意味着有效输入与受管状态在一个可恢复位置对应；发布完成意味着结果及元数据已经可读取且满足核验条件；实例生效意味着具体实例已加载、追平并满足服务门槛。集群内五百个实例不必同时生效，但应能观察目标版本的覆盖率和落后实例。业务若要求跨广告的批次一致视图，还需使用发布版本固定一次请求，不能从单广告原子替换推导全批一致。</p>
+<p>端到端关系如下。实线是业务数据，虚线是发布与服务控制；图中的恢复对象分别属于计算和服务两侧，避免把一份画像基线当成全部历史状态。</p>
+<pre class="mermaid">
+flowchart LR
+  E[持久化事件] --&gt; C[去重归因与分片计算]
+  C --&gt; W[历史桶与窗口累计]
+  W --&gt; R[完整画像结果日志]
+  R --&gt; M[受控物化器]
+  M --&gt; B[画像与墓碑基线]
+  R --&gt; S[在线实例]
+  B --&gt; S
+  K[输入位置与计算检查点] -.恢复.-&gt; C
+  P[发布指针与兼容规则] -.控制.-&gt; S
+  S --&gt; Q[携带时效元数据的查询]
+</pre>
+
+<p>这种分层增加了显式元数据，却减少了“任务绿灯但业务错误”的解释空间。评审时可以沿图逐段询问：这段失败后从哪里继续？重复会改变结果吗？删除会被旧数据恢复吗？如果没有任何新事件，窗口还会正确推进吗？后续算法和协议都围绕这些问题展开。</p>
+<p>文件发布可以分成三步：先把数据文件准备好，再写一份说明“这一批有哪些文件”的清单，最后更新“线上应使用哪一批”的记录。这里把最后这条记录称为生效指针。分片命名包含发布版本，上传后不再原地改写；清单列出预期分片、字节数、内容校验值、记录数及语义元数据。加载者只认清单，不通过列目录猜测一批文件是否齐全。发布指针只引用通过核验的 READY 版本，避免半批数据被在线实例发现。</p>
+<p>Amazon S3 官方文档保证对象写入的强读写一致性及单键更新原子性，但这不等于多个分片构成一个事务。<a href="#ref-17">[17]</a> 本章的清单和指针是在对象存储之上建立的应用协议。即使所有对象都能立即读到，也仍要检查它们是否属于同一版本，以及旧发布任务是否可能晚到覆盖新指针。不同对象存储产品的条件写入与缓存行为需按其版本文档核验，不能把一种产品的保证泛化给所有文件系统。</p>
+<p>发布记录与生效指针分开保存。下面是关系模型示意，未指定数据库方言、索引和完整审计字段；实际实现应补充事务、条件更新、权限与持久化策略。这里不将“记录插入成功”当成“全部实例已经生效”。</p>
+<pre><code class="language-sql">-- Schema sketch; adapt types and transaction semantics to the chosen database.
+CREATE TABLE profile_release (
+    release_id VARCHAR(128) PRIMARY KEY,
+    config_version VARCHAR(128) NOT NULL,
+    manifest_uri VARCHAR(1024) NOT NULL,
+    release_state VARCHAR(16) NOT NULL,
+    expected_records BIGINT NOT NULL,
+    created_at_ms BIGINT NOT NULL
+);
+CREATE TABLE profile_pointer (
+    channel_name VARCHAR(64) PRIMARY KEY,
+    release_id VARCHAR(128) NOT NULL,
+    generation BIGINT NOT NULL
+);
+</code></pre>
+<p>发布流程先创建 BUILDING 记录，上传分片并核验，然后写清单、将记录置为 READY，最后以预期 generation 条件更新生效指针。任一步失败都不会让 BUILDING 版本成为有效目标。条件更新失败时，发布者应重新读取指针并判断任务是否过时；不能无条件重试覆盖，因为可能已有更新版本生效。重复执行同一个 release_id 应校验内容一致，防止同名文件在重试中变成另一批数据。</p>
+<pre class="mermaid">
+stateDiagram-v2
+  [*] --&gt; BUILDING
+  BUILDING --&gt; READY: 分片与清单核验通过
+  BUILDING --&gt; FAILED: 生成或核验失败
+  READY --&gt; Published: 指针条件更新成功
+  READY --&gt; Superseded: 新代次已发布
+  Published --&gt; Retained: 保留供回退与恢复
+  FAILED --&gt; [*]
+</pre>
+
+<p>Published 表示渠道指针已经指向该版本，不表示每个实例都已加载。实例上报实际版本、加载开始与完成时间、校验结果和拒绝原因；发布控制器据此计算生效覆盖。若某些副本长期失败，可以摘除或限制流量，同时保护健康副本。回滚则是一次新的受控指针变更，需要确认旧版本仍在有效期、配置兼容且允许重新提供；不能因为它曾经 READY 就认为永远安全。</p>
+<p>分片清单的字节校验主要识别传输损坏，业务核验还应检查广告键唯一性、必需字段、窗口边界、计数范围及删除覆盖。大文件不宜在内存中同时保留压缩原文、解压结果和索引的多份副本；加载器可流式解析并建立受控备用数据集。下载重试应有超时和临时文件命名，只有完整核验后的对象才能进入可加载路径，避免下次启动把半个文件误认成缓存命中。</p>
+<p>旧文件清理需同时考虑指针引用、回滚保留、正在加载的实例和恢复基线的引用。按“创建时间超过几天”直接删除，可能破坏仍在恢复的副本。可以使用受控保留窗口与引用清单，清理前核对当前和允许回退的发布版本；清理失败一般可以稍后重试，清理错误却可能让灾后恢复失去依据。发布协议的验收应包括垃圾回收，而不只测试正常上传。</p>
+<p>实例启动时先读取受控发布指针，再获取其引用的清单和分片。应固定本次加载目标，不能下载前半部分后发现指针变化，就把剩余部分改成新版本。清单包含的版本、配置、流身份、拓扑代次和游标共同定义恢复起点；文件地址只是载荷位置。加载器先核验清单兼容性，再下载和校验载荷，最后构建备用索引。失败时保留旧有效数据或维持未就绪状态，并记录具体阶段。</p>
+<p>清单示例中的值为教学占位，尤其校验值不对应真实文件；完整 JSON 可解析，但不能用于生产下载。它表达单分区简化案例，生产清单必须列出实际所有分区，并按受控协议解释分区拓扑。next_offset 表示尚未包含的下一条位置，避免“最后消费到哪里”这类含糊表述。</p>
+<pre><code class="language-json">{
+  "release_id": "profile-baseline-20261220-a",
+  "schema_version": 1,
+  "config_version": "attribution-v3",
+  "stream_id": "ad-profile-results",
+  "topology_epoch": 7,
+  "partitions": [
+    {"partition": 0, "next_offset": 1201}
+  ],
+  "files": [
+    {
+      "uri": "s3://example-publication/profile-baseline-20261220-a/part-0",
+      "bytes": 500000000,
+      "records": 1000000,
+      "checksum_algorithm": "sha256",
+      "checksum": "0000000000000000000000000000000000000000000000000000000000000000"
+    }
+  ]
+}
+</code></pre>
+<p>传输核验包括文件长度、内容校验值和预期分片集合；结构核验包括格式版本、字段范围和唯一键；业务核验包括四窗口截止一致、起点合法、配置可解释及删除覆盖。对无符号计数、负金额和空值要按业务语义分别处理，不能用统一“非负检查”误删合法退款修订，也不能把解析失败的记录默认为零。完整性阈值若允许少量缺失，必须说明哪些键能缺、如何降级以及后续如何补齐。</p>
+<p>加载阶段还应防止压缩炸弹、异常大字段和无界对象分配。这里的重点是资源契约：声明的序列化大小、解压大小、记录数和单记录上限应可验证。下载校验通过却在解析阶段耗尽内存，同样属于不可用发布。生产基线生成器与加载器可以共享格式验证规范，但要保留独立的坏数据用例，避免二者在同一错误假设下互相认可。</p>
+<p>发布指针在加载期间变更时，实例可完成当前版本后再加载新版本，也可取消过时任务；选择取决于剩余工作量和追赶预算。无论哪种方式，都应控制同时存在的下载和备用数据集数量。每来一次发布就启动一个新加载线程，会在慢网络或坏文件时积累多个半成品，最终把健康的旧服务一起拖垮。任务合并与取消需要按版本和 generation 判断。</p>
+<p>双 Buffer 的意思是让当前数据继续承担读请求，同时在备用区构建下一份完整数据。备用数据通过核验后，以运行时保证可见性的方式切换 active 引用；每个请求开始时固定一次引用，后续字段读取都来自同一份数据。旧数据只有在仍引用它的读者结束后才能回收。Linux RCU 文档中的“发布新引用、等待旧读者退出、再释放旧对象”提供了清晰的生命周期思路，业务实现则需使用对应语言和运行时的正确同步机制。<a href="#ref-18">[18]</a></p>
+<p>原子交换一个指针并不能保证指针指向的对象已经完整初始化。实现必须满足初始化写入对读者可见的内存顺序，且对象发布后不再被无保护地修改。垃圾回收语言可以用不可变对象和原子引用简化回收，但仍要避免可变容器被多个请求共享修改；手动内存管理语言则需使用可靠的引用计数、读者登记或安全回收机制。不能用普通赋值和经验判断替代并发协议。</p>
+<pre class="mermaid">
+sequenceDiagram
+  participant Q as 请求
+  participant A as Active数据
+  participant L as 加载器
+  participant B as 备用数据
+  Q-&gt;&gt;A: 固定当前引用并读取
+  L-&gt;&gt;B: 下载解析并构建索引
+  L-&gt;&gt;B: 核验版本完整性与资源
+  L-&gt;&gt;A: 原子发布新引用
+  Q--&gt;&gt;A: 原读者结束
+  L-&gt;&gt;A: 安全回收旧版本
+</pre>
+
+<p>按假设每份画像占二 GB，双份数据至少需要四 GB，再加下载缓存、解压缓冲、索引、分配器碎片及运行时本身。若旧读者长期不退出，还可能持续占住上一份数据。系统应约束请求生命周期、观察旧版本保留时间，并阻止在无法回收时继续创建第三、第四份全量数据。不能因为当前只配置了两个变量，就宣称峰值内存一定只有两份。</p>
+<p>双 Buffer 保证的是单实例内的一次切换边界。五百个副本可能在不同时间完成加载，因此跨实例请求仍可能读到不同版本。若调用方需要一组请求固定版本，可以显式携带版本或由路由协议约束；若只需单请求一致，则响应元数据足以解释差异。对外承诺应反映实际范围，不应把本地原子切换包装成集群事务。</p>
+<p>在持续消息更新模式下，不必每分钟重建整份二 GB 数据。可以按广告构建不可变画像，完成四窗口校验后原子替换该键；也可以使用受控分片快照。读者固定单广告对象即可满足该键一致性。若一个请求批量读取多个广告，默认可能跨越多个更新时刻，需根据业务决定是否接受。全量双 Buffer 与单键替换解决不同粒度的读一致性问题，不应机械混用。</p>
+<p>在线服务收到一条完整画像后，先确认它来自正确的数据流、配置可以兼容，广告标识和窗口结构也符合约定，然后比较版本。比较和替换必须作为一个整体执行：否则两个线程可能同时看到旧版本，先后写入时反而让旧消息覆盖新消息。最容易理解的做法是，同一广告的更新排队处理；也可以按分区排队，或使用带版本条件的原子更新。低版本被拒绝是正常恢复现象，但异常激增可能说明旧作业未隔离或补发路径失控。</p>
+<p>下面的伪代码只表达接纳规则，省略异常队列、指标和内存同步的具体实现。删除后还要保留一条带版本的删除标记，称为“墓碑”。它也参与版本比较，用来挡住随后到达的旧消息，避免已删除的数据重新出现。</p>
+<pre><code class="language-text">apply(record):
+    validate_stream_schema_and_config(record)
+    atomically_for_key(record.ad_id):
+        old = state.get(record.ad_id)
+        if old exists and record.version &lt; old.version:
+            return STALE
+        if old exists and record.version == old.version:
+            require record.content_digest == old.content_digest
+            return DUPLICATE
+        if record.kind == DELETE:
+            state[record.ad_id] = tombstone(record.version)
+        else:
+            state[record.ad_id] = immutable_profile(record)
+    return APPLIED
+</code></pre>
+<p>生产者代次（epoch）可以理解为“这一轮由谁负责发布”的接班编号。编号应由可靠保存的控制流程统一分配，不能由各进程随意决定；新写者接班后，还要阻止旧写者继续写入。提升代次不能让一份来自旧检查点的过时数据无条件压过已经生效的新画像；新写者必须证明恢复到了受控输入位置、补齐必要状态并完成交接。可以在影子路径核验后切换授权，或使用明确的发布屏障；仅给每次启动生成一个更大 epoch 只解决数字排序，无法证明业务数据更新。</p>
+<p>旧写者隔离还要覆盖文件发布、结果日志和直接写存储三种权限。一个失去租约的进程可能仍有缓存凭证和未完成请求，接收端需验证有效代次或由受控代理屏蔽过时写入。具体授权、租约和访问隔离原则可回读<a href="16-security-access-control-resource-isolation.html">安全与访问控制</a>。版本比较是数据接纳规则，写者资格则是控制面规则，二者共同防止失效任务污染新结果。</p>
+<p>对画像过期的判断也不应只依赖消息刚刚到达。一个旧画像被重放到当前时间，其 generated_at 和 data_as_of 仍旧，不能因为消费时间新就重新延长有效期。服务可以保留旧对象用于诊断，但响应状态必须如实表明过期。相反，单纯窗口截止接近当前时间也不证明输入完整，仍需报告输入进度、来源健康和回传延迟，避免把时间字段当成事实完整性的证明。</p>
+<p>假设每个在线实例都保存全部广告画像，那么每个实例必须获得全部结果变化。普通消费者组内部把分区分摊给成员，只能让每个成员拥有部分数据；若路由仍把任意广告请求发往任意实例，就会查询缺失。可以让各全量副本使用独立消费身份，采用分级广播，或者把服务本身按广告分片并配套正确路由。不能同时享受组内分摊的带宽和全量本地查询的假设。</p>
+<p>Kafka 消费者文档区分当前读取位置与已提交位置，并说明消费者组承担分区分配；位置用于恢复读取，而非替应用保存业务内存。<a href="#ref-19">[19]</a> 本章使用其分区与重放语义建立协议，但全量副本还是分片副本，是服务架构自己的选择。消费者重新分配时，还应明确实例能否继续提供旧数据，以及新分区状态何时恢复到可用，不能只靠客户端自动重平衡推断业务正确。</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>分发方式</th><th>查询与数据职责</th><th>主要成本</th><th>需要额外验证</th></tr>
+</thead>
+<tbody>
+<tr><td>全量副本独立消费</td><td>任意实例读任意广告</td><td>广播带宽和每实例内存</td><td>每副本都完整获得变化</td></tr>
+<tr><td>分级分发</td><td>上层聚合广播到实例</td><td>分发节点和故障域</td><td>中间层重放与背压隔离</td></tr>
+<tr><td>广告分片服务</td><td>路由到负责广告的分片</td><td>路由、迁移与副本治理</td><td>缺片、重平衡及热点</td></tr>
+<tr><td>共享存储查询</td><td>远端保存完整数据</td><td>查询依赖与热点压力</td><td>缓存版本及回源保护</td></tr>
+</tbody>
+</table>
+</div>
+<p>慢副本不能无限拖累健康副本。日志系统通常允许各消费者独立推进，但网络、代理和存储吞吐仍共享；基线下载和追赶也会消耗集群资源。应按当前服务、备用加载和灾后恢复分配资源优先级，限制同时冷启动实例数，错开下载并按恢复预算限速。限速过强导致永远追不上时，也要可观察地失败并更换方案，而不是无限处于半就绪状态。</p>
+<p>实例可用性不应只由进程存活判断。缺少关键配置、画像覆盖不足、积压超过预算或所需日志缺失时，应退出新流量接收；已有请求按生命周期完成。读请求和更新线程的 CPU、内存及锁竞争也需隔离，避免恢复线程把查询尾延迟拖垮。若业务允许短时陈旧，健康旧数据可以继续服务，但要报告真实版本，并限制继续使用的时间。</p>
+<p>广播成本还可以用量级推导。假设五百实例每分钟都下载五百 MB全量文件，总传输量为每分钟二百五十 GB，平均约四点一七 GB每秒，尚未考虑峰值、重试和跨区域费用。若实际每分钟只有少量广告变化，结果日志可显著减少无效传输；但日志广播仍乘以副本数，最终是否划算应根据真实变化率和压缩效果测量，不能只比较文件和消息的名义大小。</p>
+<p>发布协议还要回答读者什么时候可以看到整份结果。生成多个文件时，文件逐个出现只说明部分写入已完成；清单列齐并校验所有必要分片后，才能更新发布指针。服务端固定某一清单身份下载，不在下载过程中跟随不断变化的最新目录。清单记录内容校验、规则、分区位置和状态格式，使失败重试可以复用已经核验的文件，同时避免把不同批次拼成一个看似完整的数据集。</p>
+<p>在线加载涉及内存峰值。双 Buffer 除活动数据与待加载数据外，还可能同时持有压缩文件、解析中间对象、索引构建结构和旧读者引用。容量预算不能只把最终画像大小乘二。若构建期间资源不足，应保持旧版本服务并中止新加载，释放未发布资源，报告失败阶段；不能先释放活动数据再赌新版本能够加载成功。采用分片加载时，也要明确能否对外混合分片，以及请求是否需要固定一致批次。</p>
+<p>结果流和基线同时存在时，基线物化器本身也是消费者，需要保存应用位置与对象版本。它只能把已经安全反映到基线的数据位置写进清单；提交位置先于文件持久化，会让新实例从过晚的位置继续而漏掉更新。若清单需要多个分区位置，逐项记录对应下一位置，不能用单一最大 offset 代表不同分区。发布指针更新失败可以重试同一不可变清单，不能重新生成不一致内容却沿用同一身份。</p>
+<p>多副本分发应考虑恢复风暴。大量实例同时重启，可能让共享存储、网络和解析 CPU 一起达到峰值，健康实例的正常增量也会被挤占。分批启动、限速下载、共享分发与已校验本地文件复用都是可选手段，前提是给增量日志保留足够接续窗口。启动更慢可能增加待追赶输入，下载更快又可能影响在线请求，需要以整体恢复时间和用户延迟共同调节，而不是只追求文件传输速度。</p>
+<p>对外就绪要检查加载完整、增量无缺口、时效可接受以及规则适配。一个进程能够响应 HTTP，只说明运行时存活；一个消费者没有积压，也可能因为错误地从最新位置开始读取。健康检查应分别提供存活、就绪和数据状态，调度器只将符合合同的实例加入流量。业务若允许返回旧画像，响应必须带真实截止与状态，不能通过修改生成时间伪装为最新数据。</p>
+<p><a id="1045-完整链路冷启动与故障恢复"></a>
+<a id="1235-完整链路冷启动与故障恢复"></a></p>
+<h3 id="1335-完整链路冷启动与故障恢复"><a class="header" href="#1335-完整链路冷启动与故障恢复">13.3.5 完整链路、冷启动与故障恢复</a></h3>
+<p>服务重启后，内存里没有画像。它可以先加载一份全量快照，本章称为“基线”，再补上快照之后的更新。难点在于下载需要时间：如果基线保存的是十点的数据，下载到十点零五分才结束，此时从“最新消息”开始读，下载期间五分钟的变化就会漏掉。反过来，先处理新消息再用旧快照覆盖内存，也会丢掉新值。</p>
+<p>因此，生成基线的程序必须同时记下：这份快照已经包含了哪些日志记录，下一次应从哪里读。在线实例严格从这个位置继续。快照和位置要一起生成，不能下载完文件后再临时猜一个起点。</p>
+<p>物化器消费已提交的结果记录，在一致分区边界冻结画像和墓碑，并记录每分区 next_offset。以 P0.next_offset 为一千二百零一为例，基线状态已应用该分区至一千二百，恢复从一千二百零一开始。多分区基线可以绑定一个位置向量，不必所有广告有同一墙上截止时间；若涉及跨广告事务或跨分区原子业务，则需更强快照协议，本章默认单广告结果独立。</p>
+<p>冻结不一定意味着长时间停止处理。实现可使用一致快照、写时复制或受控屏障，把快照所对应的位置固定下来，再异步生成文件。必须证明快照包含边界之前的应用结果，不包含边界之后未记录的位置；不能先读取当前 offset 再随意复制正在修改的 Map。发布清单还要绑定 stream_id 与 topology_epoch，分区扩容或流重建后不能继续把旧位置解释为同一日志空间。</p>
+<pre class="mermaid">
+sequenceDiagram
+  participant R as 结果日志
+  participant M as 物化器
+  participant S as 新实例
+  R-&gt;&gt;M: 应用至分区位置一千二百
+  M-&gt;&gt;M: 冻结画像墓碑及下一位置
+  M-&gt;&gt;S: 下载基线与清单
+  R-&gt;&gt;R: 下载期间继续追加变化
+  S-&gt;&gt;R: 从清单下一位置重放
+  S-&gt;&gt;R: 获取固定已提交末尾向量H
+  R-&gt;&gt;S: 应用到H并继续同一消费会话
+  S-&gt;&gt;S: 检查积压配置覆盖与有效期
+  S-&gt;&gt;S: 进入可服务状态
+</pre>
+
+<p>实例启动分三步：加载快照（LOADING）、补齐更新（CATCHING_UP）、接收查询（SERVING）。加载完成并不代表可以马上服务，因为下载期间可能已经产生了新消息。实例要先给自己定一个能检查的追赶目标，再补到这个目标。</p>
+<p>这个目标记为 H，可以把它理解成一张表：每个日志分区各记一个“下一条读取位置”。例如某分区的 H 为 1501，意思是要处理完位置小于 1501 的可见记录。实例也为自己记录 applied_next_offset；各分区的这个位置都不小于 H 中的对应值，才算完成本轮追赶。这就是右开边界的含义。多个分区的这一组位置，也称为位置向量。</p>
+<p>为什么要先固定 H？因为消息还在不断到达，如果目标始终是“此刻最新”，实例可能一直追着移动的终点跑。固定 H 能让本轮检查有一个明确终点。达到 H 后，还要检查当前积压、有效画像覆盖、配置兼容和查询能力；满足这些条件才能接收流量。H 只证明已经处理到选定的位置，不证明此刻再也没有新消息。</p>
+<p>如果结果日志使用 Kafka 事务，H 要按 read_committed 的已提交可见范围确定，并考虑最后稳定位置（LSO）。不能直接拿可能包含未提交事务的原始高水位作目标。另外，控制记录或日志压缩可能使位置不连续，不必要求每个整数位置都有一条业务消息，应以客户端返回的位置推进。Kafka 的事务读取和 endOffsets 说明支持这些位置规则。<a href="#ref-19">[19]</a></p>
+<p>开始服务后，实例继续使用刚才的消费会话接收后续消息。如果此时另建一个“从最新开始”的消费者，检查完成到新消费者启动之间的更新仍可能漏掉。追赶和日常更新应是连续的同一条链路。</p>
+<p>具体例子中，基线里广告甲版本一百、激活二十；下载期间版本一百零一将激活改为二十一，日志又重复投递相同版本。实例从绑定位置重放，先接受二十一，再识别重复，最终仍为二十一。广告乙先收到删除再收到旧更新，则墓碑拒绝复活。这个协议同时依赖完整画像覆盖、版本比较和日志无缺口，缺少任何一项都不能仅靠“从旧位置消费”恢复正确状态。</p>
+<p>LinkedIn Venice 的公开混合存储方案同样展示了新批量版本吸收实时更新、追平以后再成为活动版本的思路。<a href="#ref-20">[20]</a> 本章的具体文件清单和位置绑定是场景推导，不声称复制其内部实现。共同原则是新版本在接替读流量之前必须吸收必要变化，切换后还要继续接收变化；追平不是一次孤立的测试动作，而是同一生命周期的一段。</p>
+<p>提交消费位置不等于画像 Map 已经持久化。若进程丢掉内存后直接从上次提交位置继续，之前已经消费、但只存在内存里的画像就丢失。除非本地状态和位置通过一致协议持久化，否则每次重启都应从有效基线重新加载，再按清单位置重放。提交位置可以用于运维观测，但不能越过实际可恢复状态提供虚假的恢复点。</p>
+<p>备用 Buffer 重建时必须有自己的应用位置。旧活动 Buffer 已经消费到较新位置，不能据此认定刚下载的备用数据也已追平。两份数据需要分别记录基线位置和应用进度，切换前比较的是备用数据的证据。若下载期间先缓存更新，缓存必须有界、可恢复并保持顺序；更简单的选择是加载后从日志重放，但日志保留必须覆盖最坏下载与追赶时间。</p>
+<p>日志过期或分区位置不可用时，应停止当前恢复、选择更近的有效基线并重新开始。自动跳到日志最早或最新位置都可能漏数据；即使客户端提供了这种默认行为，也要在业务协议中关闭或显式处理。若所有基线都过旧，需要受控重建，而不是让实例带着部分画像悄悄加入服务。恢复失败原因应区分文件损坏、配置不兼容、位置缺失、追赶能力不足与资源限制。</p>
+<pre class="mermaid">
+stateDiagram-v2
+  [*] --&gt; LOADING
+  LOADING --&gt; CATCHING_UP: 基线核验成功
+  LOADING --&gt; RETRY: 文件或资源失败
+  CATCHING_UP --&gt; SERVING: 追平且满足服务门槛
+  CATCHING_UP --&gt; REBASE: 所需日志缺失
+  SERVING --&gt; DEGRADED: 陈旧或覆盖不满足契约
+  DEGRADED --&gt; SERVING: 恢复门槛重新满足
+  REBASE --&gt; LOADING: 选择新有效基线
+  RETRY --&gt; LOADING: 有界退避后重试
+</pre>
+
+<p>运行中的窗口和生命周期还需要持续推进。即使没有新事件，旧桶也应移出窗口，广告停用也应更新有效状态；日志积压为零可能只是上游停止发布。监控必须同时检查输入来源健康、计算心跳、结果产生速率、画像截止时间和实例应用进度。只看消费者 lag 的系统，会把“没有新数据”与“已正确追平”混为一谈。</p>
+<p>典型反模式包括：下载完从最新开始读、先应用增量后被基线覆盖、拿活动进度冒充备用进度、提交位置当持久化证明、丢弃墓碑和无限创建备用数据。它们共同的问题是忽略了某份具体状态所对应的输入范围。修复时应重新建立状态与位置的关系，再恢复服务；单纯增加重试次数或缩短刷新周期，通常只会更快地重复同一个缺口。</p>
+<p>下面走通广告甲的一次更新。所有时间线与数值均为教学假设，不代表任何公司的测量结果。假设十点零一分，系统要生成截止十点零一分的画像。一个点击事件已经持久化到输入日志，携带稳定事件标识、广告标识与合法事件时间；去重层确认尚未计入，归因层按已固定的规则确定贡献所属桶。按广告分片的任务先把窗口边界推进，再应用本批事件差值。</p>
+<p>此时一小时窗口由 [09:00,10:00) 推进到 [09:01,10:01)。旧计数一百，移出贡献三，进入贡献二，得到九十九。若本批另有对九点三十分桶的合法修正，贡献增加一，则新的计数是一百。四窗口分别判断修正归属，构造同一截止时间的完整画像，分配可比较的修订版本，并将结果提交到可靠日志。任务保留足以从检查点恢复的源位置和受管状态。</p>
+<p>在线实例收到新画像后验证流身份、配置、窗口边界与版本，在单广告同步边界内替换不可变对象。请求开始时固定该对象引用，读取四窗口并返回 data_as_of、生成时间、有效期和版本。假设实例当前未收到更高版本，请求看到的就是这一份完整画像；若消息重复，版本规则使结果保持不变。调用方根据画像状态和业务模式决定是否采用，预算扣减仍交给权威预算服务。</p>
+<p>同一结果还被物化器应用。物化器在受控位置冻结画像和墓碑，生成基线清单；新实例加载这份基线后从绑定的下一位置重放。基线中的不同广告可以有不同截止时间，因为它代表结果流在一个位置向量上的物化状态，而不是同一墙上时间的全局计算批次。若业务需要固定批次的跨广告报表，应另行构建对应批次视图，不能误用在线画像基线宣称它具有该性质。</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>阶段</th><th>需要留下的证据</th><th>完成后的可见事实</th></tr>
+</thead>
+<tbody>
+<tr><td>输入接收</td><td>来源、事件身份、持久化位置</td><td>原始事实可重放</td></tr>
+<tr><td>计算更新</td><td>规则、状态快照及输入位置</td><td>桶与窗口满足不变量</td></tr>
+<tr><td>结果提交</td><td>广告版本、日志位置</td><td>完整画像可可靠读取</td></tr>
+<tr><td>实例应用</td><td>实例身份、接纳版本及时间</td><td>本实例查询可见</td></tr>
+<tr><td>基线生成</td><td>文件清单、墓碑及下一位置</td><td>新实例有确定恢复起点</td></tr>
+</tbody>
+</table>
+</div>
+<p>排障按同一广告和版本串起各阶段证据；计算提交不等于服务生效。接口区分未找到、真实零值与过期画像。</p>
+<p>先看发布失败。假设一批基线已经上传部分分片，但最后一个分片校验失败，发布记录保持 BUILDING 或转入 FAILED，生效指针不变。在线实例继续使用最后有效版本，发布者按相同身份重做失败部分并重新核验。若失败任务在新版本发布后才恢复，其指针条件更新应失败并退出，不能覆盖新 generation。遗留分片由受控清理处理，既不影响当前服务，也不成为下一次加载的候选清单。</p>
+<p>再看计算重启。假设结果已经提交日志，检查点尚未确认，任务恢复后重放相关输入。受管状态按检查点恢复，结果输出可能再次出现，因此需要保持可比较版本或使用匹配的提交机制。若恢复方案产生新的生产者代次，必须先完成状态和输入交接，隔离旧写者，再允许新结果接管。较大的版本数字不能为缺失历史状态的结果提供正确性证明。</p>
+<p>第三类是实例在下载期间故障。它尚未完成基线核验，不对外置为就绪；重启后可复用经过校验的本地文件，但仍需按清单重建完整状态与应用位置。若进程曾经提供服务但内存丢失，也不能从上次提交位置直接继续。恢复时可以选择新的基线减少重放，但需要重新绑定所有分区位置，避免混用旧分片与新清单。</p>
+<p>第四类是删除和乱序。假设广告乙的删除版本先到，旧更新后到，墓碑拒绝旧更新。若操作员为修复某个报表重新投递旧文件，接纳路径仍执行版本检查，不能因“人工操作”绕过保护。真正需要恢复广告时，应由权威业务产生新的合法状态和版本，而不是删除墓碑后让任意旧消息把数据复活。修复操作本身也要可审计和可撤回。</p>
+<p>最后是日志保留不足。实例发现清单所需位置已经不可读时，退出追赶并请求新基线；如果没有足够新的基线，则保持未就绪并触发受控重建。业务可以把流量留给健康实例或按约定降级，不能把缺口静默转换为零值。最终收敛的标准是所有有效更新和删除都能按协议解释，而不是进程最终启动成功或消费者显示没有积压。</p>
+<p>从批处理改为持续计算时，先让新旧系统“做同一道题”。例如都统计截至十点的窗口、采用同一版归因规则，并处理相同范围的有效输入。否则即使同一时刻查询两套系统，新系统可能已经处理到十点，旧系统却只处理到九点五十九分，返回值不同并不能说明谁算错了。可以对齐固定截止时间、规则版本和有效输入范围，再比较桶和画像；对于持续输出，还要观察差异是否随进度追平而消失。不能把所有差异归因于“实时系统天然不一样”，也不能要求未对齐输入的两个数字时刻相等。</p>
+<p>Meta 的公开迁移案例采用影子、反向影子和清理的生命周期，强调保留旧流水线以支持回退，并针对持续流处理调整正确性比较方法。<a href="#ref-21">[21]</a> 本章据此安排迁移：先让新系统跟着处理同一批真实输入，但只比较结果，不让它影响业务，这称为影子运行。确认后再把业务切到新系统，旧系统继续运行一段时间，方便比较和回退。等关键场景与恢复演练都通过后，再清理旧路径。这里的保留时长应来自业务周期和资源预算，不能直接照搬公开案例的具体天数。</p>
+<p>切换需要明确唯一生效路径。新旧作业若同时向同一在线键写入，即使各自内部版本单调，也可能互相覆盖。可使用独立结果命名空间、受控发布渠道或按业务时间划分唯一写入责任；切换边界必须说明属于哪种时间，以及边界相等时由谁负责。控制面记录目标代次、实际生效和批准证据，接收端拒绝失效写者，避免一次控制命令成功但旧任务仍在继续写入。</p>
+<p>回退也要验证状态是否仍能继续。旧流水线如果停止接收输入，它的旧内存不是现成恢复能力；旧配置若已经不兼容新事件，重新启动也可能失败。回退预案应保留必要的输入、状态、规则与写入资格切换方法，并验证旧路径能在预算内追平。清理旧状态是生命周期中风险更高的一步，应在回退窗口结束和演练证据足够后进行，而不是发布成功就立刻删除。</p>
+<p>迁移观测不仅比较计数，还包括删除、空值、跨日、金额修订、热点键、延迟分布、资源峰值及恢复时间。代表性样本要覆盖低流量广告，因为它们最容易暴露只靠事件触发窗口推进的问题；也要覆盖新建和停用广告，以验证生命周期。业务指标变化可作为补充证据，但不能替代数据级正确性，短期收益稳定并不能证明每条更新都完整。</p>
+<p>冷启动演练应从空内存开始，而非从运行良好的实例复制结果。新实例选择已验证基线，核对规则和格式，加载完整对象与删除屏障，再从清单绑定的位置消费。加载期间结果日志持续增长，实例既要处理初始积压，也要追上新增数据。追平后对代表性广告进行状态核验，确认窗口截止和结果版本满足要求，最后原子进入就绪状态。任一步失败都留下明确恢复点，不允许静默跳过坏文件或缺失分区。</p>
+<p>假设实例在完成下载后、应用位置持久化前退出，重启时可以重新解析已校验文件并重放增量；重复由版本规则吸收。若只保存了消费提交位置却没有保存对应内存，重启后继续从该位置会漏掉此前已提交但已丢失的状态。因此内存状态恢复必须绑定基线身份和实际应用位置。外部监控显示消费者组位置很新，也不能替代实例自身状态覆盖证明。</p>
+<p>计算作业恢复和服务实例恢复属于两条链路。前者从检查点重建桶与窗口，并可能重新输出结果；后者从基线和结果日志重建可查询画像。计算作业健康不代表服务端已经追平，服务端成功加载也不代表输入采集没有缺口。事故时间线应分别记录源端、计算端、发布端和实例端的进度，找到最早失去证据的边界，再决定重放、重算还是换基线。</p>
+<p>处理结果日志保留不足时，实例必须停止无依据的追赶。若清单所需位置已经不可读，则选择更新且完整的基线，重新核对接续；若没有这样的基线，保持未就绪并触发受控重建。人工把消费位置拨到最新只能消除监控积压，不能补回状态。恢复流程应提供明确的人工入口、审计记录和状态验证，让接管者能完成恢复而不必绕过正确性保护。</p>
+<p>回滚需要评估规则与状态兼容。旧程序如果无法理解新事件字段或新状态格式，简单重新部署可能导致二次故障；旧流水线停止后也可能需要很长时间才能追平。灰度前记录回滚条件、旧状态保留、日志窗口和写入资格切换协议。切换后继续观察删除、低流量对象和跨日边界，因为这些场景在短时间高流量样本中容易被掩盖。只有观察覆盖必要业务周期并通过恢复演练，才能清理旧路径。</p>
+<p><a id="1046-容量实验对账与验收"></a>
+<a id="1236-容量实验对账与验收"></a></p>
+<h3 id="1336-容量实验对账与验收"><a class="header" href="#1336-容量实验对账与验收">13.3.6 容量实验、对账与验收</a></h3>
+<p>容量评估先区分事件处理、历史状态、画像产生和在线分发四种负载。事件量决定去重和归因压力，桶粒度与保留期决定状态规模，广告更新稀疏性决定画像输出量，副本数决定广播放大。一个指标增长不一定按同样比例影响其他环节。压测应包含热点广告、集中迟到、跨日定时器和批量重启，不能只用均匀随机键证明总体吞吐。</p>
+<p>恢复预算可以拆成下载、解析建索引、重放和就绪验证。假设基线五百 MB，实际可用下载带宽为五十 MB每秒，则理想传输下界约十秒；解析、校验、调度和网络波动还会增加时间。这只是算术下界，不是启动承诺。若加载期间日志持续增长，追赶速率必须大于新到达速率，才可能在有限时间消除积压；两者相等时，服务会长期停在追赶阶段。</p>
+<p>例如假设待追赶一百万条，稳定新到达每秒一万条，恢复消费者可应用每秒三万条，则理想净追赶速度为每秒两万条，约五十秒消除初始积压。该推导忽略记录大小差异和资源竞争，必须用实测校正。若恢复阶段还需大量分配和索引构建，健康查询可能抢走 CPU；把峰值消费速率当成与在线服务并存时的稳定速率，会低估恢复时间。</p>
+<p>当下游处理速度赶不上上游时，应让上游感知压力并放慢，这就是背压。例如画像更新太快，在线实例来不及应用，就应限制等待队列并报告积压。计算任务不能靠丢弃修订维持好看的吞吐量，生成基线的物化器也不能把待写数据无限堆在内存里。必要时可合并同广告的完整画像更新，但合并规则必须保留最终最高兼容版本及删除语义，并确保应用位置只在相关记录已被安全反映后推进。跨广告的任意丢弃则会制造无法由局部版本比较修复的缺口。</p>
+<p>资源隔离还应覆盖恢复风暴。假设五百实例同时请求基线，会把单实例看似便宜的操作放大成共享存储和网络尖峰。可以分批重启、使用受控分发层和本地缓存，并给健康服务更新保留优先级。缓存基线的有效性以清单身份和内容核验决定，不能只看文件名存在。最坏恢复时间加故障发现与重试余量，应明显小于结果日志可用窗口，否则系统在平时运行正常也没有足够灾备能力。</p>
+<p>对账应从固定输入截点重算有效桶，再用同一截止时间构建四窗口，与增量状态和在线画像逐层比较。若桶已错误，优先检查去重、归因和修订；桶正确而累计错误，检查推进顺序和到期；结果日志正确而服务错误，检查基线、版本和应用位置。这种分层定位比只比较最终总数更快，也能避免用末端补丁掩盖上游事实问题。对账输出应包含具体键、版本、口径和差异来源。</p>
+<p>练习一是实现最小窗口参考模型，在固定时区下生成边界事件、重复投递、迟到修正与跨日推进，逐步比较增量结果和完整重算。练习二是模拟基线版本一百、下载期间版本一百零一、重复消息和删除后旧更新，证明最终状态不变。练习三是人为缩短日志保留，让恢复所需位置缺失，验证系统会换基线或保持未就绪，而不会静默跳过。练习的目标是发现不变量的破坏条件，不是只跑通正常示例。</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>评审问题</th><th>应有证据</th><th>常见危险信号</th></tr>
+</thead>
+<tbody>
+<tr><td>时间口径是否一致</td><td>窗口边界、时区与归因定义</td><td>所有事件按接收批次归桶</td></tr>
+<tr><td>增量是否等于重算</td><td>固定截点的逐键对账</td><td>只核对全局总数</td></tr>
+<tr><td>发布是否完整</td><td>不可变分片、清单和条件指针</td><td>目录出现文件就开始加载</td></tr>
+<tr><td>重复与删除是否安全</td><td>版本冲突规则和墓碑保留</td><td>删除仅移除当前值</td></tr>
+<tr><td>恢复是否无缺口</td><td>基线与下一位置绑定</td><td>下载后从最新开始读</td></tr>
+<tr><td>备用状态是否独立</td><td>备用应用位置与覆盖验证</td><td>使用活动实例进度冒充</td></tr>
+<tr><td>数据是否新鲜</td><td>输入健康、截止与有效期</td><td>仅用零积压判断正常</td></tr>
+<tr><td>能否受控回退</td><td>旧状态可追赶与写者隔离</td><td>保留旧二进制就算预案</td></tr>
+</tbody>
+</table>
+</div>
+<p>方法迁移依次检查权威事实、窗口代数、交付粒度、读一致性与恢复起点。允许修订和短时落后时，仍须说明时间、版本和恢复边界。</p>
+<p>广告案例的测试应从可加标量开始，再扩展到真实指标向量。标量模型便于用集合差验证窗口推进：旧窗口离开的贡献扣除，新窗口进入的贡献加入，窗口内被修订的桶更新差值。固定随机种子生成迟到、撤回、重复和跨日事件，将增量结果与相同截止的完整重算逐步比较。若标量已经无法收敛，增加更多指标只会放大问题，不应先靠框架配置掩盖算法错误。</p>
+<p>非可加指标单独建立参考模型。比率比较分子分母及最终舍入，去重统计比较成员身份与撤回政策，分位数比较所选结构的误差合同。对每种指标记录精确或近似、适用窗口和允许修订范围。不能使用总曝光相等证明激活归因正确，也不能只核对所有广告汇总而漏掉广告之间的错误转移。对账应能追到具体对象、时间桶和原贡献。</p>
+<p>发布验收在文件和日志之间注入故障。测试缺分片、损坏内容、同名不同内容、清单未发布、指针更新失败、旧清单重投以及下一位置超出日志保留等场景。通过标准是服务拒绝不完整数据、重试能够复用已验证产物、任何接续都能说明从哪里继续。正常构建成功和一次启动成功不能替代这些协议验证，因为发布最危险的窗口恰好位于多个独立提交之间。</p>
+<p>加载验收检查请求是否看到完整对象。并发运行查询与画像替换，验证四个窗口来自同一不可变画像，旧读者能够完成，资源回收不会提前释放其引用。对于批次级切换，检查请求固定活动引用以后不会在中途读取另一批次。对长查询设置边界，避免旧版本长期不能释放造成内存峰值失控。结果更新吞吐、查询延迟和旧对象回收时间都应纳入观测。</p>
+<p>容量实验应包含稳定运行、集中迟到、跨日推进、批量重启和共享存储降速。每种情景记录输入速度、状态大小、检查点耗时、输出量、实例分发带宽、服务延迟和净追赶速度。将多个峰值假设放在同一个实验中，才能发现资源竞争；分别测得下载峰值和消费峰值，再相加推算恢复能力，往往低估两者争用 CPU、网络和内存的成本。</p>
+<p>对账修复按层定位。有效桶错误，回到去重和归因；桶正确而窗口错误，检查推进与到期；结果日志正确而画像错误，检查版本接纳和应用位置；单实例正确但部分请求错误，检查路由、缓存和副本就绪。修复报告应记录错误范围、原始证据、重放起点、比较截点和最终差异。这样恢复结论可以复核，也能转化为下一次演练用例。</p>
+<p><a id="124-案例三海量行为处理uv风控名单与离线去重"></a></p>
+<h2 id="134-案例三海量行为处理uv风控名单与离线去重"><a class="header" href="#134-案例三海量行为处理uv风控名单与离线去重">13.4 案例三：海量行为处理——UV、风控名单与离线去重</a></h2>
+<p>本案例围绕集合身份组织处理链路：UV 回答有多少访客，风控回答某个 ID 是否属于当前名单，离线去重交付完整唯一 ID 集合。以下依次说明约束、计算结构、在线更新、离线执行、恢复与验收。</p>
+<p><a id="1241-业务约束与选型基数成员和完整集合"></a></p>
+<h3 id="1341-业务约束与选型基数成员和完整集合"><a class="header" href="#1341-业务约束与选型基数成员和完整集合">13.4.1 业务约束与选型：基数、成员和完整集合</a></h3>
+<p>本案例处理行为统计平台中的三项协作任务。教学约束如下：平台每天接收数十亿条行为事件，需要按天、渠道展示 UV，接受约 1% 的统计误差；风控名单包含 1 亿个稀疏字符串用户 ID，在线必须返回精确成员结论，且持续增删需要及时生效；另有 40 亿条待去重字符串记录，平均每条 ID 按 32 字节估算，离线任务只有 8 GB 内存和 1 TB 可用临时磁盘。三项任务可以共享输入治理与恢复方法，但分别需要基数估计、具体成员判定和完整唯一 ID 集合，不能交给同一个概率结构。</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>需求</th><th>权威事实或计算方式</th><th>可用结构与能力边界</th></tr>
+</thead>
+<tbody>
+<tr><td>允许误差的 UV</td><td>保留可重放行为源，按窗口维护集合基数估计</td><td>HLL 估基数，不保存可枚举的成员名单</td></tr>
+<tr><td>精确风控成员查询</td><td>保存完整 ID 的精确 KV 或集合，记录版本化变更</td><td>Bloom 只加速排除，正例仍需精确核实</td></tr>
+<tr><td>稠密整数 ID 标记</td><td>稳定、唯一的整数位置及其成员位</td><td>Bitmap 或压缩位图，成本取决于位置范围与分布</td></tr>
+<tr><td>精确离线去重</td><td>按完整 ID 分区，桶内去重或外部排序</td><td>哈希用于路由，最终相等判断仍比较完整 ID</td></tr>
+</tbody>
+</table>
+</div>
+<p>这里的精确首先指相等关系没有被近似替代，随后还要满足时间与版本合同。名单读到一个完整但过期的版本，也可能违反“新增已生效”的承诺。需要把“及时”具体化为更新确认边界和最大生效延迟；若要求更新接口成功后，后续查询就观察到变更，应由权威服务的读写一致性与发布协议共同保证，不能只返回一个缓存命中结果。UV 则要把约 1% 明确为统计误差口径，而不是每次查询都不会超过的硬上限。</p>
+<p>事件重投与用户去重也必须分开。同一用户访问十次只贡献一个 UV，不代表 PV 可以把重复投递的事件也计入十次。身份按账号、设备还是匿名访客定义，须固定规则版本；跨设备身份未打通时，不能把访客数解释为真实人数。业务时区、事件时间、接收时间、迟到修正窗口与报表版本继续沿用前文契约。按渠道统计时还应说明多渠道访问者如何归属；不同渠道的 UV 相加通常不等于全站 UV。</p>
+<p>把字符串哈希成 64 位整数，并不会自动得到精确唯一编号。固定宽度哈希存在碰撞；精确集合可以使用哈希表，但发生碰撞时仍须比较原始 ID，不能只保存哈希值。哈希得到的整数也没有让位置空间变稠密：直接覆盖整个 64 位位置空间的原始位图需要 <code>2^64 / 8</code> 字节，远超本题内存预算。可以建立可逆、唯一、持久且不随意复用的字符串到整数编号字典，再选择位图，但字典的存储、分配一致性、删除与恢复成本必须计入方案。十亿个连续位置的原始位图约 125 MB，仅是位图本体，不包含字典、副本和运行时开销；压缩位图也应按实际 ID 分布测量收益。</p>
+<p>本场景的 ADR 因而选择分开实现三项能力：UV 使用可重建的 HLL，风控以精确集合裁决，离线结果通过完整字符串去重生成。获得的是各自清晰的误差、成员和输出语义；牺牲的是用一份状态覆盖所有需求的便利，需要承担明细留存、权威名单和离线临时文件的成本。接受 UV 的统计误差及名单加速失效时的回源负载，拒绝以概率命中替代风控结论。后续用 UV 误差分布、名单生效延迟与回源率、离线内存峰值与磁盘峰值验证；若 UV 改为结算依据、生效合同加强或临时空间不足，应重新评估方案。</p>
+<p><a id="1242-uv合并-hll-状态保留口径与重建依据"></a></p>
+<h3 id="1342-uv合并-hll-状态保留口径与重建依据"><a class="header" href="#1342-uv合并-hll-状态保留口径与重建依据">13.4.2 UV：合并 HLL 状态，保留口径与重建依据</a></h3>
+<p>HyperLogLog（HLL，超对数基数估计）原始论文给出的典型相对标准误差近似为 <code>1.04 / sqrt(m)</code>，其中 <code>m</code> 是寄存器数；取 <code>m = 16384</code>，计算约为 0.81%。这是统计误差尺度，不是单次估计误差的绝对上限。<a href="#ref-4">[4]</a> Redis 官方文档也说明其 HLL 提供约 0.81% 的标准误差，并通过 <code>PFMERGE</code> 合并状态来估计并集基数。<a href="#ref-5">[5]</a> 若业务的 1% 是硬上限或结算要求，不能仅凭这个公式承诺达标；需重新定义置信要求、评估精度方案或改用精确计算。Redis 内建实现的精度并非任意可调，选择更高精度还需比较其他实现及迁移成本。</p>
+<p>每小时建立一个 HLL 后，日 UV 应合并 24 个小时的兼容状态，再估计并集基数。不能相加 24 个 UV 数字，因为同一访客可能跨小时出现。各分片必须采用一致的身份规范、哈希约定、精度和实现协议；不同实现或不兼容版本的字节不能直接拼接。报表发布同时记录窗口、身份规则、实现版本及输入水位，才能在重建或升级后解释差异。</p>
+<p>HLL 不保存完整成员身份，不能据此查询某人是否访问过，也不能输出访问者名单。它也不能通过日 UV 相减可靠求得交集；即便使用容斥关系估计，较小交集的相对误差也可能被放大。滑动窗口可以保留分时 HLL，按目标窗口合并所需状态；到期时舍弃整个过期分时状态，而不是从累计 HLL 中任意删除用户。分时粒度同时限制了窗口边界精度，不能用小时桶无说明地承诺任意秒级窗口。</p>
+<p>重复补报同一用户通常不改变集合基数语义，但错误身份纠正、事件撤回或身份归一规则变化，可能要求从明细重建受影响窗口。HLL 快照必须绑定输入位置与规则版本，恢复后从对应位置重放；只有一个基数数字无法接续状态。评估时选择可得到精确答案的样本，覆盖不同基数、重复率、跨小时与跨渠道分布，分别报告误差分布、迟到修订与数据水位。近似状态可辅助发现规模异常，不能承担后文精确名单或离线结果的验收。</p>
+<p><a id="1243-风控名单精确裁决与-bloom-完整性"></a></p>
+<h3 id="1343-风控名单精确裁决与-bloom-完整性"><a class="header" href="#1343-风控名单精确裁决与-bloom-完整性">13.4.3 风控名单：精确裁决与 Bloom 完整性</a></h3>
+<p>Bloom filter（布隆过滤器）以紧凑状态表达集合成员的可能性；其正例可能是假阳性，不能直接据此拒绝用户。官方文档所述负例排除能力，针对的是已正确纳入过滤器的集合。<a href="#ref-22">[22]</a> 本书进一步要求把这一结构性质落实为版本合同：只有过滤器对当前查询要求覆盖的权威版本完整，负例才能作为精确“不在名单”的依据。异步更新落后、新过滤器尚未装全或故障恢复到旧快照时，这一前提都可能不成立。</p>
+<pre><code class="language-text">请求(id, 所需权威版本或当前生效屏障)
+  → 固定过滤器代次、覆盖水位与必要的精确增量视图
+  → 不能证明覆盖要求：查询满足该要求的精确权威集合
+  → 覆盖完整且 Bloom 为否、精确增量也无新增命中：返回不在名单
+  → Bloom 为是或增量提示需核实：查询精确集合，返回最终成员结论
+  → 精确源不可用：返回明确的不可判定状态，由风控故障策略处理
+</code></pre>
+<p>过滤器完整与精确副本新鲜是两个条件。即使过滤器已覆盖新增，Bloom 正例若查询了尚未追平的精确副本，仍可能错误放行。因此请求需要知道自己的版本要求，精确源也必须提供足以满足该要求的读取能力。若无法取得可靠的当前生效屏障，直接查满足一致性要求的权威服务；不能把“缓存还没过期”当作更新完整的证明。故障时拒绝、等待还是转人工由业务风险策略决定，但不得把策略性拒绝包装成已确认的名单命中。</p>
+<p>在线更新先提交权威名单与可靠变更日志，再按顺序传播。可以维护一致快照加精确增量层，查询时合并新增、删除及重新加入的版本；水位只能推进到连续、已应用的日志边界，不能用见过的最大序号掩盖中间缺口。若以增量层补齐 Bloom 快照，必须保留从快照位置到查询要求之间的全部必要变更。对于要求成功即生效的写入，确认接口不能在相关查询路径尚无法观察该写入时就宣称生效；代价是传播故障可能阻塞确认或迫使查询回源。</p>
+<p>普通 Bloom 中多个成员可能共享同一位，删除一个成员时直接清位会误伤仍在名单中的其他成员。删除应先在精确集合生效，Bloom 可以暂留旧位；此时增加的是回源，不应改变最终成员结果。对于持续增删的名单，历史新增累积和容量增长可能使假阳性与回源负载上升。设计时按目标容量和误判率选择参数，运行时监控实际回源率、权威查询延迟和更新滞后，不能只观察当前名单成员数。</p>
+<p>重建采用新代次：取得绑定日志位置的一致快照，在备用状态中构建过滤器，接续并追平增量，核验覆盖要求后再发布活动代次。切换时请求固定代次及配套增量视图，旧代次等在途读者结束后回收；新代次切换后继续吸收变更，不能在追平检查与接替消费之间留下缺口。恢复到旧快照时先标为未完整，追平前停用负例放行。验收覆盖新增、删除、删除后重加、日志缺口、旧快照恢复、切换竞争与精确源不可用，重点验证任何负例放行都能说明自己覆盖了什么版本。</p>
+<p><a id="1244-离线去重分桶外排与有界内存"></a></p>
+<h3 id="1344-离线去重分桶外排与有界内存"><a class="header" href="#1344-离线去重分桶外排与有界内存">13.4.4 离线去重：分桶、外排与有界内存</a></h3>
+<p>40 亿条记录乘以 32 字节，ID 原文约 128 GB，尚未包含长度、分隔、对象和哈希容器开销，无法整体放入 8 GB 内存。先冻结输入文件清单、相等规则和规则版本；例如按区分大小写的原始字节相等，空 ID 与非法编码分别约定。若业务需要规范化，必须在分桶和最终比较时使用同一规则，不能任意去空格或改大小写。变长记录要采用可无歧义解析的文件格式，不能默认换行符永远不属于 ID。</p>
+<p>先以稳定哈希对完整 ID 分桶，使相同 ID 必然进入同一个最终桶。哈希碰撞只会让不同 ID 落同桶，桶内继续比较完整字符串即可区分。桶数依据样本中的唯一率、记录长度、容器开销和倾斜估算，并给输入输出缓冲、解析器及运行时留余量；不能把 128 GB 除以 8 GB 后就断言 16 桶足够。分桶写缓冲和并发打开的文件也必须有界，否则在正式去重前就可能耗尽内存或文件句柄。</p>
+<pre><code class="language-text">冻结输入清单、相等规则与分桶版本
+→ 顺序读取并分桶，记录输入范围、桶清单与完整性信息
+→ 逐桶处理：安全预算内用完整 ID 去重；超预算则细分或外部排序
+→ 桶输出写入新的不可变文件，验证后持久提交该桶结果清单
+→ 全部桶提交后发布最终清单，汇总已提交桶的唯一数
+</code></pre>
+<p>正确性依赖三个条件：同一 ID 不跨最终桶；输入覆盖没有缺口或未解释的重复处理；每个桶结果只有一个有效提交。由此前两项得到桶间集合互斥，由第三项得到唯一数可相加。分桶重试可以重写新一代文件，但只能选择一份完整、可验证的代次作为后续输入，不能把旧半成品和新完整文件一起读入后就认为覆盖已经证明。文件完整性摘要用于发现损坏，不代替完整 ID 的业务相等判断。</p>
+<p>当桶内不同键过多时，可以使用更多哈希位继续细分。某个 ID 重复十亿次则不会被更多位分散，其唯一状态其实很小，但原始桶的 I/O 仍然很大；不应仅按文件大小判定 HashSet 必然放不下。处理器可以流式读取并按实际内存增长决定是否转外排，不能尝试一次读入整个桶。超长记录须先校验并隔离，最终清单记录隔离范围；若合同要求覆盖全部合法输入，合法超长记录必须安排专门处理，不能丢弃后仍宣称得到完整去重结果。</p>
+<p>外部排序先在内存预算内生成有序段（runs），再有限路归并；OpenDSA 教材说明了这种分阶段排序及多路归并的基本方法。<a href="#ref-23">[23]</a> 本场景在每个有序段内先去重，归并时比较完整 ID，只输出一次相同值。同一 ID 重复再多，也能在有序扫描中流式折叠。归并路数受每路缓冲、记录上限、堆状态与文件句柄限制，无法一次合并全部段时执行多轮归并。分桶得到的最终文件集合不必全局有序；若交付还要求全局排序，应增加最终归并并重新计算成本。</p>
+<p><a id="1245-磁盘预算阶段提交与故障恢复"></a></p>
+<h3 id="1345-磁盘预算阶段提交与故障恢复"><a class="header" href="#1345-磁盘预算阶段提交与故障恢复">13.4.5 磁盘预算、阶段提交与故障恢复</a></h3>
+<p>1 TB 可用临时磁盘不构成无条件完成保证。128 GB 只是原文估计，还需计算输入是否同盘保留、分桶副本、排序段、归并输出、最终结果以及失败遗留。若各阶段都接近 128 GB，同时保留输入、桶、当前排序段、新归并结果和最终输出，裸数据就可能达到约 640 GB；这是教学预算，不包含格式膨胀、变长尾部和重试余量。归并轮数增加总 I/O，若旧轮次不及时回收还会增加峰值占用。每个阶段开始前评估新增空间，设置水位与可恢复暂停，确认后继产物持久提交且恢复协议不再需要旧文件后才回收；空间不足不能靠先删唯一输入继续执行。</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>阶段</th><th>必须保存的恢复依据</th><th>中断后的接续方式</th></tr>
+</thead>
+<tbody>
+<tr><td>输入分桶</td><td>输入版本、已覆盖范围、分桶规则、完整桶代次</td><td>重做未提交范围或重建整代桶，避免混入半成品</td></tr>
+<tr><td>有序段生成</td><td>桶身份、已完成段及对应输入范围</td><td>复用已验证段，重做未提交段</td></tr>
+<tr><td>多轮归并</td><td>本轮输入清单、输出文件、轮次和比较规则</td><td>采用已提交轮次，未登记文件视为孤儿</td></tr>
+<tr><td>结果发布</td><td>每桶唯一有效结果、数量、完整性与最终清单</td><td>只统计已提交结果，完整后发布最终入口</td></tr>
+</tbody>
+</table>
+</div>
+<p>输出文件写完与结果提交必须分开。先完成文件持久化和内容核验，再以所用存储支持的原子提交方式登记清单；本地文件系统需按实际语义处理文件与目录元数据的持久化，不能把一次写入返回成功等同于断电后仍存在。文件已写但清单未提交时，重启按孤儿处理，可经重新验证后受控接纳或回收，不能直接重复计数。单机用阶段清单恢复；分布式执行还需租约代次与提交端约束，旧 Worker 无权覆盖新一代已提交桶结果。</p>
+<p><a id="1246-完整链路对账与验收"></a></p>
+<h3 id="1346-完整链路对账与验收"><a class="header" href="#1346-完整链路对账与验收">13.4.6 完整链路、对账与验收</a></h3>
+<p>同一用户的一次访问可以同时进入行为日志和风控查询，但两条链路的承诺不同。行为日志接纳合法事件后，按身份口径、业务日期和渠道更新对应 HLL，并按报表水位发布估计值；名单查询固定自己的生效要求，通过完整过滤器与精确集合给出成员结论。后续离线任务冻结输入清单，用同一版相等规则生成完整唯一 ID 集合。风控查询结果不反过来改写已确认的原始行为；若统计口径要求排除名单成员，应明确按事件发生时还是计算时的名单版本过滤，并保留重建所需历史。这是本案例的业务组合推导。</p>
+<p>假设用户甲在两个小时内各访问一次，日 HLL 合并后按一个身份估计；同时，甲被加入名单且更新已确认生效，此后成员查询必须观察该新增，不能使用落后的过滤器负例放行。离线输入含甲的两个访问 ID 时，两个记录落入同一最终桶，完整字符串比较后只输出一次。若离线结果文件已经写完但清单尚未提交就中断，恢复先处理未登记文件，再提交唯一有效结果，不能重复汇总。这个链路分别验证近似基数、精确且及时的成员结论、精确唯一集合，三个结果各有自己的验收依据。</p>
+<p>吞吐由实际磁盘读写、解析、字符串比较和归并轮数共同决定，应测代表性样本再估完成时间。精确验收先用独立的小规模结果核对，覆盖跨文件重复、同桶不同字符串、空 ID、超长记录、热点重复、内存切换和阶段中断。大规模验收同时证明输入覆盖、输出唯一和每条输出有来源；可逐桶对输入做独立排序折叠后与输出流式比较，从而同时检查遗漏与凭空新增。只比较总数无法证明集合相等，HLL 与 Bloom 也不能充当精确证明。所有恢复路径最终应与相同输入一次完成的结果一致。</p>
+<p>本节的评审可以用六个问题收束：为什么小时 UV 不能相加，0.81% 表示什么；Bloom 负例何时可用；删除为什么不能直接清位；字符串哈希为什么不是唯一编号；超大桶与单键重复热点分别怎样处理；文件写完而清单未提交如何恢复。能够逐项回答这些问题，才说明误差、权威事实、资源上界和恢复边界已经同时进入设计。</p>
+<p><a id="125-三个案例的区别与选型检查"></a></p>
+<h2 id="135-三个案例的区别与选型检查"><a class="header" href="#135-三个案例的区别与选型检查">13.5 三个案例的区别与选型检查</a></h2>
+<p><a id="1251-从结果形态比较计算与交付方式"></a></p>
+<h3 id="1351-从结果形态比较计算与交付方式"><a class="header" href="#1351-从结果形态比较计算与交付方式">13.5.1 从结果形态比较计算与交付方式</a></h3>
+<p>三个案例的共同顺序是确定权威事实、固定结果口径、识别历史状态、选择计算方式，再设计查询与恢复。差异集中在需要维护的关系上：销量榜维护对象之间的顺序，广告指标维护贡献与时间窗口的关系，海量行为处理维护基数、成员身份和完整集合的关系。组件可以组合使用，正确性证明必须对应到具体输出。</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>比较维度</th><th>商品销量榜</th><th>广告指标</th><th>海量行为处理</th></tr>
+</thead>
+<tbody>
+<tr><td>主要查询或交付</td><td>Top K、单 SKU 名次</td><td>单广告多窗口画像、跨广告报表</td><td>UV 数字、精确成员结论、唯一 ID 文件</td></tr>
+<tr><td>处理更新</td><td>支付退款重算对象状态，再按版本更新索引</td><td>归因、到期、迟到修订后更新窗口与画像</td><td>HLL 合并；名单增删传播；冻结输入后批量去重</td></tr>
+<tr><td>可否近似</td><td>本案例要求精确排序口径，不以近似结构代替名次</td><td>按指标约定；实际计数与估计字段分开</td><td>UV 可近似，名单与完整离线输出必须精确</td></tr>
+<tr><td>主要资源压力</td><td>大榜排序、写热点和排名查询</td><td>历史状态、检查点、结果广播与冷启动</td><td>HLL 窗口数、精确回源、分桶与排序磁盘 I/O</td></tr>
+<tr><td>删除或撤回</td><td>退款改变曲线，零销量退出榜单但保留版本</td><td>撤回原贡献、修订历史桶、推进删除屏障</td><td>HLL 必要时重建；名单精确删除；离线按输入版本重跑</td></tr>
+<tr><td>恢复证据</td><td>权威流水、曲线、版本与同截点排名</td><td>源位置、检查点、基线与接续日志</td><td>行为明细、名单快照增量、阶段清单与有效文件</td></tr>
+<tr><td>不能互相替代的能力</td><td>排序索引不能证明用户访问去重</td><td>窗口累计不能直接回答精确成员身份</td><td>HLL 和 Bloom 不能输出精确排名或完整唯一集合</td></tr>
+</tbody>
+</table>
+</div>
+<p>选择方案时先判断是否需要跨对象排序。需要精确名次时进入销量榜路线，验证排序规则与索引布局。若核心是对象在多个时间窗口内的指标，则进入广告路线，逐项检查指标能否合并、到期和撤回。若核心是集合规模、成员或完整去重结果，则进入行为处理路线，分别选择近似统计、精确查询和外排算法。一个产品同时具有三种需求时，可以让三条链路共享可靠输入，各自维护自己的计算状态与交付协议。</p>
+<p><a id="1252-演进评审与检查清单"></a></p>
+<h3 id="1352-演进评审与检查清单"><a class="header" href="#1352-演进评审与检查清单">13.5.2 演进、评审与检查清单</a></h3>
+<p>选型应允许停在满足合同的最简单阶段。低频榜单可以使用数据库有序查询和定时快照，高频名次查询再增加 Redis 索引；多窗口与频繁修订可以引入有状态计算，在线共享查询满足延迟时无需每个实例加载全量。行为 UV 接受误差时使用 HLL，精确名单先保证权威读取再评估 Bloom 是否值得，内存不足的完整去重以分桶与外排换取磁盘成本。增加结构的依据应是已验证的查询、容量或恢复瓶颈。</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>检查项</th><th>销量榜应有证据</th><th>广告指标应有证据</th><th>海量行为应有证据</th></tr>
+</thead>
+<tbody>
+<tr><td>结果语义</td><td>同分排序、首次达成、退款与归属日</td><td>身份、归因、窗口边界与计量单位</td><td>UV 误差、名单生效要求、ID 相等规则</td></tr>
+<tr><td>更新与撤回</td><td>重投、迟到退款及旧状态不覆盖新状态</td><td>重复、乱序、到期和归因更正收敛</td><td>重复访问、名单增删重加、离线跨文件重复</td></tr>
+<tr><td>资源边界</td><td>单榜倾斜与热点 SKU 压测</td><td>状态峰值、广播流量与恢复净追赶速度</td><td>安全内存预算、倾斜桶、归并路数与磁盘峰值</td></tr>
+<tr><td>故障恢复</td><td>重建后排名与固定截点重算一致</td><td>检查点与服务基线分别可恢复</td><td>过滤器缺口回源、旧快照追平、阶段提交不重计</td></tr>
+<tr><td>验收与回退</td><td>排序和名次逐项核对，版本切换可撤回</td><td>对齐输入与截止时间，逐键对账后切换</td><td>近似样本评估与精确集合核验分别执行</td></tr>
+</tbody>
+</table>
+</div>
+<p>常见反模式也由此区分：榜单只保存净销量而丢失首次达成历史，广告只保存最终画像而丢失窗口恢复状态，行为处理用 Bloom 正例直接裁决或只比较哈希值输出去重结果。它们的共同问题是用一种更小、更快的投影承担了没有保留的信息。修复时应回到相应权威事实重建，重新确认生效与发布边界，不能只修改对外数字。</p>
+<p>最终评审要求计算结果符合自身的精确或近似合同，实际可见延迟与完成时间满足预算，故障后能在输入与日志保留范围内恢复。上线后保留代表性回放、故障演练和差异对账，并将规则、资源或业务承诺变化作为重新评估 ADR 的触发条件。</p>
+<p><a id="106-参考资料"></a>
+<a id="126-参考资料"></a></p>
+<h2 id="136-参考资料"><a class="header" href="#136-参考资料">13.6 参考资料</a></h2>
+<ol>
+<li><a id="ref-1"></a> Tyler Akidau 等. <a href="https://research.google/pubs/the-dataflow-model-a-practical-approach-to-balancing-correctness-latency-and-cost-in-massive-scale-unbounded-out-of-order-data-processing/">The Dataflow Model: A Practical Approach to Balancing Correctness, Latency, and Cost in Massive-Scale, Unbounded, Out-of-Order Data Processing</a>. Proceedings of the VLDB Endowment, 8, 2015, pp. 1792–1803。本文回读摘要与出版信息，用于无界数据持续修订和三维取舍的理论动机。</li>
+<li><a id="ref-2"></a> Redis. <a href="https://redis.io/docs/latest/commands/zadd/">ZADD</a>. 回读 Elements with the same score 与 double precision 说明，用于 score 精度和同分二进制字典序；本书保守采用 <code>2^53 - 1</code> 作为安全整数上界。</li>
+<li><a id="ref-3"></a> Redis. <a href="https://redis.io/docs/latest/develop/data-types/strings/bitmaps/">Redis bitmaps</a>. 核验日期：2026-12-28；回读位偏移、位操作与计数说明，用于位图的空间边界与签到示例。滚动文档，部署时按实际版本复核。</li>
+<li><a id="ref-4"></a> Philippe Flajolet、Éric Fusy、Olivier Gandouet、Frédéric Meunier. <a href="https://algo.inria.fr/flajolet/Publications/FlFuGaMe07.pdf">HyperLogLog: the analysis of a near-optimal cardinality estimation algorithm</a>. AofA 2007，DMTCS Proceedings AH，pp. 127–146。核验日期：2026-12-28；回读摘要与引言，用于典型相对标准误差公式及其统计含义，不作为单次误差硬上限的保证。</li>
+<li><a id="ref-5"></a> Redis. <a href="https://redis.io/docs/latest/develop/data-types/probabilistic/hyperloglogs/">HyperLogLog</a>. 核验日期：2026-12-28；回读结构概述、标准误差、成员状态说明与 <code>PFMERGE</code> 示例，用于 Redis HLL 的基数估计和并集合并能力；滚动文档，恢复协议与窗口组合为本书推导。</li>
+<li><a id="ref-6"></a> MySQL. <a href="https://dev.mysql.com/doc/refman/8.0/en/descending-indexes.html">MySQL 8.0 Reference Manual, Descending Indexes</a>. 回读混合升序、降序索引说明，用于 MySQL 8.0 降序索引以及 <code>ORDER BY ... DESC</code> 与混合排序的适用边界；具体版本行为需按部署版本复核。</li>
+<li><a id="ref-7"></a> MySQL. <a href="https://dev.mysql.com/doc/refman/8.0/en/order-by-optimization.html">MySQL 8.0 Reference Manual, ORDER BY Optimization</a>. 回读索引与排序、文件排序说明，用于 Top 100 索引扫描和单 SKU 名次查询的成本判断；不把索引优化当作固定吞吐承诺。</li>
+<li><a id="ref-8"></a> Redis. <a href="https://redis.io/docs/latest/commands/zrange/">ZRANGE</a>. 回读 REV、WITHSCORES 与同分顺序说明，用于 Top 100 查询。</li>
+<li><a id="ref-9"></a> Redis. <a href="https://redis.io/docs/latest/commands/zrevrank/">ZREVRANK</a>. 回读返回名次与不存在成员的处理，用于单 SKU 名次查询。</li>
+<li><a id="ref-10"></a> Redis. <a href="https://redis.io/docs/latest/develop/programmability/eval-intro/">Scripting with Lua</a>. 回读脚本原子执行与阻塞语义，用于原子投影脚本的边界；脚本内的 <code>TIME</code>、复制和版本行为需按所选 Redis 版本复核。</li>
+<li><a id="ref-11"></a> Redis. <a href="https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/">Redis cluster specification</a>. 回读 hash tag 与槽映射说明，用于同槽布局；一个 ZSet 只能落在一个槽、整榜不能由 Cluster 自动拆分，是本书据此推导的结论。不据此推导跨槽事务。</li>
+<li><a id="ref-12"></a> Redis. <a href="https://redis.io/docs/latest/commands/expireat/">EXPIREAT</a>. 回读绝对过期时间说明，用于榜项与版本屏障的保留边界。</li>
+<li><a id="ref-13"></a> Apache Spark. <a href="https://spark.apache.org/docs/4.0.1/streaming/apis-on-dataframes-and-datasets.html">Structured Streaming Programming Guide, 4.0.1</a>. 回读输出 sink 表与 foreachBatch 段，用于微批外部写入的保证边界。</li>
+<li><a id="ref-14"></a> Apache Flink. <a href="https://nightlies.apache.org/flink/flink-docs-release-2.2/docs/dev/datastream/operators/windows/">Windows, release-2.2</a>. 回读 Allowed Lateness、Late elements considerations 与 Window Lifecycle，用于迟到触发、状态保留和修订结果；所读页面标示版本 2.2.2。</li>
+<li><a id="ref-15"></a> Apache Flink. <a href="https://nightlies.apache.org/flink/flink-docs-release-2.2/docs/learn-flink/fault_tolerance/">Fault Tolerance, release-2.2</a>. 回读 State Snapshotting 与 Exactly Once Guarantees，用于源位置、算子状态和重放边界；所读页面标示版本 2.2.1。</li>
+<li><a id="ref-16"></a> Uber Engineering. <a href="https://www.uber.com/rs/en/blog/real-time-exactly-once-ad-event-processing/">Real-Time Exactly-Once Ad Event Processing with Apache Flink, Kafka, and Pinot</a>. 2021-09-23。回读 Exactly-Once、Aggregation 与 Attribution，用于去重、记录身份和下游 upsert 协作案例。</li>
+<li><a id="ref-17"></a> Amazon Web Services. <a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html">What is Amazon S3? — Amazon S3 data consistency model</a>. 回读一致性模型，用于对象强读写一致性和单键更新原子性；不据此推导跨对象事务。</li>
+<li><a id="ref-18"></a> Linux kernel documentation. <a href="https://docs.kernel.org/RCU/whatisRCU.html">What is RCU? — Read, Copy, Update</a>. 回读更新和回收示例，用于发布新引用、等待旧读者退出再回收的生命周期原则。</li>
+<li><a id="ref-19"></a> Apache Kafka. <a href="https://kafka.apache.org/41/javadoc/org/apache/kafka/clients/consumer/KafkaConsumer.html">KafkaConsumer, clients 4.1 API</a>. 回读 Consumer position、消费者组、Reading Transactional Messages 与 endOffsets 说明，用于读取位置、提交位置、分区分摊及已提交可见末尾；所读页面标示 clients 4.1.2。</li>
+<li><a id="ref-20"></a> LinkedIn Engineering. <a href="https://www.linkedin.com/blog/engineering/infrastructure/evolution-of-the-venice-ingestion-pipeline">The evolution of the Venice ingestion pipeline</a>. 回读 Hybrid store，用于批量新版本吸收实时更新并追平切换的公开案例。</li>
+<li><a id="ref-21"></a> Zihao Tao 等，Engineering at Meta. <a href="https://engineering.fb.com/2026/12/14/data-infrastructure/from-batch-to-streaming-reusing-a-migration-methodology-at-meta-scale/">From Batch to Streaming: Reusing a Migration Methodology at Meta Scale</a>. 2026-12-14。回读 Migration Lifecycle、Clean Cutover 与持续流水线比较说明，用于影子迁移、写入责任边界及保留回退路径。</li>
+<li><a id="ref-22"></a> Redis. <a href="https://redis.io/docs/latest/develop/data-types/probabilistic/bloom-filter/">Bloom filter</a>. 核验日期：2026-12-28；回读结构概述及正、负例语义，用于概率成员判断的能力边界；滚动文档，名单版本完整性、删除清位风险和生效屏障为本书结合结构性质与场景作出的推导。</li>
+<li><a id="ref-23"></a> OpenDSA. <a href="https://opendsa-server.cs.vt.edu/ODSA/Books/CS3/html/ExternalSort.html">CS3 Data Structures &amp; Algorithms — External Sorting</a>. 核验日期：2026-12-28；回读 External Sorting 与 Multiway Merging，用于内存受限有序段生成和多轮归并；完整 ID 去重、磁盘预算及提交恢复为本书场景推导。</li>
+</ol>
+
+                    </main>
+
+                    <nav class="nav-wrapper" aria-label="Page navigation">
+                        <!-- Mobile navigation buttons -->
+                            <a rel="prev" href="../part01/12-data-flow-complex-read.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                            </a>
+
+                            <a rel="next prefetch" href="../part01/14-high-concurrency-hotspot-governance.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                            </a>
+
+                        <div style="clear: both"></div>
+                    </nav>
+                </div>
+            </div>
+
+            <nav class="nav-wide-wrapper" aria-label="Page navigation">
+                    <a rel="prev" href="../part01/12-data-flow-complex-read.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                    </a>
+
+                    <a rel="next prefetch" href="../part01/14-high-concurrency-hotspot-governance.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                    </a>
+            </nav>
+
+        </div>
+
+        <template id=fa-eye><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M288 32c-80.8 0-145.5 36.8-192.6 80.6C48.6 156 17.3 208 2.5 243.7c-3.3 7.9-3.3 16.7 0 24.6C17.3 304 48.6 356 95.4 399.4C142.5 443.2 207.2 480 288 480s145.5-36.8 192.6-80.6c46.8-43.5 78.1-95.4 93-131.1c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C433.5 68.8 368.8 32 288 32zM432 256c0 79.5-64.5 144-144 144s-144-64.5-144-144s64.5-144 144-144s144 64.5 144 144zM288 192c0 35.3-28.7 64-64 64c-11.5 0-22.3-3-31.6-8.4c-.2 2.8-.4 5.5-.4 8.4c0 53 43 96 96 96s96-43 96-96s-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6z"/></svg></span></template>
+        <template id=fa-eye-slash><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M38.8 5.1C28.4-3.1 13.3-1.2 5.1 9.2S-1.2 34.7 9.2 42.9l592 464c10.4 8.2 25.5 6.3 33.7-4.1s6.3-25.5-4.1-33.7L525.6 386.7c39.6-40.6 66.4-86.1 79.9-118.4c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C465.5 68.8 400.8 32 320 32c-68.2 0-125 26.3-169.3 60.8L38.8 5.1zM223.1 149.5C248.6 126.2 282.7 112 320 112c79.5 0 144 64.5 144 144c0 24.9-6.3 48.3-17.4 68.7L408 294.5c5.2-11.8 8-24.8 8-38.5c0-53-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6c0 10.2-2.4 19.8-6.6 28.3l-90.3-70.8zm223.1 298L373 389.9c-16.4 6.5-34.3 10.1-53 10.1c-79.5 0-144-64.5-144-144c0-6.9 .5-13.6 1.4-20.2L83.1 161.5C60.3 191.2 44 220.8 34.5 243.7c-3.3 7.9-3.3 16.7 0 24.6c14.9 35.7 46.2 87.7 93 131.1C174.5 443.2 239.2 480 320 480c47.8 0 89.9-12.9 126.2-32.5z"/></svg></span></template>
+        <template id=fa-copy><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M502.6 70.63l-61.25-61.25C435.4 3.371 427.2 0 418.7 0H255.1c-35.35 0-64 28.66-64 64l.0195 256C192 355.4 220.7 384 256 384h192c35.2 0 64-28.8 64-64V93.25C512 84.77 508.6 76.63 502.6 70.63zM464 320c0 8.836-7.164 16-16 16H255.1c-8.838 0-16-7.164-16-16L239.1 64.13c0-8.836 7.164-16 16-16h128L384 96c0 17.67 14.33 32 32 32h47.1V320zM272 448c0 8.836-7.164 16-16 16H63.1c-8.838 0-16-7.164-16-16L47.98 192.1c0-8.836 7.164-16 16-16H160V128H63.99c-35.35 0-64 28.65-64 64l.0098 256C.002 483.3 28.66 512 64 512h192c35.2 0 64-28.8 64-64v-32h-47.1L272 448z"/></svg></span></template>
+        <template id=fa-play><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M73 39c-14.8-9.1-33.4-9.4-48.5-.9S0 62.6 0 80V432c0 17.4 9.4 33.4 24.5 41.9s33.7 8.1 48.5-.9L361 297c14.3-8.7 23-24.2 23-41s-8.7-32.2-23-41L73 39z"/></svg></span></template>
+        <template id=fa-clock-rotate-left><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M75 75L41 41C25.9 25.9 0 36.6 0 57.9V168c0 13.3 10.7 24 24 24H134.1c21.4 0 32.1-25.9 17-41l-30.8-30.8C155 85.5 203 64 256 64c106 0 192 86 192 192s-86 192-192 192c-40.8 0-78.6-12.7-109.7-34.4c-14.5-10.1-34.4-6.6-44.6 7.9s-6.6 34.4 7.9 44.6C151.2 495 201.7 512 256 512c141.4 0 256-114.6 256-256S397.4 0 256 0C185.3 0 121.3 28.7 75 75zm181 53c-13.3 0-24 10.7-24 24V256c0 6.4 2.5 12.5 7 17l72 72c9.4 9.4 24.6 9.4 33.9 0s9.4-24.6 0-33.9l-65-65V152c0-13.3-10.7-24-24-24z"/></svg></span></template>
+
+
+
+        <script>
+            window.playground_copyable = true;
+        </script>
+
+
+        <script src="../elasticlunr-ef4e11c1.min.js"></script>
+        <script src="../mark-09e88c2c.min.js"></script>
+        <script src="../searcher-c2a407aa.js"></script>
+
+        <script src="../clipboard-1626706a.min.js"></script>
+        <script src="../highlight-abc7f01d.js"></script>
+        <script src="../book-a0b12cfe.js"></script>
+
+        <!-- Custom JS scripts -->
+        <script src="../mermaid-eefea253.min.js"></script>
+        <script src="../mermaid-init-437ff316.js"></script>
+
+
+
+    </div>
+    </body>
+</html>
