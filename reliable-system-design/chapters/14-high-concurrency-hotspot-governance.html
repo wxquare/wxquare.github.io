@@ -1,0 +1,1416 @@
+<!DOCTYPE HTML>
+<html lang="zh-CN" class="light sidebar-visible" dir="ltr">
+    <head>
+        <!-- Book generated using mdBook -->
+        <meta charset="UTF-8">
+        <title>第 14 章 秒杀系统设计：从网关限流到排队削峰与受控创单 - System Design: Reliable Systems and E-Commerce Architecture</title>
+
+
+        <!-- Custom HTML head -->
+
+        <meta name="description" content="可靠系统设计与电商架构实践；覆盖系统设计方法论、生产可靠性、数据一致性、可靠异步处理、长流程治理与电商核心业务。">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="theme-color" content="#ffffff">
+
+        <link rel="icon" href="../favicon-de23e50b.svg">
+        <link rel="shortcut icon" href="../favicon-8114d1fc.png">
+        <link rel="stylesheet" href="../css/variables-8adf115d.css">
+        <link rel="stylesheet" href="../css/general-2459343d.css">
+        <link rel="stylesheet" href="../css/chrome-ae938929.css">
+        <link rel="stylesheet" href="../css/print-9e4910d8.css" media="print">
+
+        <!-- Fonts -->
+        <link rel="stylesheet" href="../fonts/fonts-9644e21d.css">
+
+        <!-- Highlight.js Stylesheets -->
+        <link rel="stylesheet" id="mdbook-highlight-css" href="../highlight-493f70e1.css">
+        <link rel="stylesheet" id="mdbook-tomorrow-night-css" href="../tomorrow-night-4c0ae647.css">
+        <link rel="stylesheet" id="mdbook-ayu-highlight-css" href="../ayu-highlight-3fdfc3ac.css">
+
+        <!-- Custom theme stylesheets -->
+
+
+        <!-- Provide site root and default themes to javascript -->
+        <script>
+            const path_to_root = "../";
+            const default_light_theme = "light";
+            const default_dark_theme = "navy";
+            window.path_to_searchindex_js = "../searchindex-86671cae.js";
+        </script>
+        <!-- Start loading toc.js asap -->
+        <script src="../toc-7b21ec9d.js"></script>
+    </head>
+    <body>
+    <div id="mdbook-help-container">
+        <div id="mdbook-help-popup">
+            <h2 class="mdbook-help-title">Keyboard shortcuts</h2>
+            <div>
+                <p>Press <kbd>←</kbd> or <kbd>→</kbd> to navigate between chapters</p>
+                <p>Press <kbd>S</kbd> or <kbd>/</kbd> to search in the book</p>
+                <p>Press <kbd>?</kbd> to show this help</p>
+                <p>Press <kbd>Esc</kbd> to hide this help</p>
+            </div>
+        </div>
+    </div>
+    <div id="mdbook-body-container">
+        <!-- Work around some values being stored in localStorage wrapped in quotes -->
+        <script>
+            try {
+                let theme = localStorage.getItem('mdbook-theme');
+                let sidebar = localStorage.getItem('mdbook-sidebar');
+
+                if (theme.startsWith('"') && theme.endsWith('"')) {
+                    localStorage.setItem('mdbook-theme', theme.slice(1, theme.length - 1));
+                }
+
+                if (sidebar.startsWith('"') && sidebar.endsWith('"')) {
+                    localStorage.setItem('mdbook-sidebar', sidebar.slice(1, sidebar.length - 1));
+                }
+            } catch (e) { }
+        </script>
+
+        <!-- Set the theme before any content is loaded, prevents flash -->
+        <script>
+            const default_theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? default_dark_theme : default_light_theme;
+            let theme;
+            try { theme = localStorage.getItem('mdbook-theme'); } catch(e) { }
+            if (theme === null || theme === undefined) { theme = default_theme; }
+            const html = document.documentElement;
+            html.classList.remove('light')
+            html.classList.add(theme);
+            html.classList.add("js");
+        </script>
+
+        <input type="checkbox" id="mdbook-sidebar-toggle-anchor" class="hidden">
+
+        <!-- Hide / unhide sidebar before it is displayed -->
+        <script>
+            let sidebar = null;
+            const sidebar_toggle = document.getElementById("mdbook-sidebar-toggle-anchor");
+            if (document.body.clientWidth >= 1080) {
+                try { sidebar = localStorage.getItem('mdbook-sidebar'); } catch(e) { }
+                sidebar = sidebar || 'visible';
+            } else {
+                sidebar = 'hidden';
+                sidebar_toggle.checked = false;
+            }
+            if (sidebar === 'visible') {
+                sidebar_toggle.checked = true;
+            } else {
+                html.classList.remove('sidebar-visible');
+            }
+        </script>
+
+        <nav id="mdbook-sidebar" class="sidebar" aria-label="Table of contents">
+            <!-- populated by js -->
+            <mdbook-sidebar-scrollbox class="sidebar-scrollbox"></mdbook-sidebar-scrollbox>
+            <noscript>
+                <iframe class="sidebar-iframe-outer" src="../toc.html"></iframe>
+            </noscript>
+            <div id="mdbook-sidebar-resize-handle" class="sidebar-resize-handle">
+                <div class="sidebar-resize-indicator"></div>
+            </div>
+        </nav>
+
+        <div id="mdbook-page-wrapper" class="page-wrapper">
+
+            <div class="page">
+                <div id="mdbook-menu-bar-hover-placeholder"></div>
+                <div id="mdbook-menu-bar" class="menu-bar sticky">
+                    <div class="left-buttons">
+                        <label id="mdbook-sidebar-toggle" class="icon-button" for="mdbook-sidebar-toggle-anchor" title="Toggle Table of Contents" aria-label="Toggle Table of Contents" aria-controls="mdbook-sidebar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M0 96C0 78.3 14.3 64 32 64H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32C14.3 128 0 113.7 0 96zM0 256c0-17.7 14.3-32 32-32H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32c-17.7 0-32-14.3-32-32zM448 416c0 17.7-14.3 32-32 32H32c-17.7 0-32-14.3-32-32s14.3-32 32-32H416c17.7 0 32 14.3 32 32z"/></svg></span>
+                        </label>
+                        <button id="mdbook-theme-toggle" class="icon-button" type="button" title="Change theme" aria-label="Change theme" aria-haspopup="true" aria-expanded="false" aria-controls="mdbook-theme-list">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M371.3 367.1c27.3-3.9 51.9-19.4 67.2-42.9L600.2 74.1c12.6-19.5 9.4-45.3-7.6-61.2S549.7-4.4 531.1 9.6L294.4 187.2c-24 18-38.2 46.1-38.4 76.1L371.3 367.1zm-19.6 25.4l-116-104.4C175.9 290.3 128 339.6 128 400c0 3.9 .2 7.8 .6 11.6c1.8 17.5-10.2 36.4-27.8 36.4H96c-17.7 0-32 14.3-32 32s14.3 32 32 32H240c61.9 0 112-50.1 112-112c0-2.5-.1-5-.2-7.5z"/></svg></span>
+                        </button>
+                        <ul id="mdbook-theme-list" class="theme-popup" aria-label="Themes" role="menu">
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-default_theme">Auto</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-light">Light</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-rust">Rust</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-coal">Coal</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-navy">Navy</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-ayu">Ayu</button></li>
+                        </ul>
+                        <button id="mdbook-search-toggle" class="icon-button" type="button" title="Search (`/`)" aria-label="Toggle Searchbar" aria-expanded="false" aria-keyshortcuts="/ s" aria-controls="mdbook-searchbar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M416 208c0 45.9-14.9 88.3-40 122.7L502.6 457.4c12.5 12.5 12.5 32.8 0 45.3s-32.8 12.5-45.3 0L330.7 376c-34.4 25.2-76.8 40-122.7 40C93.1 416 0 322.9 0 208S93.1 0 208 0S416 93.1 416 208zM208 352c79.5 0 144-64.5 144-144s-64.5-144-144-144S64 128.5 64 208s64.5 144 144 144z"/></svg></span>
+                        </button>
+                    </div>
+
+                    <h1 class="menu-title">System Design: Reliable Systems and E-Commerce Architecture</h1>
+
+                    <div class="right-buttons">
+                        <a href="../print.html" title="Print this book" aria-label="Print this book">
+                            <span class=fa-svg id="print-button"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M128 0C92.7 0 64 28.7 64 64v96h64V64H354.7L384 93.3V160h64V93.3c0-17-6.7-33.3-18.7-45.3L400 18.7C388 6.7 371.7 0 354.7 0H128zM384 352v32 64H128V384 368 352H384zm64 32h32c17.7 0 32-14.3 32-32V256c0-35.3-28.7-64-64-64H64c-35.3 0-64 28.7-64 64v96c0 17.7 14.3 32 32 32H64v64c0 35.3 28.7 64 64 64H384c35.3 0 64-28.7 64-64V384zm-16-88c-13.3 0-24-10.7-24-24s10.7-24 24-24s24 10.7 24 24s-10.7 24-24 24z"/></svg></span>
+                        </a>
+                        <a href="https://github.com/wxquare/wxquare.github.io" title="Git repository" aria-label="Git repository">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 496 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M165.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6zm-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3zm44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9zM244.8 8C106.1 8 0 113.3 0 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C428.2 457.8 496 362.9 496 252 496 113.3 383.5 8 244.8 8zM97.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1zm-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7zm32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1zm-11.4-14.7c-1.6 1-1.6 3.6 0 5.9 1.6 2.3 4.3 3.3 5.6 2.3 1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2z"/></svg></span>
+                        </a>
+
+                    </div>
+                </div>
+
+                <div id="mdbook-search-wrapper" class="hidden">
+                    <form id="mdbook-searchbar-outer" class="searchbar-outer">
+                        <div class="search-wrapper">
+                            <input type="search" id="mdbook-searchbar" name="searchbar" placeholder="Search this book ..." aria-controls="mdbook-searchresults-outer" aria-describedby="searchresults-header">
+                            <div class="spinner-wrapper">
+                                <span class=fa-svg id="fa-spin"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M304 48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zm0 416c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM48 304c26.5 0 48-21.5 48-48s-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48zm464-48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM142.9 437c18.7-18.7 18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zm0-294.2c18.7-18.7 18.7-49.1 0-67.9S93.7 56.2 75 75s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zM369.1 437c18.7 18.7 49.1 18.7 67.9 0s18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9z"/></svg></span>
+                            </div>
+                        </div>
+                    </form>
+                    <div id="mdbook-searchresults-outer" class="searchresults-outer hidden">
+                        <div id="mdbook-searchresults-header" class="searchresults-header"></div>
+                        <ul id="mdbook-searchresults">
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- Apply ARIA attributes after the sidebar and the sidebar toggle button are added to the DOM -->
+                <script>
+                    document.getElementById('mdbook-sidebar-toggle').setAttribute('aria-expanded', sidebar === 'visible');
+                    document.getElementById('mdbook-sidebar').setAttribute('aria-hidden', sidebar !== 'visible');
+                    Array.from(document.querySelectorAll('#mdbook-sidebar a')).forEach(function(link) {
+                        link.setAttribute('tabIndex', sidebar === 'visible' ? 0 : -1);
+                    });
+                </script>
+
+                <div id="mdbook-content" class="content">
+                    <main>
+                        <p><a id="第 -13- 章-秒杀系统设计从网关限流到排队削峰与受控创单"></a></p>
+<h1 id="第-14-章-秒杀系统设计从网关限流到排队削峰与受控创单"><a class="header" href="#第-14-章-秒杀系统设计从网关限流到排队削峰与受控创单">第 14 章 秒杀系统设计：从网关限流到排队削峰与受控创单</a></h1>
+<blockquote>
+<p><strong>本章结论</strong>：先用测量区分入口洪峰、单资源热点和下游饱和，再选择限流、缓存、排队、分桶与隔离。同步链路能满足承诺时保持简单；业务愿意等待且积压可恢复时引入排队；单分区实测饱和后再分散竞争。秒杀案例把这些判断落实到有限资格、可靠交接和受控创单：资格不是库存，排队不是成交，普通交易与故障恢复始终保留容量。</p>
+</blockquote>
+<p>以秒杀系统为贯穿案例，按识别洪峰与热点、约束准入、分散竞争、受控派发和故障恢复的顺序展开，将具体实现与可迁移的治理判断对应起来。以下业务、流量、容量和时限均为教学假设，代码为本章重新组织的协议示例，不代表已上线服务。Redis 语义按官方滚动文档核对，使用的命令不依赖新版扩展；MySQL 示例以 8.4/InnoDB 为语义基线，消息确认以 RabbitMQ 文档为具体参照。资料核验日期为 2026-12-26，文档核验与运行验证分别说明。</p>
+<p><a id="seckill-constraints"></a></p>
+<p><a id="111-设计约束方案选型与核心指标"></a>
+<a id="131-设计约束方案选型与核心指标"></a></p>
+<h2 id="141-设计约束方案选型与核心指标"><a class="header" href="#141-设计约束方案选型与核心指标">14.1 设计约束、方案选型与核心指标</a></h2>
+<p><a id="1111-先确定购买承诺和系统边界"></a>
+<a id="1311-先确定购买承诺和系统边界"></a></p>
+<h3 id="1411-先确定购买承诺和系统边界"><a class="header" href="#1411-先确定购买承诺和系统边界">14.1.1 先确定购买承诺和系统边界</a></h3>
+<p>平台同时运行多个活动，每个活动配置多个 SKU。一次抢购只选择一个 SKU，数量固定为一；同一用户在同一活动同一 SKU 下最多领取一张票。用户可以参加其他活动，也可以购买同活动的其他商品。这里不支持购物车合单、组合套餐或一个请求购买多件，它们会引入资源集合的原子性与拆单问题，应回到通用交易协议讨论。</p>
+<p>热门商品配置十万份排队资格。资格表示允许系统尝试创建一次订单，不保证商品预占成功，也不保证一定享受优惠。默认发完即止，拒绝、取消和未支付均不回补资格；业务也不承诺固定排队等待上界。没有等待目标不等于可以遗忘请求：已可靠受理的票据必须保留查询、恢复和最终解释能力，活动结束只关闭新准入。</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>对象</th><th>权威所有者</th><th>用户可以据此相信什么</th><th>不能据此推断什么</th></tr>
+</thead>
+<tbody>
+<tr><td>排队资格与票据</td><td>秒杀服务</td><td>同一购买意图具有稳定身份</td><td>已经锁定商品库存</td></tr>
+<tr><td>可靠队列受理</td><td>消息系统及秒杀发布协议</td><td>请求有可恢复的处理入口</td><td>订单已经创建</td></tr>
+<tr><td>创单请求与订单</td><td>订单服务</td><td>请求已持久受理或确定拒绝</td><td>支付已经成功</td></tr>
+<tr><td>库存预占</td><td>库存服务</td><td>原预占对应的资源承诺</td><td>营销预算同样成功</td></tr>
+<tr><td>优惠和活动价格</td><td>营销与计价服务</td><td>原报价与权益的适用条件</td><td>任意时间都可复用旧价格</td></tr>
+<tr><td>支付事实</td><td>支付服务及渠道</td><td>原支付尝试的资金结果</td><td>页面倒计时代表渠道终局</td></tr>
+</tbody>
+</table>
+</div>
+<p>秒杀消费者调用订单服务，订单服务决定先预占库存、先锁营销还是并行执行。入口不访问库存私表，也不在消费者里另写一套资源补偿。前一种实现是在明确的服务接口上增加流量治理，后一种实现会形成两个互相竞争的订单编排者，支付超时、取消和重试时尤其容易出现职责断层。</p>
+<p>同一 SKU 可以参加多个活动，但活动资格隔离不代表真实库存复制。活动方必须明确是共享同一库存池，还是由库存服务预先划分互不重叠的供给配额。若产品承诺“拿票必得”，就要在发票前取得相应资源承诺，并重新设计失效和恢复契约。本章选择较弱的排队承诺，以换取入口链路短和独立扩展能力。</p>
+<p><a id="seckill-capacity"></a></p>
+<p><a id="1112-把流量转换成可核对的容量预算"></a>
+<a id="1312-把流量转换成可核对的容量预算"></a></p>
+<h3 id="1412-把流量转换成可核对的容量预算"><a class="header" href="#1412-把流量转换成可核对的容量预算">14.1.2 把流量转换成可核对的容量预算</a></h3>
+<p>下表统一本章数字，后文不再为不同组件另造一套峰值。它们是规划输入，不能替代目标硬件、数据形态和持久化设置下的压测。Google SRE 将过载处理视为服务设计的一部分，并讨论按资源成本削减负载；本场景据此分别限制准入、派发与在途工作，而不是只设置一个入口 QPS。<a href="#ref-1">[1]</a></p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>参数</th><th style="text-align: right">教学取值</th><th>统计范围</th></tr>
+</thead>
+<tbody>
+<tr><td>参与规模</td><td style="text-align: right">五百万用户集中十秒点击</td><td>点击包含重复，不等于唯一票据</td></tr>
+<tr><td>入口峰值</td><td style="text-align: right">每秒一百万次请求</td><td>平台秒杀入口合计</td></tr>
+<tr><td>网关放行</td><td style="text-align: right">每秒十万次抢购请求</td><td>全部活动、SKU 和实例合计</td></tr>
+<tr><td>准入脚本预算</td><td style="text-align: right">每主节点每秒一万次调用</td><td>包括成功、重复和拒绝，重试另计</td></tr>
+<tr><td>热门商品资格</td><td style="text-align: right">十万份</td><td>某活动某 SKU 的独立发行上限</td></tr>
+<tr><td>订单总调用预算</td><td style="text-align: right">每秒五千次</td><td>普通交易与全部秒杀共享</td></tr>
+<tr><td>秒杀创单份额</td><td style="text-align: right">每秒一千次</td><td>全局补充速率，转发重试计入；短窗另受突发量约束</td></tr>
+<tr><td>普通交易与安全预留</td><td style="text-align: right">每秒四千次</td><td>不允许秒杀默认借满</td></tr>
+<tr><td>票据与待发布记录</td><td style="text-align: right">每份分别按 1.5、0.75 KiB</td><td>包括元数据的估计值，需实测</td></tr>
+</tbody>
+</table>
+</div>
+<p>平均到达率约每秒五十万次，仍按峰值一百万保护入口。网关每秒最多放行十万次，因此最繁忙时约九成请求在 Redis 前被拒绝或退避。一次放行最多触发一次准入脚本；若 SDK 自动再试一次，就需要把额外调用算入脚本预算，不能把内部流量放大隐藏在网关统计之外。</p>
+<p>按每主节点每秒一万次的假设预算，理论至少需要十个主节点。本例初选十六个主节点与十六个活跃桶，要求桶实际均匀分布，每节点约每秒六千二百五十次。Redis Cluster 的 Hash Tag 决定相关键是否同槽，并不保证不同 Tag 一定落到不同主节点；因此在本场景中必须校验槽位归属和节点总负载。<a href="#ref-2">[2]</a></p>
+<p>十万张票每票只调用一次订单服务、独享每秒一千次份额时，纯派发至少需要一百秒。这个结果说明秒杀优化的是受理与削峰，不是把交易系统瞬间变成百万 TPS。多活动分享额度、重试和下游降速都会延长派发。积压量除以稳定服务率只能得到工作量估算，不能承诺某张票的精确等待时间。</p>
+<p>十万份票据约占一百四十六点五 MiB，十万条 Stream 记录约占七十三点二 MiB，合计约二百一十九点七 MiB。按两倍规划约四百三十九点四 MiB，但尚未包含配置、消费组、复制缓冲、碎片、结果缓存和其他活动。每个副本还要存一份；留存按累计票据与重投恢复窗口估算，不能只看队列当前未消费条数。</p>
+<p>数据库预算按真实 SQL 次数展开。一张票可能经历插入、领取、重试、续租、回执和结果投影，多次更新不能算成一笔创单。若假设每票插入一次、更新三次，每秒一千张票便对应每秒一千条插入和三千条更新，尚未计重试。能否承载应由联合读写负载验证，不能从某个孤立的主键查询峰值外推。</p>
+<p><a id="1113-用证据定位总量瓶颈与局部热点"></a>
+<a id="1313-用证据定位总量瓶颈与局部热点"></a></p>
+<h3 id="1413-用证据定位总量瓶颈与局部热点"><a class="header" href="#1413-用证据定位总量瓶颈与局部热点">14.1.3 用证据定位总量瓶颈与局部热点</a></h3>
+<p>诊断先区分拒绝发生在哪里，再看哪个资源先耗尽。把入口请求、脚本调用、MQ 受理、创单尝试与订单就绪分别画在同一时间轴上，叠加最热分区、队列年龄和依赖延迟。入口请求下降而创单尝试持续上升，可能是重试放大；总体 CPU 不高而单主节点忙，可能是路由集中。不能从一个全局平均延迟直接推导增加数据库或队列。</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>瓶颈类型</th><th>要观察的证据</th><th>优先治理</th><th>验证有效的变化</th></tr>
+</thead>
+<tbody>
+<tr><td>总量过载</td><td>各实例资源同时接近实测边界，放行率高于可完成速率</td><td>收紧入口与并发、保护普通交易</td><td>有效完成率稳定，拒绝发生在低成本入口</td></tr>
+<tr><td>单 Key 或单槽写热点</td><td>相同总 QPS 下，最热节点脚本耗时与排队明显上升</td><td>缩短脚本，必要时拆分可独立配额</td><td>每节点负载下降，资格仍可解释</td></tr>
+<tr><td>数据库热点行</td><td>锁等待集中于同一 SKU，其他行正常</td><td>在权威域条件更新、按资源串行或划分配额</td><td>锁等待下降，业务不变量保持</td></tr>
+<tr><td>队列分区倾斜</td><td>一部分任务最老年龄增长，其他分区空闲</td><td>调整分区、有限预取与公平调度</td><td>保底份额兑现，最长等待不持续恶化</td></tr>
+<tr><td>热点读与缓存失效</td><td>命中率下降伴随回源骤增，写流量未变</td><td>请求合并、回源预算、分级降级</td><td>源站负载有界，公开内容仍可读</td></tr>
+<tr><td>下游持续饱和</td><td>受理正常但工作流年龄、依赖并发持续上升</td><td>降低派发预算，核对依赖与恢复能力</td><td>已受理工作逐步完成，积压年龄下降</td></tr>
+</tbody>
+</table>
+</div>
+<p>同一症状可能有不同原因。用户等待变长，既可能是队列正常吸收短峰，也可能是服务能力下降或单活动独占份额。用保持总流量、改变热点占比的对照负载区分它们；再核对失败请求是否仍消耗大量连接和 CPU。先找限制有效完成量的环节，避免把拒绝率降低误当作吞吐提升。</p>
+<p>诊断指标按活动类别、资源类型和节点聚合，用受控 Top K 与采样追踪定位具体 SKU。不要把所有用户和票据都设为监控标签。测量应覆盖准入新写、原票复用、拒绝与恢复负载；只有一种路径的峰值，无法解释整条秒杀链路的安全容量。</p>
+<p><a id="seckill-decisions"></a></p>
+<p><a id="1114-候选方案与本章的架构决策"></a>
+<a id="1314-候选方案与本章的架构决策"></a></p>
+<h3 id="1414-候选方案与本章的架构决策"><a class="header" href="#1414-候选方案与本章的架构决策">14.1.4 候选方案与本章的架构决策</a></h3>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>方案</th><th>一致性与恢复</th><th>延迟与吞吐</th><th>成本与复杂度</th><th>适用前提</th></tr>
+</thead>
+<tbody>
+<tr><td>入口限流后直接同步创单</td><td>复用订单协议，受理身份较简单</td><td>并发和连接直接进入订单服务</td><td>组件少，依赖下游同步响应</td><td>准入后流量已在安全范围</td></tr>
+<tr><td>全量点击先写 MQ</td><td>入队可持久，但无效点击也需恢复</td><td>队列可能被重复点击淹没</td><td>留存、去重和查询成本高</td><td>上游已经完成可靠筛选</td></tr>
+<tr><td>数据库登记资格并写 Outbox</td><td>本地事务固定资格与待发事实</td><td>洪峰受到数据库写能力限制</td><td>恢复证据集中，扩容需验证</td><td>资格发行的故障保证优先</td></tr>
+<tr><td>Redis 资格与 Stream，再可靠发布 MQ</td><td>快速层可恢复交接，切主回滚有边界</td><td>热路径短，可按桶分散</td><td>多段交接与暂停恢复较复杂</td><td>接受明确故障边界与排队承诺</td></tr>
+</tbody>
+</table>
+</div>
+<p><strong>ADR：采用 Redis 准入加可靠派发，默认不回补资格。</strong> 背景是无效点击远多于允许处理的请求，题设允许持票等待，订单服务必须保留普通交易容量。决策驱动因素包括入口成本、请求去重、受理可追踪、全局派发预算和团队恢复能力。本章选第四种方案，以固定票据贯穿交接，并把订单成功的判定留在订单域。它是本案例的最终实现，是否需要走到这一步，按下一小节的测量门槛判断。</p>
+<p>在相同维度上，获得的是较低入口延迟、可分散的准入吞吐、较少的数据库无效写入和独立过载保护；牺牲的是单一存储的简单恢复、严格先来先得，以及 Redis 故障模型外的资格发行强保证。采用 MQ 并不能补回在进入 MQ 之前已丢失的状态，增加副本也不等于资格发行在切主后绝不回滚。</p>
+<p>Redis 官方说明默认异步复制，等待副本确认也不会把部署自动变为强一致系统。因此本章接受的风险是快速准入可能在特定故障中回滚；处理方式是暂停相关发行、保存交接证据并核实后恢复，不能宣称任意故障下绝不超发。若业务要求严格不超发，应改用强一致发行或经证明不重叠的配额所有权协议，并重新测量吞吐。<a href="#ref-3">[3]</a></p>
+<p>重新评估条件包括准入节点长期饱和、发布积压无法在保留窗口内消化、未知结果比例超出预期、恢复证据无法闭合，或产品改为拿票保证成交。此时应比较增强资格存储与收紧用户承诺的成本，而不是继续增加没有故障语义的缓存层。默认不回补也是主动取舍：可能少处理部分机会，但减少取消竞态与再发行证明负担。</p>
+<p>派发预算另选择最后一跳集中裁决，适合本例每秒一千次且要求额度可核对的规模。获得统一计量和配置切换边界，牺牲该控制点不可用时的新派发可用性，并增加串行状态成本；暂不采用消费者离线预领令牌。若闸门实测成为瓶颈，先验证批次与非重叠配额协议，再考虑分散执行，不能直接复制全局额度。</p>
+<p><a id="seckill-evolution"></a></p>
+<p><a id="1115-从同步限流到排队分桶与资源隔离"></a>
+<a id="1315-从同步限流到排队分桶与资源隔离"></a></p>
+<h3 id="1415-从同步限流到排队分桶与资源隔离"><a class="header" href="#1415-从同步限流到排队分桶与资源隔离">14.1.5 从同步限流到排队、分桶与资源隔离</a></h3>
+<p>演进先回答现有方案在哪个条件下失效。限流后同步创单可以长期作为终态；排队解决可等待的短时失配；分桶解决可拆分资源上的局部竞争；隔离保护不同流量之间的预算。它们不是每个系统都必须依次购买的组件。读热点可以在同步阶段先做缓存，普通交易保护也应从第一阶段就存在。</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>阶段</th><th>进入或升级的测量证据</th><th>处理方式与新增能力</th><th>代价与无法解决的部分</th><th>验收、停止条件与回退</th></tr>
+</thead>
+<tbody>
+<tr><td>A：限流后同步创单</td><td>限流后的有效请求、在途数和热点行竞争均在实测预算内</td><td>网关快速拒绝、请求幂等、服务端并发保护</td><td>用户同步等待；低于峰值的需求可能被拒绝</td><td>若尾延迟和普通交易达标，停留于此；扩容前先确认下游仍有余量</td></tr>
+<tr><td>B：有限资格与可靠排队</td><td>短峰超过完成速率，但总工作量可留存、可恢复，产品接受异步承诺</td><td>先发有限票据，再按下游预算派发；用户按原票查询</td><td>增加日志交接、结果投影、恢复与等待成本；不提高持续完成能力</td><td>验证最老年龄与排空时间；不可恢复时关闭新发行，已有票据继续处理</td></tr>
+<tr><td>C：资格分桶与节点分散</td><td>排队后单槽仍先饱和，而其他主节点有容量，资格可划分且路由固定</td><td>独立配额桶分散原子裁决与日志写入</td><td>固定桶可能少发，转移与迁移更复杂；不消除权威库存热点</td><td>同负载下验证每节点负载和桶守恒；旧票未终结前不把额度合回重发</td></tr>
+<tr><td>D：按活动隔离与公平派发</td><td>某活动占满预取、连接或重试机会，普通交易或其他 SKU 受影响</td><td>共享硬上限下分配份额、限制预取、独立读写与恢复资源</td><td>空闲资源可能暂时闲置，调度和运营负担增加；共享依赖仍会失速</td><td>测保底兑现、份额回收与故障传播；先减少借用和入口，再调整物理隔离</td></tr>
+</tbody>
+</table>
+</div>
+<p>假设一个较小活动只有三百份资格，预计有效创单每秒两百次，压测证明目标延迟和热点锁等待都可接受，采用 A 即可。即使点击很多，只要低成本入口能筛掉无效请求，也没有引入异步队列的充分理由。这里的数字是演进教学输入，不是同步方案的通用规模上限。</p>
+<p>本章的大活动不同：十万票按每秒一千次至少需要一百秒，产品又允许用户持票查询。若仍强迫全部用户在一个同步请求中等待，连接占用与重试压力会明显改变故障面，因此选择 B 的异步承诺。若产品要求几秒内给出确定成交结果，则应减少发行、分批开放或重新配置下游能力，排队不能替代这个产品决策。</p>
+<p>再看 C：本章假设网关每秒放行十万次脚本调用、单主节点预算一万，单节点不足才讨论分桶。十六个逻辑桶只有实际分布到足够主节点才增加承载；若瓶颈是订单内部同一库存行，资格分桶并不产生十六份库存，仍须由库存域治理。这里把入口资格的并行度与成交资源的并行度分开验证。</p>
+<p>最后看 D：当单个热门活动持续积压，增加消费者若让普通交易延迟恶化，说明问题已经从总吞吐转为预算争用。先在既有全局上限内分配份额、减少预取，只有证据表明共享线程、连接或存储仍传播故障时，再增加物理隔离。实例更多并不是这一阶段的验收目标。</p>
+<p>升级与回退都必须保持原业务身份和受理记录。灰度时以活动或未发行的销售场次为范围，避免同一用户同时进入两套独立资格池；从 B 回到 A 先停止新发异步票，排空或可靠接管旧票，再让新请求走同步入口。切换失败回到暂停状态，不能通过清空队列或重置额度退回旧版本。</p>
+<p>评估演进时使用同一业务完成口径。B 返回排队中的延迟不能直接与 A 返回待支付订单的延迟比较；至少同时报告入口响应、订单就绪、用户等待、拒绝率、恢复时间与成本。若只证明“更早返回已受理”，还不能证明整条业务变快。持续输入长期超过完成速率时，仍须拒绝、缩小承诺或扩展真实瓶颈。</p>
+<p><a id="1116-指标口径与分层保护阈值"></a>
+<a id="1316-指标口径与分层保护阈值"></a></p>
+<h3 id="1416-指标口径与分层保护阈值"><a class="header" href="#1416-指标口径与分层保护阈值">14.1.6 指标口径与分层保护阈值</a></h3>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>指标</th><th>分子、分母或观察对象</th><th>决策用途</th></tr>
+</thead>
+<tbody>
+<tr><td>准入率</td><td>放行抢购请求除以入口请求</td><td>解释入口保护强度</td></tr>
+<tr><td>唯一发票率</td><td>新票据除以脚本调用</td><td>区分真实发行与重复点击</td></tr>
+<tr><td>发布滞留</td><td>已写 Stream 未确认 MQ 的最老年龄</td><td>判断交接是否失速</td></tr>
+<tr><td>派发滞留</td><td>MQ 受理到首次调用的年龄分布</td><td>识别活动间饥饿与积压</td></tr>
+<tr><td>创单调用率</td><td>全部实际 RPC，重试也计数</td><td>核对全局预算</td></tr>
+<tr><td>持久受理率</td><td>持久受理请求除以有效派发请求</td><td>与订单就绪、支付成功分开</td></tr>
+<tr><td>未知结果量</td><td>尚无可信结论的原请求数</td><td>决定恢复资源和告警</td></tr>
+<tr><td>普通交易健康度</td><td>普通交易延迟、拒绝和资源占用</td><td>验证隔离是否真正成立</td></tr>
+</tbody>
+</table>
+</div>
+<p>保护阈值必须由容量实验生成。本章不设通用的毫秒延迟或固定积压告警值；可以先以业务允许的解释时间、日志保留窗口和恢复速度反推阈值，再在演练后收紧。安全性指标与可用性指标分别看：没有重复订单并不说明请求未丢，拒绝率升高也不一定代表系统失控，可能正是保护生效。</p>
+<p>暂停分三层：商品开关只停止该活动 SKU 的新票，活动开关影响活动内全部商品，全局保护才停止全部新准入。派发和查询另有开关，不应随新发票关闭而一并停掉。恢复任务保留专门资源；否则主链路故障后，修复流量会与新请求争抢同一批连接，让积压长期无法收敛。</p>
+<p>限流返回应让客户端知道是否可以退避重试。RFC 6585 定义的限流状态码可表达请求过多，并允许提供重试建议；本场景把它用于容量拒绝，但业务售罄、参数冲突和已存在票据使用各自稳定结果，不能把它们都包装成系统繁忙。<a href="#ref-4">[4]</a></p>
+<p><a id="112-系统架构与核心数据模型"></a>
+<a id="132-系统架构与核心数据模型"></a></p>
+<h2 id="142-系统架构与核心数据模型"><a class="header" href="#142-系统架构与核心数据模型">14.2 系统架构与核心数据模型</a></h2>
+<p><a id="1121-从活动准备到订单结果的协作链路"></a>
+<a id="1321-从活动准备到订单结果的协作链路"></a></p>
+<h3 id="1421-从活动准备到订单结果的协作链路"><a class="header" href="#1421-从活动准备到订单结果的协作链路">14.2.1 从活动准备到订单结果的协作链路</a></h3>
+<p>活动准备阶段先固定商品归属、报价引用、资格总量、用户分桶规则和发行世代。商品与价格是否可售由各自领域给出版本化条件，秒杀配置记录它引用了什么，而不复制商品主数据、库存余额和整套计价规则。活动审批、灰度和回滚沿用第 15 章的配置治理方法；本章只要求上线前的快照可追踪。</p>
+<p>图 12-1：入口只产生有限票据；订单服务持久受理后负责资源编排，结果经公开接口回到秒杀投影。</p>
+<pre class="mermaid">
+flowchart LR
+    U["用户抢购"] --&gt; G["网关：鉴权、防刷、总限流"]
+    G --&gt; A["Redis：资格桶、用户票据、待发布日志"]
+    A --&gt; P["发布器：固定事件、等待确认"]
+    P --&gt; M["可靠 MQ"]
+    M --&gt; D["派发器：公平调度、总速率与并发限制"]
+    D --&gt; T["MySQL：派发身份、租约、回执"]
+    D --&gt; E["最后一跳预算闸门"]
+    E --&gt; O["订单服务：幂等持久受理"]
+    O --&gt; W["订单工作流"]
+    W --&gt; I["库存：预占、确认、释放"]
+    W --&gt; B["营销计价：报价、权益与预算"]
+    W --&gt; F["支付、履约及补偿"]
+    O --&gt; R["结果事件与按原请求查询"]
+    R --&gt; V["秒杀查询投影"]
+    Q["用户按票据查询"] --&gt; V
+    V --&gt; Q
+    H["公开会场与详情读取"] --&gt; C["CDN 与版本化公开缓存"]
+    C -.受限回源.-&gt; K["公开详情源站"]
+</pre>
+
+<p>图中的数据库属于秒杀派发记录，并不代表每次点击都落库。拒绝和无资格请求通常在网关或 Lua 结束；只有已经获得票据并交给消费者的逻辑请求，才登记派发档案。这样主事实存储不需要承受全部入口点击，也不会为从未领票的人制造数百万空记录。</p>
+<p>商品详情的多级缓存、版本屏障、源截止时间继承与热点回源预算，详见<a href="10-product-detail-cache-system.html">第 10 章商品详情缓存系统设计</a>；本章只展开秒杀入口与成交前的容量保护。</p>
+<p>读路径按内容承诺分层。会场静态文件与公开商品介绍使用版本化缓存；资格余额近似展示；用户票据与订单状态走鉴权后的查询投影。展示层不能调用准入脚本，也不根据缓存中的余量决定发票。AWS 的缓存工程资料指出缓存冷启动或不可用可能让依赖流量激增；本场景因此把回源预算与正常命中路径一起设计。<a href="#ref-5">[5]</a></p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>读取对象</th><th>缓存与更新方式</th><th>失效或故障时</th><th>必须保留的边界</th></tr>
+</thead>
+<tbody>
+<tr><td>会场文件、商品图片</td><td>CDN，内容版本与不可变资源名</td><td>复用可接受的旧公开版本</td><td>紧急下架与风险撤销走独立受控开关</td></tr>
+<tr><td>公开详情与活动介绍</td><td>应用热点副本、共享缓存，发布后预热</td><td>同 Key 合并刷新，源站预算不足时降级</td><td>键含商品与活动版本，不能串用不同规则</td></tr>
+<tr><td>余量与热度</td><td>聚合后的短期投影，限制刷新频率</td><td>显示数量暂不可用或定性提示</td><td>不扫所有桶提供每次精确余额，不承诺成交</td></tr>
+<tr><td>用户票据与订单投影</td><td>先鉴权，再查用户隔离的版本投影</td><td>合并原票查证，显示核实中</td><td>不通过公共 CDN 复用个人响应，不据 miss 判失败</td></tr>
+</tbody>
+</table>
+</div>
+<p>RFC 9111 分别规定共享缓存与私人缓存的适用条件。本章据此将个人票据响应排除出公共缓存，并在应用缓存中以认证归属隔离；公开会场的缓存策略不能照搬到用户订单结果。是否允许存储、如何验证及是否允许陈旧响应都应由具体接口明确声明。<a href="#ref-6">[6]</a></p>
+<p>单 Key 刷新合并只消除同进程重复，不代表跨整个集群只回源一次。可在共享层设置有期限的刷新所有权，同时限制源站总并发；所有权过期导致重复刷新时仍受总预算保护。未抢到刷新权的公开读取，在允许的新鲜度内返回旧值；没有可接受旧值则快速返回降级，不能让全部等待者绕过限制直连源站。</p>
+<p>下面是读取协议示意，刷新任务本身也必须有有界队列。新版本被发布或对象被撤销后，旧刷新结果只有通过版本校验才能写回；随机化过期时间可分散批量刷新，但无法单独解决某个爆款的失效洪峰。不存在对象的短期缓存需要大小和留存限制，避免任意随机商品号占满内存。</p>
+<pre><code class="language-text">read_public(key, expected_version):
+    快速读取当前可用的版本化公开副本
+    命中且允许使用：返回，并在刷新预算内按需刷新
+    未命中或过期：加入同 Key 有界刷新组
+    获得刷新权且源站预算允许：读取公开权威接口
+    发布版本仍匹配且未撤销：按版本条件更新缓存
+    未获刷新权或源站预算不足：返回允许的旧值或明确降级
+    个人票据查询使用独立鉴权与投影流程，不进入本函数
+</code></pre>
+<p>假设公开详情每秒十万次读取，命中率为百分之九十九点九，平均回源约每秒一百次；全部缓存变冷时，未保护的回源会趋近十万次。这是本章算例，实际还要计刷新和重试。应直接压测冷缓存、批量失效与共享缓存断连，证明源站上限保持有效，而不是只报告正常命中率。</p>
+<p>秒杀服务到订单服务的接口是本章的稳定接缝。订单服务内部可以使用工作流、事务消息或本地事务加恢复任务，只要持久受理与查询契约保持成立，入口就不应随之改成直接读写下游表。库存预占详见<a href="05-inventory-system-reliable-write-invariants.html">第 5 章</a>，营销与价格承诺详见<a href="19-marketing-pricing-system.html">第 19 章</a>，订单、支付和补偿详见<a href="06-order-system-cross-domain-transaction-orchestration.html">第 6 章</a>。本章的<a href="#seckill-constraints">设计约束、方案选型与核心指标</a>与<a href="#seckill-verification">完整链路、故障恢复与验证</a>分别给出容量判断和验收路径。</p>
+<p><a id="1122-稳定身份参数摘要与世代隔离"></a>
+<a id="1322-稳定身份参数摘要与世代隔离"></a></p>
+<h3 id="1422-稳定身份参数摘要与世代隔离"><a class="header" href="#1422-稳定身份参数摘要与世代隔离">14.2.2 稳定身份、参数摘要与世代隔离</a></h3>
+<p>幂等必须先定义“哪两次调用是同一件事”。本章购买身份是活动、SKU 与用户的组合，服务端从认证上下文取得用户，活动与商品使用规范标识。票据不包含时间戳、消费者编号、桶号或世代；否则一次超时重试或路由迁移就可能生成第二个业务身份。原活动允许再次购买时，应新增销售场次身份，不能偷偷重置原票。</p>
+<pre><code class="language-text">ticket_id = SCQ:&lt;activity_id&gt;:&lt;item_id&gt;:&lt;user_id&gt;
+client_request_id = ticket_id
+admit_event_id = SKQ:&lt;ticket_id&gt;:ADMIT
+bucket_id = 1 + stable_hash(activity_id, item_id, user_id) mod bucket_count
+</code></pre>
+<p>号码由服务端按明确的字段边界与规范十进制构造。使用字符串保存长整数，不能先转浮点再拼接。票据只标识请求，不是访问凭证；查询仍要校验用户归属。订单号由订单服务首次受理时生成并固定，库存预占号由库存服务管理，三者无需相等，但必须能沿公开契约追溯关系。</p>
+<p>AWS 的幂等 API 实践区分请求身份与参数，并在同号异参时返回冲突。本场景据此保存原请求摘要，重复票据只允许恢复同一购买意图；修改 SKU、数量、渠道或报价引用后不能继续借原号执行。摘要是参数一致性检查，不替代身份认证，也不赋予调用方修改原记录的权限。<a href="#ref-7">[7]</a></p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>字段</th><th>是否进入业务身份</th><th>是否固定</th><th>变化规则</th></tr>
+</thead>
+<tbody>
+<tr><td>活动、SKU、用户</td><td>是</td><td>是</td><td>任意一项变化都是另一请求</td></tr>
+<tr><td>数量与渠道</td><td>否，但进入参数摘要</td><td>是</td><td>同号修改直接拒绝</td></tr>
+<tr><td>报价引用与协议版本</td><td>否，但进入参数摘要</td><td>是</td><td>使用原快照，不随重试重新取价</td></tr>
+<tr><td>桶号与发行世代</td><td>否</td><td>每张原票固定</td><td>迁移时保留原归属与新路由映射</td></tr>
+<tr><td>工作节点与租约代次</td><td>否</td><td>否</td><td>用于执行接管，不改变购买身份</td></tr>
+</tbody>
+</table>
+</div>
+<p>发行世代隔离的是一轮资格所有权与路由，不是新增用户购买次数。旧世代有在途票据时启用新世代，需要证明旧写入者已停止，并保留历史票据去重。仅仅把世代加到键名里，然后把额度重新装满，会在业务身份层面重复发行。正常活动期间固定桶数，减少迁移协议的复杂度。</p>
+<p><a id="1123-redis-的三个核心对象"></a>
+<a id="1323-redis-的三个核心对象"></a></p>
+<h3 id="1423-redis-的三个核心对象"><a class="header" href="#1423-redis-的三个核心对象">14.2.3 Redis 的三个核心对象</a></h3>
+<p>以活动四十二、SKU 一万零一、三号桶、第一世代为例，下面三类键共享同一个 Hash Tag。脚本中的同槽限制只覆盖本桶，不把所有商品都塞进同一槽。桶配置由受控发布流程写入，客户端没有初始化、修改资格或选择桶的权限。</p>
+<pre><code class="language-text">sk:bucket:{a42:i10001:b3:e1}
+sk:user:{a42:i10001:b3:e1}:90001
+sk:pending:{a42:i10001:b3:e1}
+</code></pre>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>对象</th><th>类型与粒度</th><th>关键字段</th><th>所承担的事实</th></tr>
+</thead>
+<tbody>
+<tr><td>资格桶</td><td>每活动 SKU 每桶一个 Hash</td><td>配置身份、开关、时间窗、总额、余量、发行数</td><td>本世代桶内发行边界</td></tr>
+<tr><td>用户票据</td><td>每成功领票用户一个 Hash</td><td>原票据、摘要、报价、Stream 位置</td><td>同用户原请求的准入结果</td></tr>
+<tr><td>待发布日志</td><td>每桶一个 Stream</td><td>固定事件身份、票据、原参数、归属</td><td>尚需向 MQ 交接的准入意图</td></tr>
+</tbody>
+</table>
+</div>
+<p>用 Hash 保存票据，是因为重复请求需要拿回原身份与摘要；一个只记录用户是否存在的 Set 无法解释同号异参和原事件位置。用 Stream 保存待发意图，是因为发布器需要离线恢复、未确认记录接管与消费位置，而不是单纯通知当前在线订阅者。Redis Streams 文档提供了日志和消费组的机制，本章将其用于同槽的本地交接。<a href="#ref-8">[8]</a></p>
+<p>默认不回补时，桶保持“初始资格等于剩余资格加累计发行数”，且发行数等于本桶可解释的唯一票据数。重投消息不增加发行数，订单取消也不减少发行数。资格与库存的守恒分别核对；不能拿已支付订单数直接替代票据发行数，因为排队、拒绝和取消都是合法差额。</p>
+<p>票据与日志不设置短期自动过期，活动关闭也不立即删除。清理前要确认发布已完成、派发有接管点、订单结果可查询、迟到消息窗口已结束，并保留业务去重证据。热层可以在归档后卸载，但必须有受控查询回退，不能因删除旧票据又让原用户重新领票。</p>
+<p><a id="1124-mysql-派发档案与结果投影"></a>
+<a id="1324-mysql-派发档案与结果投影"></a></p>
+<h3 id="1424-mysql-派发档案与结果投影"><a class="header" href="#1424-mysql-派发档案与结果投影">14.2.4 MySQL 派发档案与结果投影</a></h3>
+<p>派发档案记录的是“这张票交给订单服务了吗”，而不是订单合同。下面给出单表教学 DDL；生产中可以按票据路由拆分，但同票据必须落在固定分片。状态扫描索引服务于恢复，活动索引服务于有限调度，不支持把整个表当成高频页面查询源。</p>
+<pre><code class="language-sql">CREATE TABLE seckill_dispatch (
+    ticket_id VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    activity_id BIGINT UNSIGNED NOT NULL,
+    item_id BIGINT UNSIGNED NOT NULL,
+    user_id BIGINT UNSIGNED NOT NULL,
+    bucket_id INT UNSIGNED NOT NULL,
+    epoch BIGINT UNSIGNED NOT NULL,
+    request_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    request_payload JSON NOT NULL,
+    dispatch_state VARCHAR(24) NOT NULL,
+    lease_owner VARCHAR(96) NOT NULL DEFAULT '',
+    lease_until DATETIME(6) NULL,
+    lease_generation BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    next_retry_at DATETIME(6) NOT NULL,
+    attempt_count BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    order_id VARCHAR(128) NULL,
+    operation_id VARCHAR(128) NULL,
+    dispatch_receipt JSON NULL,
+    order_state VARCHAR(32) NULL,
+    order_result_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    order_result_digest CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL,
+    order_result_payload JSON NULL,
+    created_at DATETIME(6) NOT NULL,
+    updated_at DATETIME(6) NOT NULL,
+    PRIMARY KEY (ticket_id),
+    UNIQUE KEY uq_purchase (activity_id, item_id, user_id),
+    KEY idx_recover (dispatch_state, next_retry_at, lease_until),
+    KEY idx_activity (activity_id, item_id, dispatch_state, next_retry_at),
+    CONSTRAINT ck_dispatch_state CHECK
+      (dispatch_state IN ('QUEUED', 'DISPATCHING', 'ORDER_ACCEPTED', 'REJECTED'))
+) ENGINE=InnoDB;
+</code></pre>
+<p>首次插入保存完整原请求。重复唯一键不是可以无条件覆盖的理由，应读取原记录，核对业务身份、桶归属与摘要，再恢复它的派发进度。数据库异常与业务冲突分别处理：连接失败可以退避，原号异参必须隔离。不要用忽略所有错误的写法，把截断、非法状态或字段缺失都解释为幂等命中。</p>
+<p>派发状态与业务结果分列。收到受理回执后，派发进入已受理；稍后业务结果可能是待支付、已支付或取消。订单事件可能比原 RPC 回包先到，因此派发回执更新不能顺便把业务结果退回处理中。结果投影依据订单公开版本，不依据消息到达时间，也不根据派发重试次数推断订单失败。</p>
+<p>数据库里的 JSON 保存原参数与回执，关键筛选字段仍独立建模。这样恢复扫描不必遍历 JSON，也避免把所有状态变化都藏在一个扩展字段里。敏感数据只保留必要引用和脱敏信息；客户端请求、内部订单回执与日志的保留期可以不同，但不能提前删除完成去重所需的身份和摘要。</p>
+<p><a id="seckill-recovery-rules"></a></p>
+<p><a id="1125-状态确认点与时间契约"></a>
+<a id="1325-状态确认点与时间契约"></a></p>
+<h3 id="1425-状态确认点与时间契约"><a class="header" href="#1425-状态确认点与时间契约">14.2.5 状态、确认点与时间契约</a></h3>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>状态</th><th>成立证据</th><th>后续动作</th><th>不允许的推断</th></tr>
+</thead>
+<tbody>
+<tr><td>准入待确认</td><td>Lua 已记录票据和 Stream</td><td>发布或核实原消息</td><td>已可靠进入 MQ</td></tr>
+<tr><td>排队中</td><td>MQ 已按部署契约确认，或下游有更强证据</td><td>等待受控派发</td><td>已持有真实库存</td></tr>
+<tr><td>派发中</td><td>原票据有有效执行租约</td><td>调用或查询原创单请求</td><td>超时即可重新领票</td></tr>
+<tr><td>订单已受理</td><td>订单服务持久受理回执</td><td>保存回执、完成派发 ACK</td><td>待支付订单一定已就绪</td></tr>
+<tr><td>确定拒绝</td><td>订单服务保证原请求不会再转为成功</td><td>保存稳定拒绝结果</td><td>临时限流就是最终拒绝</td></tr>
+</tbody>
+</table>
+</div>
+<p>活动时间窗、队列保留期、执行租约和支付截止时间是四种不同的时间。活动结束禁止新领票，已领票仍应被处理；租约到期允许换执行者，不能取消原订单；队列到期必须受恢复协议保护，不能静默丢票；支付期限由订单首次受理时固定，秒杀层既不生成也不延长。</p>
+<p>准入配置还要说明晚派发是否有效。本章采用“原活动版本允许已发行票据继续创单”的契约，报价引用在受理前固定，不能因消费者晚到就自动套新价。若业务要求必须在某时刻前受理订单，该时刻应作为票据合同字段，由订单服务确定拒绝并阻止迟到成功；这将改变发行量和调度预算，不能仅在前端倒计时中增加限制。</p>
+<p>订单查询的未找到只表示当前查询没有获得原记录，不证明在途请求以后不会受理。若要求主动取消排队，订单服务必须提供与首次受理互斥的终结协议，并保留拒绝迟到创建的标记。没有这个契约，本章默认继续查证与派发，不把等待较久当作可回收资格的证明。</p>
+<p><a id="1126-接口分层与数据访问路径"></a>
+<a id="1326-接口分层与数据访问路径"></a></p>
+<h3 id="1426-接口分层与数据访问路径"><a class="header" href="#1426-接口分层与数据访问路径">14.2.6 接口分层与数据访问路径</a></h3>
+<p>对外接口可以分为抢购、票据查询和订单跳转三类，对内接口则包括配置发布、派发与订单结果接收。将它们分开有实际意义：抢购需要资格原子裁决，查询需要低成本投影，运维接口需要更严格的权限和审计。不能为了开发方便让页面查询复用准入 Lua，也不能把管理员初始化桶的接口暴露给普通应用账号。</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>接口</th><th>关键输入</th><th>稳定输出</th><th>写入责任</th></tr>
+</thead>
+<tbody>
+<tr><td>抢购申请</td><td>活动、SKU、认证用户</td><td>原票据与已知阶段</td><td>仅首次成功准入改变资格</td></tr>
+<tr><td>票据查询</td><td>原票据、认证用户</td><td>派发阶段、结果版本、订单引用</td><td>不改变资格，不触发新业务身份</td></tr>
+<tr><td>订单受理</td><td>原请求号与固定购买参数</td><td>原操作号、订单映射或稳定拒绝</td><td>订单服务提交受理事实</td></tr>
+<tr><td>订单查证</td><td>原请求号与服务身份</td><td>当前可信结果与公开版本</td><td>查询不重新执行新意图</td></tr>
+<tr><td>结果事件接收</td><td>来源、票据、版本和内容</td><td>接收确认或待核实记录</td><td>只更新投影和接管证据</td></tr>
+<tr><td>活动控制</td><td>配置版本、操作范围与审计身份</td><td>生效版本与范围</td><td>受控改变新准入与派发策略</td></tr>
+</tbody>
+</table>
+</div>
+<p>抢购响应带原票据并不要求把所有内部字段返给用户。用户只需看到自己的请求标识、当前状态和查询建议；桶号、世代和队列位置可作为内部排障信息。接口可以在多次查询中给出更新的阶段，但原票据与购买参数始终固定，避免用户把一次查询升级成第二次提交。</p>
+<p>结果投影的存储选择取决于读取规模。教学表把派发与业务结果放在一起，便于说明条件更新；生产可以将查询投影独立为缓存或读库，但应保留版本化重建来源。投影写失败时，恢复器从订单公开结果或已保存事件继续构建，不通过读取库存余额推导订单状态。事件收件箱若独立保存，接收确认必须在收件记录持久化后发生。</p>
+<p>跨服务调用的鉴权范围也要独立。消费者只能以秒杀渠道调用受控创单接口，不能任意替用户创建普通订单；结果事件接收器只接受订单服务的可信来源；活动管理员拥有配置发布权，不自动拥有订单状态修改权。请求摘要只能检测参数是否一致，权限校验仍需认证身份、活动归属和接口授权共同完成。</p>
+<p>这些访问边界使领域演进可控。例如库存内部从关系数据库条件更新改成其他执行模型，秒杀层不需要调整派发 SQL；计价系统增加新的价格组件，只要原报价引用和订单核验契约稳定，秒杀入口仍只携带引用。需要修改的是业务承诺发生变化的接口，而不是每次下游实现调整都重新设计整个抢购流程。</p>
+<p><a id="seckill-gateway"></a></p>
+<p><a id="113-网关架构与分层限流"></a>
+<a id="133-网关架构与分层限流"></a></p>
+<h2 id="143-网关架构与分层限流"><a class="header" href="#143-网关架构与分层限流">14.3 网关架构与分层限流</a></h2>
+<p><a id="1131-从域名到业务入口链路与网关职责"></a>
+<a id="1331-从域名到业务入口链路与网关职责"></a></p>
+<h3 id="1431-从域名到业务入口链路与网关职责"><a class="header" href="#1431-从域名到业务入口链路与网关职责">14.3.1 从域名到业务：入口链路与网关职责</a></h3>
+<p>秒杀入口首先面对的是点击与连接，订单服务最终面对的是受控工作。两者之间需要逐层缩小流量，而不是把所有判断都交给一次 Redis 调用。本节沿用本章每秒一百万次入口请求、每秒十万次网关放行的教学预算；域名、部署方式与故障分布均为场景设计，不代表某个产品的默认拓扑。</p>
+<pre><code class="language-text">用户 / 商家 / 支付渠道
+  → DNS 与全局流量调度
+  → CDN / WAF / DDoS 防护
+  → 区域负载均衡
+  → 可用区 A、B、C 的 Nginx / API 网关
+      ├─ 商品查询 → 查询服务与受控回源
+      ├─ 抢购请求 → 资格准入 → 可靠队列 → 受控创单
+      └─ 支付回调 → 独立接收容量 → 可靠持久化 → 幂等处理
+</code></pre>
+<p>这是一条职责示意链，具体部署可以合并入口组件，也可以在不同区域设置多级负载均衡。DNS 调度影响入口选择，缓存和长连接会使流量调整存在滞后，不能据此承诺即时均分。四层入口主要治理连接和网络容量；HTTP 网关可以识别路由，并在认证后获得可信的用户或租户身份。身份认证和授权裁决见<a href="16-security-access-control-resource-isolation.html">第 16 章</a>，本节只使用其可信结果构造限流维度。</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>执行位置</th><th>掌握的信息</th><th>本案例承担的保护</th><th>不能替代的判断</th></tr>
+</thead>
+<tbody>
+<tr><td>边缘防护与负载均衡</td><td>来源、连接、路径及后端健康状态，依产品能力而定</td><td>攻击过滤、连接保护、容量分流</td><td>认证后的租户精确配额</td></tr>
+<tr><td>Nginx / API 网关</td><td>路由、本地负载、认证结果</td><td>入口速率、接口预算、用户保护</td><td>商品是否仍有资格、订单是否已受理</td></tr>
+<tr><td>集中式限流状态</td><td>同一规则的权威窗口和请求身份</td><td>跨网关共享的租户配额</td><td>整条交易链路的业务幂等</td></tr>
+<tr><td>业务服务与消费者</td><td>活动、SKU、资源池及在途任务</td><td>资格上限、回源并发、派发与数据库保护</td><td>上游恶意流量的低成本清洗</td></tr>
+</tbody>
+</table>
+</div>
+<p>Nginx 官方文档将请求限速描述为按指定 Key 执行的漏桶机制，支持突发、延迟或拒绝；共享内存区用于共享本机状态，不能因此推断独立网关实例自动共享全局额度。<a href="#ref-9">[9]</a> Nginx 与业务网关是否分设属于部署选择，公平性规则和全局一致性要求才决定是否需要另一份权威状态。客户端传来的租户头不能直接充当可信身份，代理来源地址也只能接受可信代理的转发信息。</p>
+<p><a id="1132-分层限流平台接口用户与活动商品"></a>
+<a id="1332-分层限流平台接口用户与活动商品"></a></p>
+<h3 id="1432-分层限流平台接口用户与活动商品"><a class="header" href="#1432-分层限流平台接口用户与活动商品">14.3.2 分层限流：平台、接口、用户与活动商品</a></h3>
+<p>同一次抢购会同时占用入口容量、接口容量、个人尝试机会和活动商品处理预算。各层约束可以共同生效，但不能把它们解释成同一种业务额度。网关通过只允许继续尝试，资格脚本成功才形成票据，订单服务持久受理才接管创单责任。</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>规则维度</th><th>保护对象与统计范围</th><th>示例策略</th><th>超限后的行为</th></tr>
+</thead>
+<tbody>
+<tr><td>平台与可用区</td><td>全部入口，以及各区网关资源</td><td>按本地安全容量削减流量</td><td>快速拒绝，保留核心业务份额</td></tr>
+<tr><td>接口类别</td><td>商品查询、抢购、结果查询等各自依赖</td><td>为高成本接口设置独立预算</td><td>返回容量拒绝，避免接口之间挤占</td></tr>
+<tr><td>租户或用户</td><td>可信身份对应的使用份额</td><td>套餐配额或防刷尝试速率</td><td>明确规则范围与等待建议</td></tr>
+<tr><td>活动与 SKU</td><td>热门商品的准入处理能力</td><td>控制脚本调用及后续任务量</td><td>拒绝新尝试，保护其他活动</td></tr>
+<tr><td>服务资源池</td><td>工作线程、连接、回源和在途调用</td><td>设置并发上限与有界等待</td><td>拒绝或背压，停止制造更多积压</td></tr>
+</tbody>
+</table>
+</div>
+<p>一百万个正常用户同时抢同一商品，个人限流可能全部通过，但 SKU 仍然过热；一个用户高频重试，也可能在几乎不产生新票的情况下耗尽判定容量。因此物理调用次数用于容量保护，去重后的逻辑请求用于业务配额，不能只统计成功请求。本章十万次网关放行预算也包括之后被资格脚本拒绝或复用原票的调用。</p>
+<p>多级判定通常采用逐层筛除：先执行廉价本地保护，认证后再访问需要共享状态的规则，最后进入业务准入。各层不必跨系统组成事务。本案例规定容量保护按实际尝试计量，租户配额在其自身判定成功时计量；若后续资格不足，不自动退还该租户额度。若产品承诺只对成功受理计费，需要另设计预留、确认与释放协议，不能靠逐层扣减自然得到。对重复逻辑请求复用配额结果，也不意味着其每次网络调用都能绕过入口容量保护。</p>
+<p><a id="1133-三可用区流量偏斜与容量保护"></a>
+<a id="1333-三可用区流量偏斜与容量保护"></a></p>
+<h3 id="1433-三可用区流量偏斜与容量保护"><a class="header" href="#1433-三可用区流量偏斜与容量保护">14.3.3 三可用区：流量偏斜与容量保护</a></h3>
+<p>本章十万次每秒的放行是全部实例合计预算，不能给每台网关复制一份。下面仅分配这部分放行流量；被入口拒绝的流量仍然消耗网络、连接和网关资源，应另行压测。假设故障前 A、B、C 分别承接五万、三万、两万次每秒的有效流量，并不表示它们具有相同的安全容量。</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>情形</th><th>要验证的容量</th><th>不足时的动作</th></tr>
+</thead>
+<tbody>
+<tr><td>三个可用区正常但流量偏斜</td><td>最忙区网关、认证及下游的实际余量</td><td>调整流量权重，并执行本地保护</td></tr>
+<tr><td>A 故障，B、C 接手</td><td>剩余区在切换偏斜和重试下能否承接目标流量</td><td>优先保留交易与回调，收紧新抢购和非核心查询</td></tr>
+<tr><td>网关扩容或缩容</td><td>所有节点生效预算之和及旧预算的退出时刻</td><td>使用有版本的预算分配，避免额度重复生效</td></tr>
+<tr><td>调度或预算控制面不可用</td><td>当前保守预算的有效期与最坏放行量</td><td>保持受限运行，禁止各节点自行恢复满额</td></tr>
+</tbody>
+</table>
+</div>
+<p>如果要求损失一个可用区后仍承接十万次每秒，剩余两个区平均各五万次只是算术起点，还要覆盖分布不均和共享依赖。DNS 切流、连接重建、客户端重试可能同时发生，故障压测应观测连接建立、认证、限流判定和业务队列，不能只压网关转发吞吐。</p>
+<p>本地保护与全局预算可以组合：控制面分配份额，数据面在份额内快速判定。这里需定义分配更新、预算过期、实例退出和重复发放的边界；份额闲置会损失利用率，允许临时借用则需要协调。Google SRE 强调按过载信号和资源成本削减负载；本案例据此把可用区保护与业务优先级分开，具体预算分配协议属于场景推导。<a href="#ref-1">[1]</a></p>
+<p><a id="1134-算法选型本地限流与全局配额"></a>
+<a id="1334-算法选型本地限流与全局配额"></a></p>
+<h3 id="1434-算法选型本地限流与全局配额"><a class="header" href="#1434-算法选型本地限流与全局配额">14.3.4 算法选型：本地限流与全局配额</a></h3>
+<p>选型先确定需要约束的是平均速率、突发量、任意滚动窗口，还是正在占用资源的任务数，再决定状态放在哪里。算法名称不决定其全局范围，本地令牌桶与共享令牌桶具有不同的协调成本。</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>候选机制</th><th>能表达的约束</th><th>主动接受的边界</th><th>本案例用途</th></tr>
+</thead>
+<tbody>
+<tr><td>固定窗口计数</td><td>对齐时间段内的数量</td><td>窗口交界可产生集中突发</td><td>允许边界偏差的粗粒度保护</td></tr>
+<tr><td>令牌桶</td><td>补充速率与桶容量规定的突发</td><td>不直接等于任意六十秒最多五十次</td><td>网关本地速率保护</td></tr>
+<tr><td>漏桶式处理</td><td>按配置平滑处理或限制突发</td><td>排队会增加等待，队列也必须有界</td><td>入口平滑与快速拒绝</td></tr>
+<tr><td>精确滑动日志</td><td>指定滚动区间内的准入数量</td><td>需要逐条记录与同规则原子判定</td><td>严格租户配额</td></tr>
+<tr><td>时间分桶近似窗口</td><td>较低状态量的滚动计数估算</td><td>桶边界误差需明确，不能宣称精确</td><td>允许误差的流量控制</td></tr>
+<tr><td>并发限制</td><td>同时占用资源的工作量</td><td>不单独限制单位时间的请求总数</td><td>订单调用、连接与回源保护</td></tr>
+</tbody>
+</table>
+</div>
+<p>以本节的 ADR 为例，背景是入口判断量大，同时存在少数要求严格配额的租户规则。决策驱动因素是入口延迟、全局精度、热点隔离和故障时的交易可用性。候选方案包括全部本地判定、全部集中判定及分层组合。选择分层组合：入口本地保护承担大多数快速筛除，严格规则访问共享状态，下游继续执行并发和派发预算。</p>
+<p>在同一组维度上看，该决策获得较低的普通入口判定延迟和较好的本地故障保护，但牺牲严格规则的独立可用性，增加共享状态与预算治理复杂度；不会保证所有维度的全局原子扣额。已接受的风险包括热点规则集中和故障降级时的配额偏差，后者只能用于允许放宽的规则。以最热 Key 延迟、共享状态调用量、拒绝率、普通交易尾延迟和故障期间偏差作为验证指标。若严格规则覆盖绝大多数入口，或故障期间也禁止任何超额，应重新评估集中协调方式及可用性目标。</p>
+<p>令牌桶令容量为 B，每隔 P 毫秒补一个令牌，单次消耗一个。用整数额度 C 表示剩余令牌乘 P：每过一毫秒增加一单位，最高为 B×P；准入扣 P。RFC 3290 附录 A 讨论令牌桶的速率与突发模型；下面将流量单位改为请求，是本章推导。<a href="#ref-10">[10]</a> 示例 B=50、P=1200，即平均每秒约 0.833 次、允许初始突发五十次；它仍可在一个六十秒区间内通过超过五十次。</p>
+<pre><code class="language-lua">-- rsd-rate-limit-example: token-bucket
+-- KEYS[1]: rl:{tenant:class:v1}:bucket
+-- ARGV: capacity, interval_ms (one token per interval)
+-- Return: allowed, status, whole_tokens_left, retry_after_ms
+local function integer(s, low, high)
+  local n = tonumber(s)
+  if not n or n ~= math.floor(n) or n &lt; low or n &gt; high then
+    return nil
+  end
+  return n
+end
+if #KEYS ~= 1 or #ARGV ~= 2 then
+  return {0, 'ERROR_ARGS', 0, 0}
+end
+local capacity = integer(ARGV[1], 1, 10000)
+local period = integer(ARGV[2], 1, 3600000)
+if not capacity or not period then return {0, 'ERROR_ARGS', 0, 0} end
+local typ = redis.call('TYPE', KEYS[1]).ok
+if typ ~= 'none' and typ ~= 'hash' then
+  return {0, 'ERROR_TYPE', 0, 0}
+end
+local tm = redis.call('TIME')
+local wall = tonumber(tm[1]) * 1000 + math.floor(tonumber(tm[2]) / 1000)
+local ceiling = capacity * period
+local credit, last = ceiling, wall
+if typ == 'hash' then
+  local v = redis.call('HMGET', KEYS[1], 'capacity', 'period', 'credit', 'last')
+  if v[1] ~= ARGV[1] or v[2] ~= ARGV[2] then
+    return {0, 'ERROR_CONFIG', 0, 0}
+  end
+  credit = integer(v[3], 0, ceiling)
+  last = integer(v[4], 0, 9007199254740991)
+  if not credit or not last then return {0, 'ERROR_STATE', 0, 0} end
+end
+if last &gt; wall + 60000 then return {0, 'ERROR_CLOCK', 0, 0} end
+local now = math.max(wall, last)
+credit = math.min(ceiling, credit + now - last)
+local allowed, status, retry = 0, 'LIMITED', 0
+if credit &gt;= period then
+  credit = credit - period
+  allowed, status = 1, 'ALLOWED'
+else
+  retry = period - credit + now - wall
+end
+-- Persist even on denial: preserve fractional refill and monotonic time.
+redis.call('HSET', KEYS[1], 'capacity', ARGV[1], 'period', ARGV[2],
+           'credit', string.format('%.0f', credit),
+           'last', string.format('%.0f', now))
+-- Expiry never precedes natural refill to a full bucket.
+redis.call('PEXPIRE', KEYS[1], ceiling - credit + now - wall + 1000)
+return {allowed, status, math.floor(credit / period), retry}
+</code></pre>
+<p>桶首次出现时为满桶，拒绝只补充、不扣令牌；保留不足一个令牌的额度，避免高频拒绝使补充进度丢失。该脚本按物理尝试扣额，不做逻辑去重：调用超时后再试可能再次扣额。它适合入口保护，不能代替业务幂等或直接套用下一节的逻辑请求契约。</p>
+<p><a id="1135-精确限流滚动窗口冻结与请求重试"></a>
+<a id="1335-精确限流滚动窗口冻结与请求重试"></a></p>
+<h3 id="1435-精确限流滚动窗口冻结与请求重试"><a class="header" href="#1435-精确限流滚动窗口冻结与请求重试">14.3.5 精确限流：滚动窗口、冻结与请求重试</a></h3>
+<p>用一个独立的 SaaS 开放平台规则解释精确语义：对每个“租户＋受保护接口类别”，任意连续六十秒最多准入五十个逻辑请求，首次超限冻结五秒。它是租户公平性案例，不替换秒杀的用户资格规则，也不改变前文容量预算。</p>
+<p>权威判定时刻为 t，窗口采用 <code>(t - 60s, t]</code>。服务端统一时间来源，并在同规则内维护不倒退的判定时间；跨节点和故障后的时钟偏差需另行验证，不能让客户端自报时间决定额度。一个逻辑请求必须绑定租户、接口类别、稳定请求 ID 和业务参数摘要；同号异参报冲突，不能复用旧结果。</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>判定顺序</th><th>条件</th><th>原子操作与结果</th></tr>
+</thead>
+<tbody>
+<tr><td>查询已准入身份</td><td>同号、同参数且仍在约定重试期</td><td>返回原准入回执，不新增窗口记录，也不延长其时间</td></tr>
+<tr><td>检查冻结</td><td>新逻辑请求且 t 小于冻结截止时间</td><td>拒绝，不扣额度，不更新截止时间</td></tr>
+<tr><td>清理窗口</td><td>当前不在冻结期</td><td>删除准入时间小于或等于 t 减六十秒的记录</td></tr>
+<tr><td>判断额度</td><td>剩余记录少于五十条</td><td>记录本次准入时间和请求身份，返回准入回执</td></tr>
+<tr><td>触发冻结</td><td>已有五十条且属于新请求</td><td>拒绝并设置截止时间 t 加五秒</td></tr>
+</tbody>
+</table>
+</div>
+<p>例如前五十个请求在零秒至十秒间通过，第十一秒的新请求触发冻结至第十六秒。第十二秒的请求不会把冻结推迟到第十七秒；第十六秒再次尝试时，原五十条仍在窗口内，会触发新一轮冻结。冻结到期不清空历史，等待五秒也不保证取得额度。</p>
+<p>可用有序集合保存窗口中的准入时间，另存冻结截止和准入回执；同一规则的状态使用相同 Hash Tag，落到 Redis Cluster 同槽。槽位共置来自 Redis 集群约束，完整规则和时间语义是本节设计。<a href="#ref-2">[2]</a> 清理、去重、冻结与新增记录必须在同一原子判定中完成。Redis Lua 提供脚本原子执行，但长脚本会阻塞其他工作，应限制单次清理量和状态规模，并在写入前校验类型与参数。<a href="#ref-11">[11]</a> 下面给出可运行的滑动日志脚本。</p>
+<p>三个 Key 分别为 <code>rl:{tenant:class:v1}:window</code>、<code>rl:{tenant:class:v1}:state</code>、<code>rl:{tenant:class:v1}:receipt:&lt;request_id&gt;</code>。受信网关将最后一个 Key 的后缀绑定 ARGV 中的请求 ID，禁止调用方自选 Key。参数依次为窗口、上限、冻结时长、回执保留时长、请求 ID 和参数摘要；题设取 <code>60000, 50, 5000, 300000</code>。回执保留期从首次准入起算，不因重试续期。</p>
+<pre><code class="language-lua">-- rsd-rate-limit-example: sliding-window
+-- KEYS: window_zset, state_hash, receipt_hash (same hash tag)
+-- ARGV: window_ms, limit, freeze_ms, receipt_ms, request_id, digest
+-- Return: allowed, status, remaining_at_admission, retry_after_ms, admitted_at
+local function integer(s, low, high)
+  local n = tonumber(s)
+  if not n or n ~= math.floor(n) or n &lt; low or n &gt; high then
+    return nil
+  end
+  return n
+end
+if #KEYS ~= 3 or #ARGV ~= 6 then return {0, 'ERROR_ARGS', 0, 0, 0} end
+if KEYS[1] == KEYS[2] or KEYS[1] == KEYS[3] or KEYS[2] == KEYS[3] then
+  return {0, 'ERROR_KEYS', 0, 0, 0}
+end
+local window = integer(ARGV[1], 1, 3600000)
+local limit = integer(ARGV[2], 1, 10000)
+local freeze = integer(ARGV[3], 1, 60000)
+local retention = integer(ARGV[4], 1, 86400000)
+local rid, digest = ARGV[5], ARGV[6]
+if not window or not limit or not freeze or not retention
+   or retention &lt; window or #rid == 0 or #rid &gt; 128
+   or #digest == 0 or #digest &gt; 256 then
+  return {0, 'ERROR_ARGS', 0, 0, 0}
+end
+local types = {'zset', 'hash', 'hash'}
+local exists = {}
+for i = 1, 3 do
+  local k = redis.call('TYPE', KEYS[i]).ok
+  if k ~= 'none' and k ~= types[i] then return {0, 'ERROR_TYPE', 0, 0, 0} end
+  exists[i] = k ~= 'none'
+end
+local tm = redis.call('TIME')
+local wall = tonumber(tm[1]) * 1000 + math.floor(tonumber(tm[2]) / 1000)
+local last, blocked = wall, 0
+if exists[2] then
+  local v = redis.call('HMGET', KEYS[2], 'window', 'limit', 'freeze',
+                       'retention', 'last', 'blocked')
+  for i = 1, 4 do
+    if v[i] ~= ARGV[i] then return {0, 'ERROR_CONFIG', 0, 0, 0} end
+  end
+  last = integer(v[5], 0, 9007199254740991)
+  blocked = integer(v[6], 0, 9007199254740991)
+  if not last or not blocked then return {0, 'ERROR_STATE', 0, 0, 0} end
+elseif exists[1] then
+  return {0, 'ERROR_STATE', 0, 0, 0}
+end
+if last &gt; wall + 60000 then return {0, 'ERROR_CLOCK', 0, 0, 0} end
+local now = math.max(wall, last)
+if exists[3] then
+  local r = redis.call('HMGET', KEYS[3], 'rid', 'digest', 'at', 'remaining')
+  if r[1] ~= rid or r[2] ~= digest then return {0, 'CONFLICT', 0, 0, 0} end
+  local at = integer(r[3], 0, 9007199254740991)
+  local remaining = integer(r[4], 0, limit - 1)
+  if not at or not remaining then return {0, 'ERROR_STATE', 0, 0, 0} end
+  return {1, 'REPLAY', remaining, 0, at}
+end
+if now &lt; blocked then return {0, 'FROZEN', 0, blocked - wall, 0} end
+if redis.call('ZCARD', KEYS[1]) &gt; limit then return {0, 'ERROR_STATE', 0, 0, 0} end
+-- The configuration/type checks above precede all writes.
+redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', now - window)
+local count = redis.call('ZCARD', KEYS[1])
+local allowed, status, remaining, retry, admitted = 0, 'FREEZE_STARTED', 0, freeze, 0
+if count &lt; limit then
+  allowed, status, remaining, retry, admitted = 1, 'ALLOWED', limit - count - 1, 0, now
+  blocked = 0
+else
+  blocked = now + freeze
+  retry = blocked - wall
+end
+redis.call('HSET', KEYS[2], 'window', ARGV[1], 'limit', ARGV[2],
+           'freeze', ARGV[3], 'retention', ARGV[4],
+           'last', string.format('%.0f', now),
+           'blocked', string.format('%.0f', blocked))
+redis.call('PEXPIRE', KEYS[2], math.max(window, freeze, retention) + now - wall + 1000)
+if allowed == 1 then
+  redis.call('ZADD', KEYS[1], now, rid)
+  redis.call('PEXPIRE', KEYS[1], window + now - wall + 1000)
+  redis.call('HSET', KEYS[3], 'rid', rid, 'digest', digest,
+             'at', string.format('%.0f', now), 'remaining', remaining)
+  redis.call('PEXPIRE', KEYS[3], retention + now - wall)
+end
+return {allowed, status, remaining, retry, admitted}
+</code></pre>
+<p>两个脚本均以毫秒为契约时间单位，使用 Redis TIME 的秒与微秒换算毫秒，而不接受客户端时间。<a href="#ref-12">[12]</a> 小幅回拨时钳制为上次时间并延长安全 TTL，回拨超过六十秒报错；这不能抵御时钟大幅前跳，精确性限定在权威时间正常且状态未丢失的条件下。规则版本进入 Key，修改参数须受控迁移，不能换版本立即重置存量配额。脚本假设专用键无外部写入且禁止淘汰；原子执行不提供错误回滚或故障切换不丢写保证。</p>
+<p>滑动窗口的准入日志最多保存 limit 条，单次清理成本随过期条目数增长；回执按请求独立保存，内存还受保留期内累计准入量影响。返回值中的 remaining 是原准入时余量，重放不会更新它。ERROR_* 表示参数、类型、配置、状态或时钟异常，应告警并按故障策略处理，不能统一转换成普通超限。</p>
+<p>窗口记录到期后，准入回执仍需覆盖约定的重试期，否则迟到重试会被重新计费；请求 ID 的有效期、过期后的行为和最大长度必须进入 API 契约。回执仅证明原逻辑请求曾通过此规则，业务服务仍按原身份幂等处理，不得把同一回执换成另一笔订单。AWS 的幂等 API 资料支持稳定调用身份与语义等价结果的设计原则，本节将其用于限流回执与业务幂等的职责划分。<a href="#ref-7">[7]</a></p>
+<p>超时不代表未扣额度，应携带原 ID 查询或重试。超限可返回 HTTP 429，并通过 Retry-After 建议等待；建议时间只说明何时值得重试，不预留名额。<a href="#ref-4">[4]</a> 多级限制同时存在时还要说明拒绝来源，客户端执行有上限的退避与抖动。容量估算需区分活跃规则数、窗口内记录数、回执保留数和物理判定量；五十条窗口记录并不代表一个恶意租户每秒只访问五十次。</p>
+<p><a id="1136-热点与故障限流依赖降级及业务隔离"></a>
+<a id="1336-热点与故障限流依赖降级及业务隔离"></a></p>
+<h3 id="1436-热点与故障限流依赖降级及业务隔离"><a class="header" href="#1436-热点与故障限流依赖降级及业务隔离">14.3.6 热点与故障：限流依赖降级及业务隔离</a></h3>
+<p>不同租户可以分散到多个分片，同一严格规则仍需一个权威判定位置。一个租户每秒发送八万次尝试，即使绝大多数被拒绝，也可能压满所在分片；增加分片不能自动拆开这条规则。网关可缓存明确的冻结截止，在有效期内提前拒绝新请求，缓存只能提供拒绝依据，不能凭“可能还有额度”放行。对携带原准入回执的重试应走回执核验路径，避免冻结缓存覆盖原结果语义。</p>
+<p>冻结缓存应根据权威响应的剩余时长保守计算本地有效期，计入网络耗时和时钟误差；到期后用有限并发回源，不能同时释放所有等待请求。实例内请求合并只允许同一逻辑请求共享判定结果，不同 ID 即使属于同一租户，也不能共享一次准入结果。大租户可隔离资源池，同时保留其他租户与恢复任务的预算。</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>业务类别</th><th>限流依赖不可用时的策略</th><th>必须声明的边界</th></tr>
+</thead>
+<tbody>
+<tr><td>普通查询</td><td>保守本地限额、缓存结果或拒绝</td><td>降级不保证跨网关精确租户配额</td></tr>
+<tr><td>新秒杀资格</td><td>权威资格状态不可确认时停止发新票</td><td>不用本地额度伪造资格；原票查询与恢复保留通路</td></tr>
+<tr><td>已受理任务与核心交易</td><td>独立资源池、有限重试和下游容量保护</td><td>是否放宽公平性配额由业务决策，业务不变量继续成立</td></tr>
+<tr><td>支付回调</td><td>独立容量，可靠接收后再异步处理</td><td>未可靠持久化时不虚报成功，按渠道协议请求重试</td></tr>
+</tbody>
+</table>
+</div>
+<p>Redis 默认异步复制，故障切换可能丢失已确认写入，WAIT 也不把复制组自动变为强一致系统。<a href="#ref-3">[3]</a> 因而“故障期间绝不超过五十次”与“不确定时继续本地放行”不能同时承诺。严格配额无法确认时拒绝新逻辑请求；允许业务连续性的规则才切换保守本地预算，并记录降级起止、策略版本和实际放行量。</p>
+<p>恢复时先核实权威状态与降级期间的记录，不把恢复连接等同于恢复完整精度。先小比例回切，检查热点分片延迟、重复请求和普通交易影响，再逐步提高额度；存在历史丢失时必须明确保守等待或核对重建的条件。本节限流状态恢复与后文资格票据对账分别处理，配额恢复不能代替业务事实恢复。</p>
+<p>2026-12-27 使用 Redis 7.0.15 直接提取并运行上述两个 Lua 围栏，通过 29 项行为检查；验证命令见<a href="../appendix/tooling.html#代码样例验证">附录 C 的代码样例验证</a>。运行证据限于单实例的语法与行为，不包含跨可用区故障切换或生产吞吐验证。</p>
+<p><a id="114-资格准入与可靠入队实现"></a>
+<a id="134-资格准入与可靠入队实现"></a></p>
+<h2 id="144-资格准入与可靠入队实现"><a class="header" href="#144-资格准入与可靠入队实现">14.4 资格准入与可靠入队实现</a></h2>
+<p><a id="1141-发布配置固定用户桶与启动检查"></a>
+<a id="1341-发布配置固定用户桶与启动检查"></a></p>
+<h3 id="1441-发布配置固定用户桶与启动检查"><a class="header" href="#1441-发布配置固定用户桶与启动检查">14.4.1 发布配置、固定用户桶与启动检查</a></h3>
+<p>活动上线分成准备、校验、预热和开放四步。准备阶段从商品和计价域取得活动 SKU 及报价引用，确定每桶额度；校验阶段确认各桶额度之和等于商品资格总量，时间窗合法，槽位分散且不存在旧世代发行者；预热阶段建立连接、加载脚本、创建发布消费组；最后才把配置状态切换为开放。任一步失败都不能靠第一位用户请求自动初始化。</p>
+<p>十万资格均匀分到十六桶，每桶六千二百五十。用户在活动 SKU 内固定路由，重复请求总到原桶。某桶耗尽时返回本桶无资格，不扫描其他桶，也不直接宣称全局售罄。固定路由会牺牲一部分分配利用率：用户分布不均时，其他桶可能还有剩余。这是本方案为缩短热路径和保持幂等边界而接受的代价。</p>
+<p>如果运营希望借出空闲桶的资格，需要独立的额度转移协议：冻结转出范围、扣除可转额度、记录转移身份、幂等增加目标额度，再核对全局总额。不能由客户端失败重试自由挑桶，否则一名用户会在多个桶形成票据。转移还必须不改变已经发出的票据归属，恢复时能说明每一份额度从哪里来。</p>
+<p>路由规则本身是活动快照的一部分。哈希算法、字段编码、桶数和槽位映射在发票后固定，不允许不同语言实现各自采用默认哈希。上线前用相同测试向量验证多个 SDK 的路由结果；同一用户在不同应用实例上结果一致，才具备跨实例幂等的前提。实际用户可能高度集中，均匀哈希也不能代替每节点请求率监控。</p>
+<p>准备阶段还应核对 Redis 内存策略、持久化、复制和访问权限。资格键不能在内存压力下被当成普通缓存随意淘汰，应用账号不能删除桶或重置余额。容量不足时优先关闭新发行并告警，而不是让缺失键走初始化逻辑。键丢失是需要查证的故障事实，不是可以从活动总量重新开始的信号。</p>
+<p>防刷在进入 Lua 前完成，但它不承担业务幂等。挑战通过只能说明允许尝试准入，不能说明没有领过票。认证身份由可信网关传递，活动参数由服务端校验；用户提交的金额、渠道或桶号不能直接参与权威判断。脚本仍会重验与资格扣减有关的配置，防止应用缓存落后时以旧规则发票。</p>
+<p><a id="1142-准入-lua-与可解释的原子边界"></a>
+<a id="1342-准入-lua-与可解释的原子边界"></a></p>
+<h3 id="1442-准入-lua-与可解释的原子边界"><a class="header" href="#1442-准入-lua-与可解释的原子边界">14.4.2 准入 Lua 与可解释的原子边界</a></h3>
+<p>Redis 文档说明脚本执行期间不会与其他客户端命令交错，这使同槽校验和扣减可以形成短小的串行裁决。本场景利用它防止正常并发下重复发票；它不提供 Redis、MQ 和订单数据库之间的事务，也不消除故障切换的数据回滚。<a href="#ref-11">[11]</a></p>
+<p>下面脚本展示默认不回补的准入协议。服务层先构造规范票据和参数摘要，脚本对键、配置身份、类型、时间及计数做检查。样例使用 Redis 的时间，秒级活动窗不依赖客户端自报时间。计数和时间字段限制在可精确表示的范围；长业务标识保持字符串，避免数值转换损坏身份。</p>
+<pre><code class="language-lua">-- rsd-seckill-example: admit
+-- KEYS: bucket_hash, user_hash, pending_stream
+-- ARGV: ticket, hash, activity, item, user, bucket, epoch, quote, channel, protocol
+local function kind(k)
+    local t = redis.call('TYPE', k)
+    return type(t) == 'table' and t.ok or t
+end
+local function uint(s)
+    if not s or (s ~= '0' and not string.match(s, '^[1-9]%d*$')) then return nil end
+    local n = tonumber(s)
+    if not n or n &gt; 1000000000000 then return nil end
+    return n
+end
+if #KEYS ~= 3 or #ARGV ~= 10 then return {'ERROR', 'ARGUMENT_COUNT'} end
+for i = 3, 7 do
+    if not string.match(ARGV[i], '^[1-9]%d*$') then return {'ERROR', 'IDENTITY'} end
+end
+-- Bucket identifiers start from 1 and use canonical decimal strings.
+if #ARGV[2] ~= 64 or not string.match(ARGV[2], '^[0-9a-f]+$') then
+    return {'ERROR', 'REQUEST_HASH'}
+end
+if ARGV[8] == '' or ARGV[9] == '' or ARGV[10] ~= '1' then
+    return {'ERROR', 'REQUEST_FIELDS'}
+end
+local ticket = 'SCQ:' .. ARGV[3] .. ':' .. ARGV[4] .. ':' .. ARGV[5]
+if ARGV[1] ~= ticket then return {'ERROR', 'TICKET_ID'} end
+local tag = '{a' .. ARGV[3] .. ':i' .. ARGV[4] .. ':b' .. ARGV[6] .. ':e' .. ARGV[7] .. '}'
+if KEYS[1] ~= 'sk:bucket:' .. tag
+    or KEYS[2] ~= 'sk:user:' .. tag .. ':' .. ARGV[5]
+    or KEYS[3] ~= 'sk:pending:' .. tag then return {'ERROR', 'KEY_IDENTITY'} end
+local bk, uk, sk = kind(KEYS[1]), kind(KEYS[2]), kind(KEYS[3])
+if bk ~= 'hash' or (uk ~= 'none' and uk ~= 'hash')
+    or (sk ~= 'none' and sk ~= 'stream') then return {'ERROR', 'KEY_TYPE'} end
+local b = redis.call('HMGET', KEYS[1], 'activity_id', 'item_id', 'bucket_id', 'epoch',
+    'quote_id', 'channel', 'protocol', 'status', 'open_s', 'close_s',
+    'initial', 'remaining', 'issued')
+local expect = {ARGV[3], ARGV[4], ARGV[6], ARGV[7], ARGV[8], ARGV[9], ARGV[10]}
+for i = 1, 7 do
+    if not b[i] or b[i] ~= expect[i] then return {'ERROR', 'CONFIG_CONFLICT'} end
+end
+local opens, closes = uint(b[9]), uint(b[10])
+local initial, remaining, issued = uint(b[11]), uint(b[12]), uint(b[13])
+if not opens or not closes or opens &gt;= closes or not initial or not remaining
+    or not issued or initial ~= remaining + issued then return {'ERROR', 'BUCKET_CORRUPT'} end
+if uk == 'hash' then
+    local u = redis.call('HMGET', KEYS[2], 'ticket_id', 'request_hash', 'stream_id')
+    if u[1] ~= ticket or u[2] ~= ARGV[2] or not u[3] then
+        return {'ERROR', 'TICKET_CONFLICT'}
+    end
+    return {'EXISTING', ticket, u[3]}
+end
+if b[8] ~= 'OPEN' then return {'RETRY', 'NOT_OPEN'} end
+local now = tonumber(redis.call('TIME')[1])
+if now &lt; opens or now &gt;= closes then return {'REJECTED', 'TIME_WINDOW'} end
+if remaining == 0 then return {'REJECTED', 'BUCKET_EMPTY'} end
+redis.call('HINCRBY', KEYS[1], 'remaining', -1)
+redis.call('HINCRBY', KEYS[1], 'issued', 1)
+local sid = redis.call('XADD', KEYS[3], '*',
+    'event_id', 'SKQ:' .. ticket .. ':ADMIT', 'ticket_id', ticket,
+    'request_hash', ARGV[2], 'activity_id', ARGV[3], 'item_id', ARGV[4],
+    'user_id', ARGV[5], 'bucket_id', ARGV[6], 'epoch', ARGV[7],
+    'quote_id', ARGV[8], 'channel', ARGV[9], 'protocol', ARGV[10])
+redis.call('HSET', KEYS[2], 'ticket_id', ticket, 'request_hash', ARGV[2],
+    'stream_id', sid, 'epoch', ARGV[7], 'quote_id', ARGV[8], 'channel', ARGV[9])
+return {'ADMITTED', ticket, sid}
+</code></pre>
+<p>示例将桶号规范为从一开始，因此三号桶的键写成三而非带前导零的零三；部署时所有生产者、查询器和恢复器必须使用同一种编码。表格里的可读示意与机器键协议不能混用。实际调用还需限制字段长度、固定摘要规范，并验证用户认证，脚本不是所有输入检查的替代品。</p>
+<p>返回新票表示资格和待发意图已在当前执行节点写入，不等于可以对用户承诺可靠排队。返回原票时不再扣资格，并沿原 Stream 位置继续核实发布状态。活动关闭后仍可识别已有原票，关闭新发行不能让重试失去身份；配置损坏或冲突则停止推进，不能用读取到的残缺值拼造一个新票。</p>
+<p>原子执行必须与错误回滚区分。脚本在部分写入后运行失败时，不能假设之前修改已撤销；因此先检查确定性的参数、键类型和计数，再执行最短写入序列。内存不足、运行环境异常或管理操作仍可能留下需核对的中间状态。本章把此类异常视为桶级故障，暂停发行并比较计数、票据和日志，禁止盲目补加资格。</p>
+<p>Redis 事务文档明确讨论执行错误与不回滚的边界；这里据此采用预检查和事后冻结核对，而不把脚本包装成具有关系数据库回滚能力的事务。若应用收到脚本超时但服务端仍在执行，客户端只能按原票据核实，不能通过更换票据消除不确定性。<a href="#ref-13">[13]</a></p>
+<p><a id="1143-stream-发布器与-mq-确认协议"></a>
+<a id="1343-stream-发布器与-mq-确认协议"></a></p>
+<h3 id="1443-stream-发布器与-mq-确认协议"><a class="header" href="#1443-stream-发布器与-mq-确认协议">14.4.3 Stream 发布器与 MQ 确认协议</a></h3>
+<p>发布器通过消费组读取新记录，并保留未确认记录用于恢复。它按日志内容构建固定入队事件，发布时保持事件号、票据和参数完全一致。消息队列可以重新投递同一个逻辑事件，因此事件号不能每次发送新生成；传输尝试号可以变化，但不能成为业务去重依据。</p>
+<pre><code class="language-json">{
+  "event_id": "SKQ:SCQ:42:10001:90001:ADMIT",
+  "ticket_id": "SCQ:42:10001:90001",
+  "activity_id": "42",
+  "item_id": "10001",
+  "user_id": "90001",
+  "bucket_id": "3",
+  "epoch": "1",
+  "quantity": 1,
+  "quote_id": "price42",
+  "channel": "SECKILL",
+  "protocol": "1",
+  "request_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+}
+</code></pre>
+<p>摘要是格式演示值，不是该 JSON 的真实计算结果。服务应先从固定业务字段构造规范请求，再计算摘要；事件包中的派生标识、发送时间或投递次数不参与购买意图。消费者校验协议版本与来源，防止伪造消息绕过网关取得创单机会。校验失败进入可审计隔离，不继续调用订单服务。</p>
+<p>发布确认与消费确认是不同责任。RabbitMQ 文档将生产者确认与消费者 ACK 明确区分：前者说明发布端与消息系统之间的交接，后者说明消费者处理完成。本场景中收到发布确认只能提升排队证据，不能据此显示订单成功。<a href="#ref-14">[14]</a></p>
+<pre><code class="language-text">读取 Stream 原记录，校验票据、配置引用和原参数
+以固定 event_id 发布到受控 exchange 与路由
+等待目标队列接收所需的 publisher confirm，并处理 unroutable 返回
+确认成功：保存可重建的发布证据，再 XACK 原 Stream 消息
+确认失败或超时：保留待发布状态，退避后发送原事件
+应用崩溃：由接管者恢复未确认项，不重新扣资格
+</code></pre>
+<p>本章以持久化的复制队列作为消息承载示例，具体故障保证取决于队列类型、复制、确认和部署。RabbitMQ 的 quorum queue 文档说明其使用复制共识日志，并描述相应安全与可用性边界；本场景要求在声明排队成功前验证选定部署满足的持久确认条件，不把“配置了持久化”当作完整证明。<a href="#ref-15">[15]</a></p>
+<p>发布器还要检查路由失败。某些发布确认只覆盖交换机接受，消息没有进入目标队列时仍可能出现与业务预期不同的结果。应按使用协议启用不可路由通知并关联原发布尝试，只有确认进入受控目标且满足持久条件，才更新可靠排队证据。确认回调与连接重建要按会话管理，不能让旧连接序号误确认新消息。</p>
+<p>用户请求线程不必一直等发布器，但响应语义要保持诚实。若短时间内获得可靠确认，返回排队成功；否则返回原票据和受理核实中，让客户端按原票查询。入口不能因为线程等待超时就创建新票或返还资格。已收到的排队成功即使投影暂时丢失，也应由可靠队列、派发记录等证据恢复。</p>
+<p>发布状态标记可以存于热层以支持查询，但它只是投影，不是唯一交接证据。确认成功后标记写失败，会造成重复发布或暂时保守展示；它不应造成票据遗失。相反，未确认便先写排队成功，然后把 Stream 确认掉，会制造既无消息也无待办的窗口，这种写入顺序不能接受。</p>
+<p><a id="1144-未确认任务接管与日志保留"></a>
+<a id="1344-未确认任务接管与日志保留"></a></p>
+<h3 id="1444-未确认任务接管与日志保留"><a class="header" href="#1444-未确认任务接管与日志保留">14.4.4 未确认任务接管与日志保留</a></h3>
+<p>新消息读取和历史未确认接管是两条循环。只读取消费组的新消息，会让已交给故障发布器的记录永远留在未确认集合。接管器需要按最短空闲时间、游标和有限批次遍历，避免每次从头扫描；接管后仍按原事件发布，不认为换消费者就是新业务。Redis 的自动接管命令提供相应机制，其文档也给出了返回与扫描行为。<a href="#ref-16">[16]</a></p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>崩溃位置</th><th>已有证据</th><th>接管动作</th><th>必须接受的重复</th></tr>
+</thead>
+<tbody>
+<tr><td>读到 Stream 后未发布</td><td>原日志与未确认项</td><td>重新发布原事件</td><td>无额外业务身份</td></tr>
+<tr><td>MQ 已接收但确认丢失</td><td>原日志，队列可能已有消息</td><td>重发原事件</td><td>队列中可能两份</td></tr>
+<tr><td>已确认但标记未写</td><td>可靠消息与原日志</td><td>核实或重发</td><td>同票据重复投递</td></tr>
+<tr><td>标记已写但 Stream 未 ACK</td><td>发布投影与原日志</td><td>核对后 ACK 或重发</td><td>不重复扣资格</td></tr>
+<tr><td>Stream 已 ACK 后进程退出</td><td>MQ 或更强下游接管点</td><td>由下游继续处理</td><td>不依赖原发布进程存活</td></tr>
+</tbody>
+</table>
+</div>
+<p>空闲时间仅表示一段时间没有处理活动，不证明旧发布器已经停止。旧进程恢复后可能继续发送，因此下游必须幂等。接管租约用来减少重复工作，不提供跨系统恰好一次。对于发布本身，允许原事件重复远比错误地认定已完成更容易恢复，前提是消费与创单都坚持原请求身份。</p>
+<p>日志裁剪不能只依据消息年龄。应综合消费组未确认项、已发布水位、故障接管窗口与审计需求，保留能够解释发布缺口的记录。固定长度的近似裁剪可能删除还未完成交接的条目；即使消费组还保留待确认标识，也可能已经没有原消息正文，无法正常恢复。此时必须告警并核对其他证据，不能直接跳过。</p>
+<p>消费组初始化也需要协议。准备阶段从起点创建发布组，让活动开始后写入的全部记录可见。故障中发现组缺失，不能用当前末尾创建来“快速恢复”，否则历史未发记录会被跨过。应先暂停该桶发行，检查已有日志和下游证据，从能覆盖未交接记录的位置恢复，并评估是否造成重复。</p>
+<p>原日志可以在可靠交接后逐步归档，但资格去重证据需要跨越迟到请求窗口。不能把 Stream 已确认理解为票据可删除，也不能因订单已受理就清空所有活动数据。删除是一种不可逆的状态迁移，应记录范围、水位、执行身份和保留策略，并验证归档后的查询路径仍能找到原请求。</p>
+<p><a id="1145-准入异常背压与用户重试"></a>
+<a id="1345-准入异常背压与用户重试"></a></p>
+<h3 id="1445-准入异常背压与用户重试"><a class="header" href="#1445-准入异常背压与用户重试">14.4.5 准入异常、背压与用户重试</a></h3>
+<p>入口结果至少区分新领票、原票复用、桶耗尽、活动未开放、暂时保护和协议冲突。新领票与原票复用都带稳定票据；容量保护建议退避，但不能要求用户更换身份；桶耗尽只说明当前固定归属无资格；冲突说明请求不能沿原票继续，需要核实参数或人工处理，而不是无限自动重试。</p>
+<p>发布速率低于发票速率时，Stream 会增长。默认题设允许十万票排队，但发布故障仍受内存与保留窗口约束。入口应根据最老未发年龄、可用内存和恢复能力收紧新发票，同时优先修复已领票的交接。不能在发布端完全不可用时继续满速发票，只因为资格计数还没到零。</p>
+<p>重试需要分层预算。客户端、网关、应用 SDK、发布器各自重试会相乘，造成真实调用远高于入口请求。服务端应返回明确的原票据与查询建议，客户端复用原请求；内部调用只在有预算时重试，并使用退避与抖动。AWS 的工程资料说明超时、重试和随机退避对避免请求放大的作用，本场景进一步把每次尝试纳入容量计数。<a href="#ref-17">[17]</a></p>
+<p>若脚本返回错误或执行结果未知，先查询原用户票据与桶状态，再决定恢复发布或隔离。不能用“没读到票据”立即证明未发票，因为读取可能来自滞后副本、错误路由或故障后的回滚状态。需要按当前权威节点和完整交接证据判断，路由切换期间尤其要防止新旧世代同时响应。</p>
+<p>用户端同时打开多页不应产生多个轮询器无限刷新。页面可以合并同票据查询，采用退避和状态变更通知，并在已知订单号后跳转订单查询。推送丢失只影响及时性，不影响事实；最终仍可按票据恢复。前端显示的排队人数与预计等待只是投影，不能用于驱动资格释放或订单取消。</p>
+<p>异常处理的目标是保留解释能力。每次资格扣减应该能找到原票据和待发意图，每次可靠交接应该能找到后续接管点，每次失败都应说明是否可重试、用哪个原号以及由谁恢复。只记录一句系统繁忙，会让用户、值班人员和补偿程序对同一未知状态采取不同动作，最终把可恢复故障放大为重复业务。</p>
+<p><a id="1146-脚本部署协议兼容与停机维护"></a>
+<a id="1346-脚本部署协议兼容与停机维护"></a></p>
+<h3 id="1446-脚本部署协议兼容与停机维护"><a class="header" href="#1446-脚本部署协议兼容与停机维护">14.4.6 脚本部署、协议兼容与停机维护</a></h3>
+<p>脚本按固定文本与协议版本发布，缓存缺失后重新加载原版本，不生成新业务身份。Redis 文档说明脚本缓存可能因重启或切换而不存在，客户端需具备重新加载能力。集群重定向、拓扑刷新和脚本加载均限制并发，避免维护期间的连接洪峰。<a href="#ref-11">[11]</a></p>
+<p>升级先让消费者与恢复器兼容新消息，再开放新活动；旧活动保留原协议。新增数据库字段先兼容旧写入，摘要规范变化使用显式版本。发布器从原日志取报价与渠道，未知协议隔离，不用当前配置重写历史意图。原号复用与未知结果统一遵循<a href="#seckill-recovery-rules">状态契约</a>。</p>
+<p>停机先关闭新发行，再完成日志交接；暂停派发前确认有消息或扫描任务接管，保留查询。紧急隔离时记录各阶段水位，恢复后继续处理旧票。独立测试活动核对旧票查询、新票准入和订单受理后才灰度开放，测试身份不得占用生产资格。</p>
+<p>重置桶、删除用户票据和修改原报价均进入受控恢复流程，记录范围、原因与身份。日常账号只开放必要的暂停、限额与差异查询权限，防止普通缓存清理破坏资格证据。</p>
+<p><a id="115-公平调度与异步创单实现"></a>
+<a id="135-公平调度与异步创单实现"></a></p>
+<h2 id="145-公平调度与异步创单实现"><a class="header" href="#145-公平调度与异步创单实现">14.5 公平调度与异步创单实现</a></h2>
+<p><a id="seckill-fairness"></a></p>
+<p><a id="1151-多活动共享预算与公平调度"></a>
+<a id="1351-多活动共享预算与公平调度"></a></p>
+<h3 id="1451-多活动共享预算与公平调度"><a class="header" href="#1451-多活动共享预算与公平调度">14.5.1 多活动共享预算与公平调度</a></h3>
+<p>MQ 隔离洪峰并不自动保护下游。消费者扩容会提高并行调用能力，如果每个实例都配置每秒一千次，就把原本的全局预算复制成多份。正确约束是全部活动、商品、消费者以及内部重试的真实创单调用率之和不超过秒杀份额；普通交易和安全余量由订单服务总量保护再次兜底。</p>
+<p>本章假设秒杀总预算每秒一千次，分配示例如下。份额是可调度的尝试机会，不是保证成功订单数。一个因超时重试的逻辑请求会消耗多次机会，因而可派发的新票数量下降。统计时若只计成功响应，会在故障期间低估负载，恰好在最需要保护系统时加大发送。</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>活动与 SKU</th><th style="text-align: right">示例保底份额</th><th style="text-align: right">示例最大份额</th><th>无其他活跃任务时</th></tr>
+</thead>
+<tbody>
+<tr><td>活动四十二的热门手机</td><td style="text-align: right">每秒五百次</td><td style="text-align: right">每秒八百次</td><td>可受控借用空闲份额</td></tr>
+<tr><td>同活动耳机</td><td style="text-align: right">每秒三百次</td><td style="text-align: right">每秒五百次</td><td>不因热门手机积压而长期饥饿</td></tr>
+<tr><td>活动四十三的手机</td><td style="text-align: right">每秒二百次</td><td style="text-align: right">每秒四百次</td><td>与前一活动共享平台上限</td></tr>
+<tr><td>全部秒杀</td><td style="text-align: right">每秒一千次</td><td style="text-align: right">每秒一千次</td><td>不复制到每个实例</td></tr>
+</tbody>
+</table>
+</div>
+<p>这些份额均为速率配置，短窗口按突发量核对。保底之和恰好等于总预算，是一个便于说明的配置；重试在对应份额内竞争，管理与查询另留资源。可用加权轮转或赤字轮转选择活动，再选择活动内 SKU。工作成本近似相同时按请求数调度，成本差异明显时按资源负担调整权重。</p>
+<p>调度前先检查任务是否可执行，暂停、无任务或尚未到重试时刻的商品不应占住保底。空闲预算可以临时借用，但借用必须可收回，并且不能突破全局上限。保底恢复时，应在有界时间内重新获得机会；只写一个优先级字段而不测量最长饥饿时间，并不能证明公平。</p>
+<p>物理队列可以按活动组或流量等级隔离，不要求每个商品创建一个队列。关键是消费端能够识别活动 SKU，并限制单类任务的预取、内存和在途占用。如果所有消息放在一个巨大 FIFO 队列且消费者预取满热门商品，应用层即使配置其他商品保底，也可能拿不到那些消息，公平策略便没有执行机会。</p>
+<p>本章选择集中式最后一跳预算闸门：消费者提交原创单请求，由闸门在实际转发前统一裁决；不向实例发放可长期保存的离线令牌。调度决定谁先获得尝试机会，闸门决定当前是否允许转发。多副本闸门必须共享可串行提交的预算状态，不能每副本各持有一份全局计数。它只做流量控制与转发，不取得库存或订单编排职责。</p>
+<p>创单预算统计的是闸门放行到订单服务的尝试。闸门前的拒绝不消耗下游创单份额，但入口请求与控制开销另有限额；不能让大量被拒绝的申请拖垮闸门本身。</p>
+<p><a id="1152-速率在途并发与下游反馈"></a>
+<a id="1352-速率在途并发与下游反馈"></a></p>
+<h3 id="1452-速率在途并发与下游反馈"><a class="header" href="#1452-速率在途并发与下游反馈">14.5.2 速率、在途并发与下游反馈</a></h3>
+<p>速率限制回答每秒允许多少次尝试，并发限制回答同一时刻允许多少个未完成调用。即使平均速率合规，大突发也会瞬间耗尽线程、连接和订单工作流队列。令牌桶的桶容量需要按下游可接受突发配置，而不是为了提高图表中的平均吞吐随意放大。速率许可用掉后不因超时退回，否则调用失败越多，越容易重复透支。</p>
+<p>假设演练测得常态调用耗时约一百毫秒，每秒一千次对应约一百个在途调用的数量级；若耗时增加到两秒，持续同速发送会把在途规模推到约两千。这只是稳态工作量估算，不是直接设置并发上限的公式。上限还需考虑尾延迟、连接资源、远端排队与超时后仍继续的工作。</p>
+<p>本地超时只说明调用方不再等待，不证明订单服务已停止执行。消费者释放本地连接槽后，远端工作可能仍在消耗库存和计价资源。因此订单服务必须提供自己的受理并发、内部队列和工作流保护；仅靠客户端信号量不能证明远端在途工作有界。派发端应结合受理队列长度和处理完成速度收紧调用。</p>
+<p>订单服务很快返回持久受理，会让入口 RPC 延迟保持很低，但后台编排可能积压。此时反馈信号应包括待处理工作年龄、库存和营销依赖耗时、恢复任务占用等，不能只观察 HTTP 成功率。吞吐的计量单位必须说清是请求受理、订单就绪还是支付完成，三者不是同一阶段。</p>
+<p>限流响应也要有业务含义。订单服务在持久登记原请求之前返回临时容量拒绝，秒杀层可以退避后用原号重试；如果已持久受理，则返回原操作身份，让调用方查询后续结果。不能把所有非成功状态直接映射为本地确定拒绝，也不能因状态码成功便认定内部工作已完成。</p>
+<p>跨活动的恢复和查询保留独立预算。主派发预算收紧时，未知请求查询不能被完全饿死，否则系统无法区分已成功与未受理。查询也不是免费操作，其数据库和网络资源必须计入平台容量。可以合并同票据查询、批量查证并缓存可信回执，但不能让大批用户刷新穿透到订单服务。</p>
+<p>预算调整需要缓慢恢复机制。依赖出现持续过载信号时可以快速收紧，但恢复后应分阶段提高额度，每次观察后台工作年龄与普通交易延迟；若只按最近一次成功响应立刻恢复满额，系统可能在放开与限流之间反复振荡。配置中记录目标预算、当前生效预算、调整原因和有效时间，使值班人员能够解释这段时间为什么减少派发。</p>
+<p>许可不足只改变下次派发时间，不改变订单结果。预算恢复前核对旧分配和尝试记录，避免恢复本身制造双份额度；查询与恢复走独立预算，不能借创单闸门故障一并关闭。</p>
+<p>集中式实现不启用上述离线份额回退，预算状态不可用时停止新的创单转发。控制器持久保存预算作用域、计划版本、全局速率与突发量、活动 SKU 上限、工作节点份额和分配代次。工作节点分配另含拥有者与有效期，时间以预算权威端为准；本地时钟不能证明旧拥有者已经失效。分配合计不得透支全局额度，活动和节点检查仍须服从全局裁决。</p>
+<p>令牌桶的放行量满足“任意长度时间窗内不超过速率乘以时长再加突发量”的口径。每秒一千次是补充速率，不能同时声称任意一秒绝不超过一千；需要更严格的平滑性时采用更小突发量或间隔调度，并重新验证延迟。预算统计使用闸门放行时刻，网络延迟仍可能使到达聚集，订单端并发与内部队列保护继续存在。</p>
+<pre><code class="language-text">admit_and_forward(ticket, attempt_id, worker, allocation_generation, plan_version):
+    校验调用来源与原参数，记录调用方提交的派发拥有者及代次
+    在预算作用域的可串行事务中：
+        读取当前计划、工作节点分配、活动 SKU 与全局桶状态
+        attempt_id 已存在：返回原尝试记录，不再次转发
+        计划或分配代次不匹配、分配过期：返回 REASSIGN
+        按权威时间计算各桶当前令牌，核对节点、SKU 与全局上限
+        任一不足：返回 DEFER 与下次可尝试时间，不生成转发许可
+        一起扣除各桶一次额度，保存固定 attempt_id 与原票据
+    提交成功后立即在本转发路径发起一次 CreateOrder
+    保存可获得的回执；发送结果未知则记录 UNKNOWN
+    不把可复用令牌返回消费者；不退还已消耗额度
+</code></pre>
+<p>事务只能保证预算状态与尝试登记一起提交，不能与网络发送原子提交。扣额后进程退出可能少发一次，按原票查询后用新的尝试号重新申请；发送后回包丢失也不能靠重试同一尝试号再次免费发送。购买票据保持不变，每一次新的真实转发尝试都重新扣额。过旧的尝试记录仍需保存到重试窗口结束，防止删除后被当成新尝试。</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>预算变更</th><th>控制器与闸门动作</th><th>失败后的安全状态</th></tr>
+</thead>
+<tbody>
+<tr><td>节点扩容</td><td>从现有份额划出新分配，提交新计划后生效</td><td>新节点未取得有效分配前不可转发</td></tr>
+<tr><td>分配转移</td><td>原子撤销旧代次并启用新代次，或先排空旧分配</td><td>旧请求被拒，新节点不会继承旧离线许可</td></tr>
+<tr><td>预算收紧</td><td>新计划降低速率，剩余令牌裁到新上限，不重新装满</td><td>已发出的工作继续核实，新转发减速</td></tr>
+<tr><td>控制器故障</td><td>已提交且有效的计划继续由闸门校验，不接受本地扩额</td><td>分配到期停止新转发</td></tr>
+<tr><td>闸门重启或切换</td><td>恢复已提交桶与尝试记录，隔离旧转发者</td><td>状态不可信则关闭，不以满桶启动</td></tr>
+</tbody>
+</table>
+</div>
+<p>例如两个节点原各有每秒五百次份额，扩容第三节点时改成四百、三百、三百，原五百份额随计划切换失效，不能让三个节点先各用旧额度再等配置传播。闸门对旧计划拒绝后，节点重新取得当前分配。公平保底仍由调度器兑现；这里验证的是份额转移不制造额外总预算。</p>
+<p>计划切换无法撤销已发出的 RPC，也无法单靠代次阻止失联旧闸门继续转发。高可用部署必须在受保护转发入口隔离旧拥有者，保证所有路径都校验当前权威状态；做不到时维持单写入口并接受不可用。本文不把异步复制的 Redis 计数器作为严格全局上限证明。集中点也需压测，单次批量预领令牌会改变保证，不能不经验证直接替换本协议。</p>
+<p><a id="1153-派发登记领取与租约接管"></a>
+<a id="1353-派发登记领取与租约接管"></a></p>
+<h3 id="1453-派发登记领取与租约接管"><a class="header" href="#1453-派发登记领取与租约接管">14.5.3 派发登记、领取与租约接管</a></h3>
+<p>消费者校验消息后先登记派发档案，固定原请求和恢复入口。记录已经存在时核对摘要，终态直接复用原回执；未完成才参与领取。重复消息可以同时到达不同节点，但只有满足状态与租约条件的节点获得执行权。领取事务内不调用订单服务，避免网络等待期间持有数据库锁。</p>
+<p>下面 SQL 是带命名绑定参数的协议片段，事务分支由应用执行，不是可直接粘贴运行的完整脚本。恢复扫描只领取到期且未完成的记录，使用有限批次。MySQL 文档指出跳过锁定行适合队列类竞争，但返回的是不完整视图，不能据此判断全部业务已经处理完毕。<a href="#ref-18">[18]</a></p>
+<pre><code class="language-sql">-- rsd-seckill-example: claim
+START TRANSACTION;
+SELECT ticket_id, lease_generation, request_hash, request_payload
+FROM seckill_dispatch
+WHERE dispatch_state IN ('QUEUED', 'DISPATCHING')
+  AND next_retry_at &lt;= UTC_TIMESTAMP(6)
+  AND (lease_until IS NULL OR lease_until &lt;= UTC_TIMESTAMP(6))
+ORDER BY next_retry_at, ticket_id
+LIMIT 20
+FOR UPDATE SKIP LOCKED;
+-- Application keeps the returned rows and applies this UPDATE per selected row.
+UPDATE seckill_dispatch
+SET dispatch_state = 'DISPATCHING', lease_owner = :worker,
+    lease_generation = lease_generation + 1,
+    lease_until = TIMESTAMPADD(SECOND, :lease_seconds, UTC_TIMESTAMP(6)),
+    updated_at = UTC_TIMESTAMP(6)
+WHERE ticket_id = :ticket_id AND lease_generation = :old_generation
+  AND dispatch_state IN ('QUEUED', 'DISPATCHING')
+  AND (lease_until IS NULL OR lease_until &lt;= UTC_TIMESTAMP(6));
+-- Require one affected row; otherwise roll back the claim.
+COMMIT;
+</code></pre>
+<p>该扫描用于故障接管，不代替前面的活动公平调度。正常 MQ 路径可以按已调度的单票据主键领取，恢复扫描则按活动配额轮换范围，不能让表中最早的一个热门活动长期吞掉恢复预算。所有实例同时扫描同一个大范围还会增加索引和锁竞争，应分区领取并记录扫描水位。</p>
+<p>租约代次在每次接管递增，保存回执与续租都必须匹配票据、拥有者和代次。旧节点即使在暂停后恢复，也不能覆盖新节点的处理结果。租约本身无法阻止已经发出的 RPC，因此订单服务的原请求去重仍是最终防线。这里减少的是重复尝试与旧写入，不是凭租约创造跨服务互斥事务。</p>
+<p>建议先取得调度机会与短期可用的容量，再领取有限任务；真正发起 RPC 前再次验证执行权和速率许可。如果许可等待过久，应让任务退回可恢复状态，而不是占住成千上万条租约等待。预取数量、批次大小和租约时长要联合压测，否则大量消息会从 MQ 积压变成不可见的消费者内存积压。</p>
+<p>租约使用数据库时间判定，避免不同机器时钟偏差直接影响拥有权。续租频率和超时时间属于测量配置，不在本章写死。长调用需要续租时，只续当前代次；更新失败就停止新的外部动作，并让已在途请求通过原号查证。不能为抢回拥有权而把代次改回旧值。</p>
+<p><a id="1154-createorder-契约与消费者主流程"></a>
+<a id="1354-createorder-契约与消费者主流程"></a></p>
+<h3 id="1454-createorder-契约与消费者主流程"><a class="header" href="#1454-createorder-契约与消费者主流程">14.5.4 CreateOrder 契约与消费者主流程</a></h3>
+<p>订单服务至少提供按原请求持久受理与查询能力。持久受理意味着请求参数、原操作身份和继续执行的恢复入口已经提交，进程退出后也不会仅因线程丢失而遗忘。确定拒绝意味着原请求已被稳定终结，未来相同请求不会再迟到变成成功。临时依赖失败或当前查询未找到都不满足这个定义。</p>
+<pre><code class="language-json">{
+  "client_request_id": "SCQ:42:10001:90001",
+  "activity_id": "42",
+  "item_id": "10001",
+  "quantity": 1,
+  "user_id": "90001",
+  "quote_id": "price42",
+  "channel": "SECKILL",
+  "protocol": "1",
+  "request_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+}
+</code></pre>
+<p>这里展示的是接口契约，不能据此断言现有订单服务已经实现。订单侧从可信身份重新校验用户、活动归属、限购、数量与报价，不把队列消息视作绕过业务检查的通行证。它按原请求固定订单号与价格快照，再由持久工作流推进库存和营销；支付期限在订单侧首次确定，重试沿用原值。</p>
+<pre><code class="language-text">on_message(message):
+    校验来源、协议、固定身份与请求摘要
+    插入或读取原派发记录；同号异参隔离
+    若已有持久派发终态，复用回执并确认本条消息
+    取得活动 SKU 调度机会，领取有限任务
+    取得本地并发槽，验证当前租约并生成新的派发尝试号
+    经预算闸门以原 client_request_id 受控转发 CreateOrder
+    若闸门返回 DEFER/REASSIGN，保存等待或刷新分配，结束本次处理并保留原任务
+    若返回可信持久受理或确定拒绝：
+        按租约代次保存派发回执，保留较新业务结果
+        本地提交成功后确认本条 MQ 消息
+    若超时、临时拒绝或连接失败：
+        按原身份登记下次查询或重试时间，不换号、不回补
+        保持消息或持久恢复任务，退避后继续查证
+    本地调用退出时归还并发槽，不归还已消耗速率许可
+</code></pre>
+<p>请求尝试计数最好在调用前以当前租约条件更新，表示允许有些计数对应“已准备发送但未真正到达”。它用于运维和预算审计，不应作为精确业务调用事实。网络层发送遥测与订单受理记录提供另两种观察面；三者差异需要解释，不能用尝试计数直接计算成交率。</p>
+<p>订单已经持久受理时，消费者可以结束派发，不必一直等到用户支付。之后由订单自己的恢复体系保证资源编排，秒杀结果投影通过事件或查询跟进。如果接口同步返回待支付订单，也同样保存原订单与回执；不能要求所有调用都等到同一个业务阶段才算合法，只需明确不同回执的证据强度。</p>
+<p>ACK 前必须先保存本地回执。若先确认消息后写数据库，进程中断会让秒杀查询失去映射且没有消息推动恢复。若数据库已提交而 ACK 丢失，重投读取原记录即可完成确认。经典的幂等接收者模式要求接收方安全处理重复消息；本场景把这个要求具体落实到票据唯一约束和原结果复用。<a href="#ref-19">[19]</a></p>
+<p>如果业务选择“派发档案落库后立即 ACK”，也可以成立，但必须把任务所有权正式交给独立且可靠的数据库扫描器，并验证其停机恢复与留存。本章默认收到订单持久回执并保存后再 ACK，较容易解释正常链路。两种模式不能临时混用，否则排查时无法判断某条已确认消息由谁继续处理。</p>
+<p><a id="1155-回执落库旧节点隔离与结果版本"></a>
+<a id="1355-回执落库旧节点隔离与结果版本"></a></p>
+<h3 id="1455-回执落库旧节点隔离与结果版本"><a class="header" href="#1455-回执落库旧节点隔离与结果版本">14.5.5 回执落库、旧节点隔离与结果版本</a></h3>
+<p>下面片段只更新派发回执，不覆盖订单业务结果字段。持久受理对应已受理，稳定业务拒绝对应确定拒绝；具体回执需要先核对原身份、参数和服务来源。应用在事务提交成功且确认更新有效后，才执行消息确认。没有命中一行时重新读取原记录，不能强行覆盖。</p>
+<pre><code class="language-sql">-- rsd-seckill-example: dispatch-receipt
+UPDATE seckill_dispatch
+SET dispatch_state = :durable_dispatch_state,
+    order_id = COALESCE(order_id, :order_id),
+    operation_id = COALESCE(operation_id, :operation_id),
+    dispatch_receipt = CAST(:receipt_json AS JSON),
+    lease_owner = '', lease_until = NULL,
+    updated_at = UTC_TIMESTAMP(6)
+WHERE ticket_id = :ticket_id AND request_hash = :request_hash
+  AND dispatch_state = 'DISPATCHING'
+  AND lease_owner = :worker AND lease_generation = :generation
+  AND lease_until &gt; UTC_TIMESTAMP(6)
+  AND (:order_id IS NULL OR order_id IS NULL OR order_id = :order_id)
+  AND (:operation_id IS NULL OR operation_id IS NULL OR operation_id = :operation_id);
+</code></pre>
+<p>若回执只提供操作号，订单号可以稍后由结果事件补充；更新条件应按实际有值字段构造，不能把缺失字段的空字符串当成权威身份。示例的绑定参数允许为空，接入时必须明确空值比较分支。映射冲突需要隔离：同票据出现两个不同订单号不是可以靠取最新值修复的普通投影延迟。</p>
+<p>结果事件可能先于受理回包到达。投影接收器按票据定位已登记的派发记录，验证订单归属、结果版本和摘要，保存较新业务结果。后来的派发回包只完成派发确认，不把已支付改成处理中。事件缺少本地档案时先进入待核实收件记录，按原票据恢复映射后再应用，不能丢弃，也不能据此自造新资格。</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>版本关系</th><th>处理</th><th>业务解释</th></tr>
+</thead>
+<tbody>
+<tr><td>新版本高于已知版本</td><td>校验允许状态与归属后更新</td><td>新事实推进</td></tr>
+<tr><td>版本相同且内容相同</td><td>视为幂等重放</td><td>不重复副作用</td></tr>
+<tr><td>版本相同但内容不同</td><td>隔离并向订单服务核实</td><td>契约冲突或数据损坏</td></tr>
+<tr><td>版本低于已知版本</td><td>保留审计，忽略覆盖</td><td>旧事件迟到</td></tr>
+<tr><td>两个互斥最终结论</td><td>暂停自动处理并核实</td><td>不能仅凭版本号掩盖冲突</td></tr>
+</tbody>
+</table>
+</div>
+<p>用于比较的业务版本由订单服务定义，不能拿消息偏移、消费者租约代次或数据库更新时间替代。较高版本也不意味着允许任何迁移，例如已经形成可信支付结论后收到内容矛盾的拒绝结果，仍须由权威域解释。版本是排序线索，合法状态与业务不变量才决定能否接受。</p>
+<p><a id="1156-重试编排死信与可恢复接管"></a>
+<a id="1356-重试编排死信与可恢复接管"></a></p>
+<h3 id="1456-重试编排死信与可恢复接管"><a class="header" href="#1456-重试编排死信与可恢复接管">14.5.6 重试编排、死信与可恢复接管</a></h3>
+<p>派发恢复遵循<a href="#seckill-recovery-rules">状态契约</a>：已受理转结果查询，发送未知按原号查证，临时容量拒绝延后。主动终止需要订单侧与首次受理互斥的取消协议，其实现见第 6 章；本层不读库存私表替代订单裁决。</p>
+<p>达到自动重试次数或年龄阈值时，转交专门恢复队列或人工处理，保留票据、原参数、最后证据和责任人。格式错误与非法来源隔离，合法但依赖未知的任务继续保留。死信回放仍经过同一全局预算与幂等入口，不能因回放身份而获得额外容量。</p>
+<p>保存回执时遇到数据库死锁或临时失败，应重试本地事务或重新读取原状态，不先 ACK。MySQL 官方建议应用具备重试死锁事务的能力，并通过短事务和一致访问顺序减少冲突；在本场景中外部 RPC 保持在领取事务之外，避免数据库回滚被误当成远端调用也回滚。<a href="#ref-20">[20]</a></p>
+<p>消息、租约与扫描可以重复发现任务，但接管完成要有稳定回执或明确持续恢复入口。监控最老未完成年龄及死信规模，不能以本轮扫描为空宣布全部完成。</p>
+<p><a id="seckill-verification"></a></p>
+<p><a id="116-完整链路故障恢复与验证"></a>
+<a id="136-完整链路故障恢复与验证"></a></p>
+<h2 id="146-完整链路故障恢复与验证"><a class="header" href="#146-完整链路故障恢复与验证">14.6 完整链路、故障恢复与验证</a></h2>
+<p><a id="1161-一张票据的正常链路与结果推进"></a>
+<a id="1361-一张票据的正常链路与结果推进"></a></p>
+<h3 id="1461-一张票据的正常链路与结果推进"><a class="header" href="#1461-一张票据的正常链路与结果推进">14.6.1 一张票据的正常链路与结果推进</a></h3>
+<p>活动四十二的手机一万零一准备十万资格，用户九万零一经固定路由进入第三桶。为让案例可复查，本节所有状态都围绕同一张票据，而不在不同组件换用临时请求号。活动准备已经完成报价引用、资格分配和发布消费组校验，普通交易仍占有受保护的订单容量。</p>
+<p>用户第一次点击先通过鉴权与频控。应用以认证身份构造原票据，按固定报价引用生成原请求摘要，调用准入脚本。脚本检查桶配置、时间窗和剩余额度，把余量从六千二百五十减到六千二百四十九，累计发行数增加一，追加原待发日志并保存用户票据。此时只能说准入已有记录，还不能说订单已经受理。</p>
+<p>发布器读取该条日志，以固定事件身份发送到目标队列。获得满足部署条件的确认后，更新发布投影并确认原 Stream 记录。用户得到票据和排队中状态。假设这时用户重复点击，Lua 返回原票和原日志位置，既不扣第二份资格，也不再把这次点击变成另一条购买意图；发布器重复发送原事件仍属于同一逻辑请求。</p>
+<p>消费者按活动 SKU 的调度份额取得机会，保存派发档案，领取原票执行租约，取得全局许可后调用订单服务。订单服务固定原请求与订单号，提交可恢复工作流，返回持久受理。消费者保存订单映射与派发回执后确认消息，秒杀派发流程到此完成。此时订单后台可能仍在核价、预占和等待下游结果。</p>
+<p>图 12-2：三个确认点分别证明准入记录、可靠排队和订单持久受理；订单就绪与支付结果随后推进。</p>
+<pre class="mermaid">
+sequenceDiagram
+    participant U as 用户
+    participant S as 秒杀入口
+    participant R as Redis
+    participant P as 发布器
+    participant M as MQ
+    participant D as 派发器
+    participant O as 订单服务
+    U-&gt;&gt;S: 抢购活动 SKU
+    S-&gt;&gt;R: 原票据准入
+    R--&gt;&gt;S: 已扣资格与待发日志
+    P-&gt;&gt;R: 读取待发日志
+    P-&gt;&gt;M: 发布原事件
+    M--&gt;&gt;P: 持久确认
+    P-&gt;&gt;R: 保存发布投影并确认日志
+    S--&gt;&gt;U: 排队票据
+    M-&gt;&gt;D: 投递原票据
+    D-&gt;&gt;O: 限速调用 CreateOrder
+    O--&gt;&gt;D: 持久受理回执
+    D-&gt;&gt;D: 提交派发回执
+    D-&gt;&gt;M: 消费确认
+    O--&gt;&gt;S: 可靠结果事件
+    U-&gt;&gt;S: 按票据查询
+    S--&gt;&gt;U: 已知业务结果与订单引用
+</pre>
+
+<p>订单工作流取得真实库存和营销资源后，形成待支付订单。用户进入支付时沿订单服务给出的原支付期限执行，秒杀层不重新延长。支付成功由订单与支付域仲裁，秒杀仅按可信结果版本更新投影。默认资格发行数始终保持一，不因订单支付、取消或页面关闭而变化。</p>
+<p>若营销预算明确不足，订单服务终止原正向流程，并恢复已经成功预占的库存；秒杀层等待原订单公开结论，不直接调用释放。若库存调用超时，订单服务查询原预占并继续恢复，不能把它直接当成不足。案例到这里形成了完整责任链：入口解释资格，派发解释受理，订单解释成交，下游解释各自资源。</p>
+<p>对账时，这张票应能串联桶归属、原日志位置、消息事件、派发记录、订单操作号和公开结果版本。日志里可以包含传输尝试号和追踪号，但它们不替换业务身份。如果值班人员只能沿某一次进程日志查到局部调用，而不能从原票恢复完整进度，说明系统仍依赖进程存活和日志偶然留存。</p>
+<p><a id="1162-中断窗口未知结果与恢复矩阵"></a>
+<a id="1362-中断窗口未知结果与恢复矩阵"></a></p>
+<h3 id="1462-中断窗口未知结果与恢复矩阵"><a class="header" href="#1462-中断窗口未知结果与恢复矩阵">14.6.2 中断窗口、未知结果与恢复矩阵</a></h3>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>故障窗口</th><th>当前可信事实</th><th>主责与恢复动作</th><th>禁止动作</th></tr>
+</thead>
+<tbody>
+<tr><td>Lua 调用无响应</td><td>可能已发票</td><td>入口按原票据查证，异常桶隔离</td><td>换号重抢或直接回补</td></tr>
+<tr><td>Lua 成功，发布器未运行</td><td>原票与 Stream 待办</td><td>发布器从原日志恢复</td><td>仅靠用户再次点击触发</td></tr>
+<tr><td>MQ 接收，发布确认丢失</td><td>队列可能已有原事件</td><td>发布器重发，消费侧去重</td><td>宣告原票失败</td></tr>
+<tr><td>发布确认完成，热投影丢失</td><td>MQ 或下游仍有证据</td><td>重建投影，保守显示核实中</td><td>仅凭缓存缺失退资格</td></tr>
+<tr><td>消费者落档后退出</td><td>持久派发记录与未确认消息</td><td>重投或扫描器接管原票</td><td>新建购买身份</td></tr>
+<tr><td>RPC 超时，远端已受理</td><td>订单可能继续执行</td><td>派发器原号查询或重试</td><td>把超时映射为确定拒绝</td></tr>
+<tr><td>本地回执提交，ACK 丢失</td><td>原派发终态</td><td>重投读取原回执并确认</td><td>重做资源编排</td></tr>
+<tr><td>结果先到、RPC 回包后到</td><td>更高版本业务结果</td><td>派发更新与业务投影分离</td><td>把已支付降为处理中</td></tr>
+<tr><td>订单取消，资源释放未知</td><td>取消恢复尚未收敛</td><td>订单服务继续查证下游</td><td>秒杀自行声明可再发</td></tr>
+<tr><td>Redis 切主回滚</td><td>快速层状态可能不完整</td><td>暂停发行并综合可靠证据恢复</td><td>按初始资格重新装满</td></tr>
+</tbody>
+</table>
+</div>
+<p>矩阵沿用<a href="#seckill-recovery-rules">统一状态契约</a>。额外核对跨阶段证据：消息回执属于哪个连接，结果对应哪个业务版本，旧节点是否仍有在途 RPC。同号异参保留原事件与调用链，不按新旧程序版本自动覆盖。</p>
+<p>故障期间，恢复任务和新任务分别调度。若所有许可都给重试，新领票请求会长期饥饿；若只派发新任务，未知请求会不断堆积。可以为查证与重试设置有界份额，在服务端总保护下动态调整。调整依据是未知量、最老年龄和依赖健康度，不是看到超时就简单翻倍重试。</p>
+<p>Google SRE 对级联故障的分析指出，多层重试会放大负载并使服务持续过载。本场景据此把客户端、SDK 和消费者的自动重试统一纳入预算，故障时先收紧新准入和派发，再给查证留空间；停止用户等待并不意味着可以停止恢复已受理的业务。<a href="#ref-21">[21]</a></p>
+<p>人工操作台展示原票、最后可信阶段与未知依赖，只开放原号查证、受控回放和合法终结，并记录理由与身份。恢复验收一起核对主队列、死信、未确认日志和待核实结果，不能只看主队列清空。</p>
+<p><a id="1163-查询投影用户体验与活动结束"></a>
+<a id="1363-查询投影用户体验与活动结束"></a></p>
+<h3 id="1463-查询投影用户体验与活动结束"><a class="header" href="#1463-查询投影用户体验与活动结束">14.6.3 查询投影、用户体验与活动结束</a></h3>
+<p>排队查询返回票据、当前已知阶段、结果版本和查询建议，可以附带订单引用。查询结果必须鉴权，票据字符串不能被当作秘密；可枚举的业务标识不应泄露他人的订单状态。客户端没有权限根据查询结果直接请求库存释放或营销回补，它只能通过订单公开流程操作自己的交易。</p>
+<p>页面状态优先表达证据强度。准入日志存在但发布未确认时显示受理核实中；可靠排队后显示排队中；订单持久受理但未就绪时显示处理中；收到待支付结果才提供支付入口。用户不需要了解 Stream 或租约，只需要知道请求是否保留、是否需要重试、能否查询和下一步由谁完成。</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>查询情况</th><th>对外表达</th><th>服务端动作</th></tr>
+</thead>
+<tbody>
+<tr><td>原票存在，发布尚未确认</td><td>请求已登记，正在核实排队</td><td>继续发布或核实原交接</td></tr>
+<tr><td>可靠排队证据存在</td><td>排队中</td><td>等待受控派发</td></tr>
+<tr><td>订单已持久受理</td><td>订单处理中</td><td>查询或订阅订单结果</td></tr>
+<tr><td>可信待支付结果</td><td>提供订单与支付入口</td><td>使用原支付期限</td></tr>
+<tr><td>热投影缺失但历史身份存在</td><td>状态核实中</td><td>有预算地恢复投影</td></tr>
+<tr><td>同票据结果冲突</td><td>暂时核实，避免错误操作</td><td>隔离并向订单域查证</td></tr>
+</tbody>
+</table>
+</div>
+<p>查询不能变成绕过限流的第二个入口。十万用户每秒轮询一次就是每秒十万次查询，若全部穿透数据库，削峰得到的收益会被读流量抵消。采用短期缓存、同票据请求合并、退避与推送；查询未命中也要限制回源，避免攻击者生成大量不存在票据触发订单服务查证。</p>
+<p>缓存必须区分未知与稳定终态。稳定回执可以较长时间复用，处理中使用较短缓存并保留版本。缓存过期触发刷新时，旧值可以在明确新鲜度边界下继续展示，不能用空值覆盖已知结果。对更高版本的结果应用条件更新，防止慢查询回包把新投影冲掉。</p>
+<p>预计等待时间只作范围提示。本例十万票共享每秒一千次派发，理想工作量约一百秒；加入其他活动、重试和后端暂停，个体等待可能更长。若队列采用公平调度而非全局 FIFO，就不能给用户一个看似精确但缺乏定义的全站名次。可以展示受理状态、最近更新时间和繁忙提示，避免虚构确定性。</p>
+<p>活动结束后先关闭新准入，再持续处理已发票据。MQ、Stream 和派发记录的保留策略都不能直接绑到活动结束时间。假设活动结束时还有部分票据尚未进入订单服务，按照本章契约它们仍有效；若业务改为到期统一终止，需要先取得订单服务的原请求终结能力，并向用户说明这个不同承诺。</p>
+<p>订单已经形成支付期限后，秒杀活动结束不修改它。用户进入支付页时查看订单当前状态与原截止时间，过期由订单侧协调渠道支付与关单竞争。若付款结果未知，页面显示核实中并继续查询，不能由秒杀页面倒计时把订单标为失败。用户体验中的等待结束和业务状态机的终结是两件不同的事。</p>
+<p>清理活动数据前，保留一份可检索的身份与结果索引，确保客服按原票或用户活动组合能找到事实。清理应有水位、抽样回查与回滚方案，分批删除无引用的热层数据。删除后的用户重试返回已归档结果或明确的历史查询入口，不能因为 Redis 用户键不存在就重新开放资格。</p>
+<p><a id="1164-默认不回补与可选再发的证明责任"></a>
+<a id="1364-默认不回补与可选再发的证明责任"></a></p>
+<h3 id="1464-默认不回补与可选再发的证明责任"><a class="header" href="#1464-默认不回补与可选再发的证明责任">14.6.4 默认不回补与可选再发的证明责任</a></h3>
+<p>默认模式只区分未发与已发，不因订单结果减少累计发行数，代价是成交可能不足。若要回收机会，需要增加在途、退役与累计回收计数，每张票仅结算一次；另一用户可拿新票，因此累计发行可以超过初始资格。资格回收与真实库存释放分别核对。</p>
+<pre><code class="language-text">initial = available + inflight + retired
+issued_total = inflight + retired + recycled_total
+ADMIT:   available - 1, inflight + 1, issued_total + 1
+RETIRE:  inflight - 1, retired + 1
+RECYCLE: inflight - 1, available + 1, recycled_total + 1
+</code></pre>
+<p>守恒只是必要条件。订单服务还须证明原请求不会再成功、资源已达到可再发条件；仅有取消状态不足以排除在途支付与释放未知。</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>订单证据</th><th>默认模式</th><th>可选再发模式</th></tr>
+</thead>
+<tbody>
+<tr><td>已支付</td><td>保持已发行</td><td>退役，禁止回收</td></tr>
+<tr><td>稳定拒绝且明确可再发</td><td>保持已发行</td><td>按活动规则决定一次回收</td></tr>
+<tr><td>已取消但资源仍未知</td><td>保持已发行</td><td>保持在途，不回收</td></tr>
+<tr><td>当前未查到订单</td><td>保持已发行并核实</td><td>保持在途，不回收</td></tr>
+<tr><td>最终回执冲突</td><td>隔离查证</td><td>隔离查证，禁止自动加额</td></tr>
+</tbody>
+</table>
+</div>
+<p>扩展实现先用本地事务记录决定与待发事件，再以固定事件驱动同槽结算脚本，一起修改票据标记与桶计数；重复不重加，冲突隔离，运行异常仍暂停核对。</p>
+<p>AWS 的中文事务发件箱说明将业务更新与待发事件放在同一本地事务内，并提醒消费侧处理重复。本场景将此模式用于固定资格结算决定，保证决定提交后有可恢复的发布入口；它不提供数据库到 Redis 的原子提交，实际结算仍须幂等与对账。<a href="#ref-22">[22]</a></p>
+<p>本节只定义扩展协议，默认脚本未实现再发。启用前补齐结算状态、版本、Outbox 和故障用例，同世代策略固定。原用户重试仍返回原票；允许重新购买须定义新销售轮次，并同步订单唯一约束，不能仅删除 Redis 用户键。</p>
+<p><a id="1165-redis-回滚后的对账与受控恢复"></a>
+<a id="1365-redis-回滚后的对账与受控恢复"></a></p>
+<h3 id="1465-redis-回滚后的对账与受控恢复"><a class="header" href="#1465-redis-回滚后的对账与受控恢复">14.6.5 Redis 回滚后的对账与受控恢复</a></h3>
+<p>Redis 切主后最危险的情况是：一张票已经进入可靠 MQ，但快速层资格计数与票据回滚。若直接继续发行，同一份额度可能被再次使用；即使订单侧防止同用户重复，其他用户仍可能拿到额外票据。订单幂等只防同一购买意图重复，不证明资格发行总量未超限，更不证明真实库存没有自己的故障边界。</p>
+<p>恢复首先冻结受影响桶或活动的新发行，并阻断旧发行者。保留 Redis 日志、节点角色与复制偏移、MQ 受理记录、派发档案和订单公开结果。冻结范围应与实际受影响的所有权一致；不能只停一个进程，其他实例仍按旧配置继续扣资格。恢复控制面还需记录操作者、配置版本和开始水位。</p>
+<p>随后按活动 SKU、原桶和世代汇总唯一票据。可靠队列记录、派发记录和订单受理结果可能在不同阶段有不同覆盖范围，比较时要使用明确水位与在途窗口。简单比较某时刻两张表的行数，会把合法交接延迟当成丢票，也可能漏掉已经进入下游但热层丢失的原请求。</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>核对对象</th><th>核对关系</th><th>差异处理</th></tr>
+</thead>
+<tbody>
+<tr><td>桶计数与用户票据</td><td>已发行数对应可解释的唯一票据</td><td>不明扣减或缺票先隔离</td></tr>
+<tr><td>用户票据与待发日志</td><td>每张有效票有交接意图或后续证据</td><td>查找原日志、MQ 与派发接管点</td></tr>
+<tr><td>MQ 与派发档案</td><td>以票据去重比较，不比较消息条数</td><td>区分合法重投、未消费和漏登记</td></tr>
+<tr><td>派发档案与订单公开结果</td><td>原请求身份、摘要和映射一致</td><td>未知继续查询，冲突停止自动覆盖</td></tr>
+<tr><td>活动汇总与全局预算</td><td>所有活跃分配合计不超上限</td><td>收回重叠配额并重新分配</td></tr>
+</tbody>
+</table>
+</div>
+<p>无法解释的未知票据保守占用资格，宁可少发也不猜测可以重新发行。已经确认进入下游的票据必须保留原身份，不能因新世代启用而失效；新准入需要查历史身份映射，防止同用户在新桶再次领票。世代切换不是清空历史，恢复方案应明确新旧状态之间的读取规则。</p>
+<p>完成核对后，先在暂停状态构建恢复快照，验证桶总量、唯一票据、日志接管点和公开结果映射，再灰度开放少量新准入。旧发行入口必须具备可证明的隔离条件。如果无法阻止旧写入，就不能声称新快照已经拥有独占资格；此时应维持关闭，或采用能够提供更强所有权的发行存储。</p>
+<p>可靠消息只是证据链的一部分。经典可靠交付模式通过持久消息提高故障后的可达性，但不能替代应用对原请求和后续副作用的识别。本场景因此把 MQ 记录用于恢复交接，把订单回执用于确认业务受理，把库存结果留给库存域，避免用一个组件的持久性概括整个链路的正确性。<a href="#ref-23">[23]</a></p>
+<p>恢复操作也要验证不会污染正常活动。按活动 SKU 限定脚本、扫描与回放范围，控制批次和资源使用，持续观察普通交易延迟。修复前保存证据快照，修复后记录每条修改的理由和原值；若核对发现假设不成立，能回到暂停状态继续查证，而不是只剩一组被覆盖的新计数。</p>
+<p><a id="1166-容量实验场景迁移与验收证据"></a>
+<a id="1366-容量实验场景迁移与验收证据"></a></p>
+<h3 id="1466-容量实验场景迁移与验收证据"><a class="header" href="#1466-容量实验场景迁移与验收证据">14.6.6 容量实验、场景迁移与验收证据</a></h3>
+<p>压测首先验证流量形态。既要有大量唯一用户，也要有同用户高频重复、极端热门 SKU、多活动竞争和查询洪峰。只用均匀随机商品测到的吞吐不能代表秒杀热点；只用单用户循环会高估原票复用路径，低估新票写入与日志成本。每组实验记录成功、重复、拒绝和错误调用的比例。</p>
+<p>Redis 实验使用正文中的同一脚本提取执行，记录目标版本、持久化与复制设置、脚本耗时分布、节点 CPU 和实际槽位分布。验证一人多次只发一票、桶内余量不为负、错误类型不产生正常成功、关闭后旧票可查。容量结论只适用于记录的条件，不将每秒一万次的教学输入写成产品保证。</p>
+<p>数据库实验从本章 DDL 与 SQL 片段提取，绑定参数后在专用库运行。分别验证唯一冲突、租约过期、旧代次回写、结果先到和本地事务回滚，并记录索引计划与锁等待。协议片段的分支需要测试驱动实现，不能把注释当成数据库自动执行的逻辑；外部 RPC 不在数据库事务中回滚。</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>演练</th><th>注入位置</th><th>验收证据</th></tr>
+</thead>
+<tbody>
+<tr><td>重复点击与同号异参</td><td>准入前后并发提交</td><td>唯一票据不变，异参被拒绝</td></tr>
+<tr><td>发布器崩溃</td><td>MQ 接收后、确认前退出</td><td>原事件可重发，原票最终可追踪</td></tr>
+<tr><td>消费者崩溃</td><td>订单受理后、本地回执前退出</td><td>原号恢复，订单不重复</td></tr>
+<tr><td>旧节点恢复</td><td>租约被接管后继续回写</td><td>旧代次更新无效，不覆盖新结果</td></tr>
+<tr><td>结果乱序</td><td>支付结果先于旧受理回包</td><td>业务投影不倒退</td></tr>
+<tr><td>订单降速</td><td>降低受理和后台执行能力</td><td>总预算收紧，普通交易仍受保护</td></tr>
+<tr><td>Redis 回滚</td><td>在允许的测试环境切换故障节点</td><td>暂停发行，有差异清单与恢复记录</td></tr>
+<tr><td>查询洪峰</td><td>已发票用户同时轮询</td><td>回源受控，不拖垮订单和库存</td></tr>
+<tr><td>缓存变冷与批量失效</td><td>清除测试公开副本、阻断共享缓存</td><td>刷新合并有效，回源不超过预算，个人数据不进入公共缓存</td></tr>
+<tr><td>预算分配转移</td><td>扩容、旧节点暂停后恢复、切换计划</td><td>旧代次不可转发，总量与短窗突发均满足配置</td></tr>
+</tbody>
+</table>
+</div>
+<p>公平调度实验至少让一个热门商品持续积压，同时保持两个其他商品有稳定请求。观察每个活动 SKU 实际取得的份额、最长等待和借用收回时间；扩容消费者后，全局创单调用率仍不能上涨到份额总和之外。再加入重试和慢调用，验证调度不把所有许可消耗在同一类未知任务上。</p>
+<p>恢复能力要用故障持续时间和积压消化时间衡量。故障期间停止或收紧新发票，服务恢复后缓慢提高派发，保留查证份额，核对最老年龄是否下降。单看消费者重新连上 MQ 或错误率回落不够，必须证明未完成票据逐步收敛，隔离区有明确责任人，普通交易没有在恢复过程中受到第二次冲击。</p>
+<p>安全性验收与可用性验收分开记录。安全性看原身份唯一、状态合法、计数可解释、未知不误回收；可用性看受理延迟、拒绝率、等待分布、恢复速度和普通交易健康度。发现超出故障保证的情形，应如实记录“需暂停恢复”或“无法证明严格发行上限”，不能通过删除异常票据让报表重新平衡。</p>
+<p>最终验收材料包括配置快照、源章节版本、提取的样例定位、实验环境、负载模型、指标原始数据和故障时间线。本章给出的是可实施的设计与验证方案；未在真实 Redis、MySQL、MQ 和订单服务组合中执行的部分，不宣称已经通过行为或吞吐测试。文档格式、引用和模型检查只能证明各自范围内的一致性。</p>
+<p>评审时沿一张票追问：谁确认它存在，谁接手下一步，原调用超时后查哪个身份，哪个状态允许终结，哪个主体有权释放资源。若每个问题都有明确证据和恢复责任，秒杀层才真正把洪峰变成受控工作；若答案仍是缓存大概成功、消息应该到了或超时先退回，则需要修订协议后再扩大流量。</p>
+<p>把秒杀方法迁移到其他业务时，先找共享的竞争对象、用户承诺和权威事实，再决定复用哪一段。资格分桶、任务队列和版本投影可以复用技术机制，业务公平性与资源终结条件仍须逐场景定义。</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>场景</th><th>可迁移的治理方式</th><th>需要重新定义的业务约束</th></tr>
+</thead>
+<tbody>
+<tr><td>限额报名</td><td>有限资格、稳定身份、结果查询</td><td>持票是否占名额、候补及退出规则</td></tr>
+<tr><td>抢票与选座</td><td>洪峰准入、公平调度、原请求恢复</td><td>座位独占、连座与锁座有效期，不能按普通数量桶替代</td></tr>
+<tr><td>抢券</td><td>用户去重、配额裁决、受控派发</td><td>领取、锁定和核销的区别，预算归营销域</td></tr>
+<tr><td>直播互动</td><td>读热点缓存、房间隔离、写入背压</td><td>普通弹幕可降级，红包与抽奖结果需要可追踪事实</td></tr>
+</tbody>
+</table>
+</div>
+<p>判断迁移成功的依据是同一组验收问题：哪个资源先饱和，升级证据是什么，接收工作是否有界，公平规则能否解释，故障后由谁继续。若机制增加了而这些问题仍答不清，就回到同步方案或更小范围的隔离实验重新测量。</p>
+<p><a id="117-参考资料"></a>
+<a id="137-参考资料"></a></p>
+<h2 id="147-参考资料"><a class="header" href="#147-参考资料">14.7 参考资料</a></h2>
+<p>以下按正文首次引用排序。原有滚动文档核验日期为 2026-12-26；新增网关限流内容涉及的 NGINX 文档及 Redis 集群、脚本、复制资料于 2026-12-27 回读核验；核验范围限于各条注明的语义，不代表完成对应产品的运行实验。容量数字、活动组合、预算分配和恢复流程是本章教学假设或场景推导。</p>
+<ol>
+<li><a id="ref-1"></a> Alejandro Forero Cuervo，Google SRE，2016，<a href="https://sre.google/sre-book/handling-overload/">Handling Overload</a>。核对范围：过载保护、资源成本与负载削减。</li>
+<li><a id="ref-2"></a> Redis，<a href="https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/">Redis cluster specification</a>。滚动文档；核对范围：槽位分配与 Hash Tag。</li>
+<li><a id="ref-3"></a> Redis，<a href="https://redis.io/docs/latest/operate/oss_and_stack/management/replication/">Redis replication</a>。滚动文档；核对范围：异步复制、等待副本确认与故障切换丢写边界。</li>
+<li><a id="ref-4"></a> Mark Nottingham、Roy Fielding，IETF，2012，<a href="https://www.rfc-editor.org/rfc/rfc6585">RFC 6585: Additional HTTP Status Codes</a>。核对范围：第 4 节的限流状态与重试建议。</li>
+<li><a id="ref-5"></a> AWS，2019，<a href="https://aws.amazon.com/builders-library/caching-challenges-and-strategies/">Caching challenges and strategies</a>。核验日期：2026-12-26；核对范围：缓存不可用或变冷导致下游流量激增；本章的回源预算与读取协议为场景设计。</li>
+<li><a id="ref-6"></a> Roy Fielding、Mark Nottingham、Julian Reschke，IETF，2022，<a href="https://www.rfc-editor.org/rfc/rfc9111">RFC 9111: HTTP Caching</a>。核验日期：2026-12-26；核对范围：共享与私人缓存、存储限制及陈旧响应的使用条件。</li>
+<li><a id="ref-7"></a> Malcolm Featonby，Amazon Builders’ Library，<a href="https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/">Making retries safe with idempotent APIs</a>。核对范围：调用者请求标识、语义等价结果、迟到请求和同号异参。</li>
+<li><a id="ref-8"></a> Redis，<a href="https://redis.io/docs/latest/develop/data-types/streams/">Redis Streams</a>。滚动文档；核对范围：追加日志、消费组、未确认记录和确认操作。</li>
+<li><a id="ref-9"></a> NGINX，<a href="https://nginx.org/en/docs/http/ngx_http_limit_req_module.html">Module ngx_http_limit_req_module</a>。滚动文档，核验日期：2026-12-27；核对范围：按 Key 的漏桶限速、共享内存区、burst 与延迟或拒绝，不将独立实例视为全局共享状态。</li>
+<li><a id="ref-10"></a> Y. Bernet 等，IETF，2002，<a href="https://www.rfc-editor.org/rfc/rfc3290.html">RFC 3290: An Informal Management Model for Diffserv Routers</a>。核验日期：2026-12-27；核对范围：附录 A 令牌桶速率与突发模型；Informational 文档，不将网络流量单位直接等同于请求配额。</li>
+<li><a id="ref-11"></a> Redis，<a href="https://redis.io/docs/latest/develop/programmability/eval-intro/">Scripting with Lua</a>。滚动文档；核对范围：脚本串行执行、阻塞边界和脚本加载。</li>
+<li><a id="ref-12"></a> Redis，<a href="https://redis.io/docs/latest/commands/time/">TIME</a>。滚动文档，核验日期：2026-12-27；核对范围：服务器秒与微秒返回值；本节脚本按 Redis 7.0.15 验证。</li>
+<li><a id="ref-13"></a> Redis，<a href="https://redis.io/docs/latest/develop/using-commands/transactions/">Transactions</a>。滚动文档；核对范围：执行错误与不回滚；不据此假定存在跨系统事务。</li>
+<li><a id="ref-14"></a> RabbitMQ，<a href="https://www.rabbitmq.com/docs/confirms">Consumer Acknowledgements and Publisher Confirms</a>。滚动文档；核对范围：发布确认、消费确认与各自责任边界。</li>
+<li><a id="ref-15"></a> RabbitMQ，<a href="https://www.rabbitmq.com/docs/quorum-queues">Quorum Queues</a>。读取页面标示版本为 4.4；核对范围：复制队列、共识及数据安全条件，不使用该版本新增 API。</li>
+<li><a id="ref-16"></a> Redis，<a href="https://redis.io/docs/latest/commands/xautoclaim/">XAUTOCLAIM</a>。命令自 6.2 提供；核对范围：空闲未确认记录接管、游标与批次。</li>
+<li><a id="ref-17"></a> Marc Brooker，Amazon，2019，<a href="https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/">Timeouts, retries, and backoff with jitter</a>。核对范围：超时、重试放大、退避与抖动。</li>
+<li><a id="ref-18"></a> Oracle，<a href="https://dev.mysql.com/doc/refman/8.4/en/innodb-locking-reads.html">MySQL 8.4 Reference Manual: Locking Reads</a>。核对范围：事务锁定读取、跳过锁定行及队列用途限制。</li>
+<li><a id="ref-19"></a> Gregor Hohpe、Bobby Woolf，Addison-Wesley，2003，<a href="https://www.enterpriseintegrationpatterns.com/patterns/messaging/IdempotentReceiver.html">Enterprise Integration Patterns: Idempotent Receiver</a>。核对范围：官方网站模式摘要中的重复接收与幂等，不声称读取全书内容。</li>
+<li><a id="ref-20"></a> Oracle，<a href="https://dev.mysql.com/doc/refman/8.4/en/innodb-deadlocks-handling.html">MySQL 8.4 Reference Manual: How to Minimize and Handle Deadlocks</a>。核对范围：事务重试、短事务与访问顺序。</li>
+<li><a id="ref-21"></a> Google SRE，2016，<a href="https://sre.google/sre-book/addressing-cascading-failures/">Addressing Cascading Failures</a>。核对范围：重试放大、服务级重试预算和级联过载。</li>
+<li><a id="ref-22"></a> AWS 规范性指导，<a href="https://docs.aws.amazon.com/zh_cn/prescriptive-guidance/latest/cloud-design-patterns/transactional-outbox.html">事务发件箱模式</a>。中文滚动文档；核对范围：业务与事件同事务写入、重复消息与幂等限制。</li>
+<li><a id="ref-23"></a> Gregor Hohpe、Bobby Woolf，Addison-Wesley，2003，<a href="https://www.enterpriseintegrationpatterns.com/patterns/messaging/GuaranteedMessaging.html">Enterprise Integration Patterns: Guaranteed Delivery</a>。核对范围：官方网站模式摘要中的持久消息交付，不把它扩大为业务恰好一次保证。</li>
+</ol>
+
+                    </main>
+
+                    <nav class="nav-wrapper" aria-label="Page navigation">
+                        <!-- Mobile navigation buttons -->
+                            <a rel="prev" href="../chapters/13-near-real-time-statistics.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                            </a>
+
+                            <a rel="next prefetch" href="../chapters/15-configuration-management.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                            </a>
+
+                        <div style="clear: both"></div>
+                    </nav>
+                </div>
+            </div>
+
+            <nav class="nav-wide-wrapper" aria-label="Page navigation">
+                    <a rel="prev" href="../chapters/13-near-real-time-statistics.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                    </a>
+
+                    <a rel="next prefetch" href="../chapters/15-configuration-management.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                    </a>
+            </nav>
+
+        </div>
+
+        <template id=fa-eye><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M288 32c-80.8 0-145.5 36.8-192.6 80.6C48.6 156 17.3 208 2.5 243.7c-3.3 7.9-3.3 16.7 0 24.6C17.3 304 48.6 356 95.4 399.4C142.5 443.2 207.2 480 288 480s145.5-36.8 192.6-80.6c46.8-43.5 78.1-95.4 93-131.1c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C433.5 68.8 368.8 32 288 32zM432 256c0 79.5-64.5 144-144 144s-144-64.5-144-144s64.5-144 144-144s144 64.5 144 144zM288 192c0 35.3-28.7 64-64 64c-11.5 0-22.3-3-31.6-8.4c-.2 2.8-.4 5.5-.4 8.4c0 53 43 96 96 96s96-43 96-96s-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6z"/></svg></span></template>
+        <template id=fa-eye-slash><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M38.8 5.1C28.4-3.1 13.3-1.2 5.1 9.2S-1.2 34.7 9.2 42.9l592 464c10.4 8.2 25.5 6.3 33.7-4.1s6.3-25.5-4.1-33.7L525.6 386.7c39.6-40.6 66.4-86.1 79.9-118.4c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C465.5 68.8 400.8 32 320 32c-68.2 0-125 26.3-169.3 60.8L38.8 5.1zM223.1 149.5C248.6 126.2 282.7 112 320 112c79.5 0 144 64.5 144 144c0 24.9-6.3 48.3-17.4 68.7L408 294.5c5.2-11.8 8-24.8 8-38.5c0-53-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6c0 10.2-2.4 19.8-6.6 28.3l-90.3-70.8zm223.1 298L373 389.9c-16.4 6.5-34.3 10.1-53 10.1c-79.5 0-144-64.5-144-144c0-6.9 .5-13.6 1.4-20.2L83.1 161.5C60.3 191.2 44 220.8 34.5 243.7c-3.3 7.9-3.3 16.7 0 24.6c14.9 35.7 46.2 87.7 93 131.1C174.5 443.2 239.2 480 320 480c47.8 0 89.9-12.9 126.2-32.5z"/></svg></span></template>
+        <template id=fa-copy><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M502.6 70.63l-61.25-61.25C435.4 3.371 427.2 0 418.7 0H255.1c-35.35 0-64 28.66-64 64l.0195 256C192 355.4 220.7 384 256 384h192c35.2 0 64-28.8 64-64V93.25C512 84.77 508.6 76.63 502.6 70.63zM464 320c0 8.836-7.164 16-16 16H255.1c-8.838 0-16-7.164-16-16L239.1 64.13c0-8.836 7.164-16 16-16h128L384 96c0 17.67 14.33 32 32 32h47.1V320zM272 448c0 8.836-7.164 16-16 16H63.1c-8.838 0-16-7.164-16-16L47.98 192.1c0-8.836 7.164-16 16-16H160V128H63.99c-35.35 0-64 28.65-64 64l.0098 256C.002 483.3 28.66 512 64 512h192c35.2 0 64-28.8 64-64v-32h-47.1L272 448z"/></svg></span></template>
+        <template id=fa-play><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M73 39c-14.8-9.1-33.4-9.4-48.5-.9S0 62.6 0 80V432c0 17.4 9.4 33.4 24.5 41.9s33.7 8.1 48.5-.9L361 297c14.3-8.7 23-24.2 23-41s-8.7-32.2-23-41L73 39z"/></svg></span></template>
+        <template id=fa-clock-rotate-left><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M75 75L41 41C25.9 25.9 0 36.6 0 57.9V168c0 13.3 10.7 24 24 24H134.1c21.4 0 32.1-25.9 17-41l-30.8-30.8C155 85.5 203 64 256 64c106 0 192 86 192 192s-86 192-192 192c-40.8 0-78.6-12.7-109.7-34.4c-14.5-10.1-34.4-6.6-44.6 7.9s-6.6 34.4 7.9 44.6C151.2 495 201.7 512 256 512c141.4 0 256-114.6 256-256S397.4 0 256 0C185.3 0 121.3 28.7 75 75zm181 53c-13.3 0-24 10.7-24 24V256c0 6.4 2.5 12.5 7 17l72 72c9.4 9.4 24.6 9.4 33.9 0s9.4-24.6 0-33.9l-65-65V152c0-13.3-10.7-24-24-24z"/></svg></span></template>
+
+
+
+        <script>
+            window.playground_copyable = true;
+        </script>
+
+
+        <script src="../elasticlunr-ef4e11c1.min.js"></script>
+        <script src="../mark-09e88c2c.min.js"></script>
+        <script src="../searcher-c2a407aa.js"></script>
+
+        <script src="../clipboard-1626706a.min.js"></script>
+        <script src="../highlight-abc7f01d.js"></script>
+        <script src="../book-a0b12cfe.js"></script>
+
+        <!-- Custom JS scripts -->
+        <script src="../mermaid-eefea253.min.js"></script>
+        <script src="../mermaid-init-437ff316.js"></script>
+
+
+
+    </div>
+    </body>
+</html>
