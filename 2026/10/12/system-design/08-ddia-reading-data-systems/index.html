@@ -28,7 +28,7 @@
 <meta property="og:locale">
 <meta property="og:image" content="https://wxquare.github.io/diagrams/08-ddia-reading-data-systems/01-public-deck-cover.png">
 <meta property="article:published_time" content="2026-10-12T00:00:00.000Z">
-<meta property="article:modified_time" content="2026-12-28T14:38:46.762Z">
+<meta property="article:modified_time" content="2027-01-02T06:12:11.368Z">
 <meta property="article:author" content="wxquare">
 <meta property="article:tag" content="数据库">
 <meta property="article:tag" content="分布式系统">
@@ -257,7 +257,7 @@
         <i class="far fa-calendar-check"></i>
       </span>
       <span class="post-meta-item-text">Edited on</span>
-      <time title="Modified: 2026-12-28 14:38:46" itemprop="dateModified" datetime="2026-12-28T14:38:46+00:00">2026-12-28</time>
+      <time title="Modified: 2027-01-02 06:12:11" itemprop="dateModified" datetime="2027-01-02T06:12:11+00:00">2027-01-02</time>
     </span>
     <span class="post-meta-item">
       <span class="post-meta-item-icon">
@@ -282,7 +282,7 @@
     <div class="post-body" itemprop="articleBody"><p>《数据密集型应用系统设计》（Designing Data-Intensive Applications，简称 DDIA）把数据库、缓存、消息日志和数据处理放在同一套问题框架中讨论：如何保存事实，如何扩展负载，如何在故障和并发下维持约定的行为。本文是配套读书分享文章，以 Martin Kleppmann 的第一版为基础，适合希望把数据库知识连接到系统设计的后端工程师。<a href="#ref-1">[1]</a></p>
 <p>DDIA 是数据系统与分布式系统领域的经典著作，第一版主要包含三部分：数据系统基础，涵盖可靠性、可扩展性、可维护性、数据模型、存储引擎与编码演进；分布式数据，涵盖复制、分区、事务、分布式故障、一致性与共识；派生数据，涵盖批处理、流处理及数据系统的未来方向。<a href="#ref-1">[1]</a></p>
 <p>本次分享从中选取了系统质量目标、关系与文档等数据模型、LSM Tree 与 B+ Tree、事务隔离、CAP、分片与一致性哈希、副本复制，以及批处理与流处理的基本思路，并结合 MySQL、Codis、Kafka、Elasticsearch 和 ZooKeeper 说明设计取舍。编码与 schema 演进、共识协议细节，以及批流处理的完整机制等内容未展开，建议结合原书继续阅读。</p>
-<p>阅读时可以带着三个问题：数据模型为什么这样选？一次成功响应究竟确认了什么？组件故障后，系统如何恢复到可核对的状态？这些问题也可以接入 <a href="/2025/04/01/system-design/01-system-design-methodology/" title="系统设计：技术方案写作、架构选型与设计评审">系统设计：技术方案写作、架构选型与设计评审</a> 中的技术方案与评审流程。</p>
+<p>阅读时可以带着三个问题：数据模型为什么这样选？一次成功响应究竟确认了什么？组件故障后，系统如何恢复到可核对的状态？这些问题也可以接入 <a href="/2025/04/01/system-design/01-system-design-methodology/" title="订单技术方案：写作模板与设计评审实践">订单技术方案：写作模板与设计评审实践</a> 中的技术方案与评审流程。</p>
 <span id="more"></span>
 
 <h2 id="配套课件与阅读路径"><a href="#配套课件与阅读路径" class="headerlink" title="配套课件与阅读路径"></a>配套课件与阅读路径</h2><p><a href="/library/presentations/ddia-reading-share-public.pdf">在线阅读 DDIA 公开版课件（PDF，18 页）</a> · <a href="/library/presentations/ddia-reading-share-public.pptx">下载可编辑课件（PPTX）</a></p>
@@ -359,7 +359,7 @@
 <td>迟到、重算与版本切换怎样核对</td>
 </tr>
 </tbody></table>
-<p>增加一个组件，同时增加了更新链路和失败组合。需要记录事实怎样传播、谁负责重试，以及怎样发现和修复差异。缓存与异步任务的具体设计可以结合 <a href="/2025/04/01/system-design/01-system-design-methodology/" title="系统设计：技术方案写作、架构选型与设计评审">系统设计：技术方案写作、架构选型与设计评审</a> 阅读。</p>
+<p>增加一个组件，同时增加了更新链路和失败组合。需要记录事实怎样传播、谁负责重试，以及怎样发现和修复差异。缓存与异步任务的具体设计可以结合 <a href="/2025/04/01/system-design/01-system-design-methodology/" title="订单技术方案：写作模板与设计评审实践">订单技术方案：写作模板与设计评审实践</a> 阅读。</p>
 <h2 id="数据模型与存储引擎"><a href="#数据模型与存储引擎" class="headerlink" title="数据模型与存储引擎"></a>数据模型与存储引擎</h2><h3 id="关系与文档：从访问模式开始"><a href="#关系与文档：从访问模式开始" class="headerlink" title="关系与文档：从访问模式开始"></a>关系与文档：从访问模式开始</h3><p>关系模型适合表达关联、共享实体以及需要集中检查的约束；文档模型适合把经常一起访问的聚合组织成嵌套结构。它们都需要处理 schema 演进，只是约束的落点和迁移方式不同。<a href="#ref-1">[1]</a></p>
 <p>例如订单包含多个订单项，读取完整订单时可以考虑嵌套；商品与标签是多对多关系，而且标签独立修改时，拆开保存往往更容易控制更新。如果将共享事实复制进大量文档，就必须承担同步和核对成本。</p>
 <p>“文档数据库不支持事务”不能作为类别结论。MongoDB 支持多文档事务，但事务能力仍取决于部署条件、读写关注设置和使用范围；分布式事务也有成本。选型应检查具体产品和版本，而不是仅比较 SQL 与 NoSQL 标签。<a href="#ref-2">[2]</a></p>
@@ -615,7 +615,7 @@
 
   <div class="copyright">
     &copy; 
-    <span itemprop="copyrightYear">2026</span>
+    <span itemprop="copyrightYear">2027</span>
     <span class="with-love">
       <i class="fa fa-heart"></i>
     </span>
