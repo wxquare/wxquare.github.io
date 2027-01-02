@@ -1,5 +1,5 @@
 ---
-title: 系统设计：技术方案写作、架构选型与设计评审
+title: 订单技术方案：写作模板与设计评审实践
 date: 2025-04-01
 updated: 2026-10-14
 permalink: /2025/04/01/system-design/01-system-design-methodology/
@@ -18,9 +18,11 @@ toc: true
 
 正文中的容量、业务政策和资源安排是教学假设；版本化产品能力来自所列官方文档，文档核验不代表部署、压测或故障演练已经完成。配套旧课件可在文末阅读，涉及过时结论时以对应章节的修订说明为准。
 
+本文围绕订单创建与可靠通知方案组织交付物，写作时逐节填写目标、证据与评审结论。系统化的业务建模与架构决策方法可先阅读《系统设计方法与案例分析》的第 1 章[[1]](#ref-1)，再用本文的订单方案练习交付与评审。
+
 <!-- more -->
 
-## 技术方案解决什么问题
+## 订单技术方案的交付物
 
 方案让业务、研发、测试和运维对目标、边界、取舍和验证达成一致。它既是开发前的决策材料，也是后续维护者理解“为什么这样做”的依据。组件清单回答用了什么；技术方案还必须回答为什么需要、失败会怎样、怎样证明有效。
 
@@ -37,7 +39,7 @@ toc: true
 
 ## 目标、约束与验收条件
 
-先区分业务正确性、性能、可靠性、安全与成本，避免把“高可用、可扩展”当作已经可验收的要求。SLI 是观测指标，SLO 是在明确统计窗口与有效请求口径下设定的目标，SLA 是包含责任或后果约定的服务协议。目标需与利益相关者确认，内部性能目标不应一概称为 SLA。[[1]](#ref-1)
+先区分业务正确性、性能、可靠性、安全与成本，避免把“高可用、可扩展”当作已经可验收的要求。SLI 是观测指标，SLO 是在明确统计窗口与有效请求口径下设定的目标，SLA 是包含责任或后果约定的服务协议。目标需与利益相关者确认，内部性能目标不应一概称为 SLA。[[2]](#ref-2)
 
 | 要定义的内容 | 写法与验收问题 |
 |---|---|
@@ -58,7 +60,7 @@ toc: true
 
 ### 流量估算：平均、峰值与突发
 
-下面构造一个图片服务的教学示例，所有输入均为假设，不是线上测量或通用经验阈值。沿用同一组输入计算请求、传输与存储，再单独定义缓存工作集。容量规划需要根据实际负载及增长验证这些假设。[[2]](#ref-2)[[3]](#ref-3)
+下面构造一个图片服务的教学示例，所有输入均为假设，不是线上测量或通用经验阈值。沿用同一组输入计算请求、传输与存储，再单独定义缓存工作集。容量规划需要根据实际负载及增长验证这些假设。[[3]](#ref-3)[[4]](#ref-4)
 
 | 输入 | 教学假设 | 口径 |
 |---|---|---|
@@ -106,7 +108,7 @@ toc: true
 
 ### 把估算变成验证计划
 
-每项关键输入都记录“来源或假设、验证方法、通过条件、责任人、失败时的决定”。以下是待填的验证框架；测试环境的产品版本、实例配置、数据规模、负载分布和工具参数应随结果保存，才能解释测量覆盖了什么。容量规划与持续观测的依据见 [[2]](#ref-2)[[3]](#ref-3)。
+每项关键输入都记录“来源或假设、验证方法、通过条件、责任人、失败时的决定”。以下是待填的验证框架；测试环境的产品版本、实例配置、数据规模、负载分布和工具参数应随结果保存，才能解释测量覆盖了什么。容量规划与持续观测的依据见 [[3]](#ref-3)[[4]](#ref-4)。
 
 | 假设 | 验证方法 | 不成立时如何调整 |
 |---|---|---|
@@ -119,7 +121,7 @@ toc: true
 
 ## 架构视图与职责边界
 
-先画系统与调用方的边界，再展开影响决策的内部组件。C4 用上下文、容器、组件和代码层次组织软件架构视图；按受众选择层次，不必为满足图的数量全部画齐。[[4]](#ref-4) 绘图方法见 {% post_link system-design/07-engineering-diagrams-ai-workflow %}。
+先画系统与调用方的边界，再展开影响决策的内部组件。C4 用上下文、容器、组件和代码层次组织软件架构视图；按受众选择层次，不必为满足图的数量全部画齐。[[5]](#ref-5) 绘图方法见 {% post_link system-design/07-engineering-diagrams-ai-workflow %}。
 
 本文用下表组织关注点，是写作分类，不是对某个架构框架的完整实施。每张图都应标注边界、箭头语义和事实所有者，并能与正文的接口、事务及故障表对应。
 
@@ -134,21 +136,21 @@ toc: true
 
 ### 单体、微服务与通信方式
 
-业务能力的边界与独立部署需求决定是否拆服务。微服务通常按业务能力组织并独立部署，但会引入远程故障、契约兼容和分布式运维责任。[[5]](#ref-5) 本文建议在团队或交付规模尚小、事务边界紧密时先保留模块化单体；当独立发布、隔离或扩容需求有证据时再比较拆分收益。拆分数据库不能自动解决跨系统一致性。
+业务能力的边界与独立部署需求决定是否拆服务。微服务通常按业务能力组织并独立部署，但会引入远程故障、契约兼容和分布式运维责任。[[6]](#ref-6) 本文建议在团队或交付规模尚小、事务边界紧密时先保留模块化单体；当独立发布、隔离或扩容需求有证据时再比较拆分收益。拆分数据库不能自动解决跨系统一致性。
 
 Service Mesh 是服务通信治理的实现选项。引入前需验证统一流量、安全或观测需求是否足以覆盖数据面、控制面和升级成本。本文不保留未经固定版本核验的 Istio 模式能力清单；实际选型必须补充发行版本、部署模式、协议覆盖、策略生效范围和故障测试，当前标为待调研。
 
-RPC 描述远程调用方式，Protobuf 描述序列化与接口定义，不能当作同一种选项。gRPC 官方概念文档说明 unary、服务端流、客户端流和双向流等调用形态及 deadline；Protobuf 官方概览说明结构化消息及生成代码。这里只引用协议与概念，不宣称某语言 SDK 的具体支持版本。[[6]](#ref-6)[[7]](#ref-7) 选型时核对调用方生态、兼容演进、超时传播、重试副作用和调试成本，不以“二进制一定更快”作结论。
+RPC 描述远程调用方式，Protobuf 描述序列化与接口定义，不能当作同一种选项。gRPC 官方概念文档说明 unary、服务端流、客户端流和双向流等调用形态及 deadline；Protobuf 官方概览说明结构化消息及生成代码。这里只引用协议与概念，不宣称某语言 SDK 的具体支持版本。[[7]](#ref-7)[[8]](#ref-8) 选型时核对调用方生态、兼容演进、超时传播、重试副作用和调试成本，不以“二进制一定更快”作结论。
 
 ### 接入层：只保留影响决策的判断
 
 | 机制 | 适用条件与决定 | 必须验证的边界及直接来源 |
 |---|---|---|
-| DNS | 用名称定位服务，规划记录、TTL 与缓存更新 | DNS 缓存意味着记录改变并非立即被全部调用方看到；不能单独承诺瞬时切换。RFC 1034 定义解析与缓存模型 [[8]](#ref-8) |
-| 正向代理 | 客户端需要集中出站访问或网络策略 | 核对实际客户端配置、认证、出口故障和可达目标；没有此需求就不加这一跳；HTTP 代理角色定义见 RFC 9110 [[9]](#ref-9) |
-| 反向代理 | 入口需要转发请求、隐藏上游或集中处理接入策略 | 核对原始地址、头部、TLS 边界与超时；NGINX 反向代理文档说明向上游转发及头部设置，具体指令仍按部署版本验证 [[10]](#ref-10) |
-| 七层负载均衡 | HTTP 请求需要应用层路由或选择上游 | 核对会话状态、失败重试及路由行为；NGINX HTTP 文档列出分发方法，默认算法不是适用于所有负载的最优选择 [[11]](#ref-11) |
-| 四层负载均衡 | 需要 TCP/UDP 流量分发 | 不据此承诺 HTTP 路径级策略；NGINX stream 文档说明 TCP/UDP 代理，模块及发行版可用性需按实际构建验证 [[12]](#ref-12) |
+| DNS | 用名称定位服务，规划记录、TTL 与缓存更新 | DNS 缓存意味着记录改变并非立即被全部调用方看到；不能单独承诺瞬时切换。RFC 1034 定义解析与缓存模型 [[9]](#ref-9) |
+| 正向代理 | 客户端需要集中出站访问或网络策略 | 核对实际客户端配置、认证、出口故障和可达目标；没有此需求就不加这一跳；HTTP 代理角色定义见 RFC 9110 [[10]](#ref-10) |
+| 反向代理 | 入口需要转发请求、隐藏上游或集中处理接入策略 | 核对原始地址、头部、TLS 边界与超时；NGINX 反向代理文档说明向上游转发及头部设置，具体指令仍按部署版本验证 [[11]](#ref-11) |
+| 七层负载均衡 | HTTP 请求需要应用层路由或选择上游 | 核对会话状态、失败重试及路由行为；NGINX HTTP 文档列出分发方法，默认算法不是适用于所有负载的最优选择 [[12]](#ref-12) |
+| 四层负载均衡 | 需要 TCP/UDP 流量分发 | 不据此承诺 HTTP 路径级策略；NGINX stream 文档说明 TCP/UDP 代理，模块及发行版可用性需按实际构建验证 [[13]](#ref-13) |
 
 这些文档用于解释边界，没有在本文验证 NGINX 的部署版本、商业功能或吞吐。入口高可用还需明确自身故障域、健康检查、存量连接和后端剩余容量；后端无状态也不意味着数据库或供应商可以无限扩容。
 
@@ -172,9 +174,9 @@ RPC 描述远程调用方式，Protobuf 描述序列化与接口定义，不能�
 | PATCH | 按约定补丁格式修改资源 | 不天然幂等；递增等操作重复执行会改变结果 |
 | DELETE | 删除指定资源或解除其关联 | 方法语义幂等；重复调用的状态码可以不同 |
 
-HTTP 幂等性针对多次相同请求的预期效果，不要求每次响应相同。PATCH 的具体行为还取决于补丁媒体类型。[[9]](#ref-9)[[13]](#ref-13)
+HTTP 幂等性针对多次相同请求的预期效果，不要求每次响应相同。PATCH 的具体行为还取决于补丁媒体类型。[[10]](#ref-10)[[14]](#ref-14)
 
-下面是假设接口契约的示例：使用示例域名，PATCH 约定 `application/merge-patch+json`，`If-Match` 使用查询响应中的强 ETag。对于已通过常规检查、原本可以执行的修改请求，若 ETag 前置条件不成立且服务端没有确认同一次修改已完成，则不执行修改，返回 412。订单状态不允许修改等业务冲突可以返回 409；不能把它与条件请求的 412 混用。幂等键是应用契约，不能仅添加一个头就认为服务端实现了去重。JSON Merge Patch 的格式定义见 [[14]](#ref-14)。
+下面是假设接口契约的示例：使用示例域名，PATCH 约定 `application/merge-patch+json`，`If-Match` 使用查询响应中的强 ETag。对于已通过常规检查、原本可以执行的修改请求，若 ETag 前置条件不成立且服务端没有确认同一次修改已完成，则不执行修改，返回 412。订单状态不允许修改等业务冲突可以返回 409；不能把它与条件请求的 412 混用。幂等键是应用契约，不能仅添加一个头就认为服务端实现了去重。JSON Merge Patch 的格式定义见 [[15]](#ref-15)。
 
 ```bash
 # 查询订单
@@ -197,7 +199,7 @@ curl -X PATCH 'https://api.example.com/v1/orders/order-123' \
 
 ### API 错误码设计规范
 
-HTTP 状态码用于表达协议层面的结果，响应体提供稳定的业务错误类型和详情。课件第 15 页的“始终返回 200”及旧厂商示例已过时，不应作为通用规范。状态语义应以 HTTP 标准和实际接口契约为准。[[9]](#ref-9)
+HTTP 状态码用于表达协议层面的结果，响应体提供稳定的业务错误类型和详情。课件第 15 页的“始终返回 200”及旧厂商示例已过时，不应作为通用规范。状态语义应以 HTTP 标准和实际接口契约为准。[[10]](#ref-10)
 
 | 状态码 | 典型语义 | 调用方处理 |
 |---|---|---|
@@ -208,10 +210,10 @@ HTTP 状态码用于表达协议层面的结果，响应体提供稳定的业务
 | 409 | 与当前资源状态冲突，例如订单状态不允许取消，或应用自行检查出的版本冲突 | 刷新事实并重新决定业务意图 |
 | 412 | `If-Match` 等请求前置条件求值为假 | 重新查询资源与 ETag，确认业务意图后再构造请求 |
 | 422 | 内容格式可理解，但无法按请求语义处理 | 按稳定错误类型修正业务输入 |
-| 429 | 请求频率受到限制；服务端可提供 `Retry-After` [[15]](#ref-15) | 遵守服务端退避要求与客户端预算 |
+| 429 | 请求频率受到限制；服务端可提供 `Retry-After` [[16]](#ref-16) | 遵守服务端退避要求与客户端预算 |
 | 500 / 502 / 503 / 504 | 服务端异常、网关响应无效、服务不可用、网关超时 | 是否重试取决于错误契约与副作用，不能一概重试 |
 
-可采用 RFC 9457 Problem Details，用 `type` 提供稳定问题类别，`title` 提供简述，`status` 与实际 HTTP 状态一致，`detail` 提供本次问题说明。业务错误码无需编码服务组织结构；数字或字符串均可，重点是唯一、稳定、文档化。[[16]](#ref-16)
+可采用 RFC 9457 Problem Details，用 `type` 提供稳定问题类别，`title` 提供简述，`status` 与实际 HTTP 状态一致，`detail` 提供本次问题说明。业务错误码无需编码服务组织结构；数字或字符串均可，重点是唯一、稳定、文档化。[[17]](#ref-17)
 
 ```http
 HTTP/1.1 409 Conflict
@@ -235,10 +237,10 @@ Content-Type: application/problem+json
 
 以创建订单为例，本文建议检查以下契约：
 
-1. **识别同一次业务意图**：调用方在重试时复用幂等键，服务端按租户、操作与键限定作用域，并比较请求摘要；同一个键不能悄悄用于不同订单内容。[[17]](#ref-17)
-2. **原子占用与业务写入**：通过唯一约束及事务或受控状态转换处理并发请求，避免“先查询不存在，再分别创建”的竞争。仅有内存去重不能保护多实例；数据库约束与事务范围见 [[18]](#ref-18)[[19]](#ref-19)。
-3. **处理执行中和结果未知**：区分执行中、已成功、已失败与待核实。超时只表示调用方未及时拿到结果，不能据此断言订单或支付失败。带副作用的操作需要明确幂等契约后才适合重试。[[20]](#ref-20)
-4. **定义保存与清理策略**：说明键的保留范围、重复请求返回方式和到期后的行为；不能让过期去重记录绕过仍需保持的业务唯一约束；晚到请求与保留窗口见 [[17]](#ref-17)。
+1. **识别同一次业务意图**：调用方在重试时复用幂等键，服务端按租户、操作与键限定作用域，并比较请求摘要；同一个键不能悄悄用于不同订单内容。[[18]](#ref-18)
+2. **原子占用与业务写入**：通过唯一约束及事务或受控状态转换处理并发请求，避免“先查询不存在，再分别创建”的竞争。仅有内存去重不能保护多实例；数据库约束与事务范围见 [[19]](#ref-19)[[20]](#ref-20)。
+3. **处理执行中和结果未知**：区分执行中、已成功、已失败与待核实。超时只表示调用方未及时拿到结果，不能据此断言订单或支付失败。带副作用的操作需要明确幂等契约后才适合重试。[[21]](#ref-21)
+4. **定义保存与清理策略**：说明键的保留范围、重复请求返回方式和到期后的行为；不能让过期去重记录绕过仍需保持的业务唯一约束；晚到请求与保留窗口见 [[18]](#ref-18)。
 
 条件更新和版本号可以阻止不合法状态迁移，但使用锁本身不等于业务幂等。对于支付、发货等外部副作用，还需把业务操作标识传给下游，或通过查询与对账核实结果。
 
@@ -248,8 +250,8 @@ Content-Type: application/problem+json
 
 | 能力 | 需要核对的产品条件 | 不能由分类直接推出的结论 |
 |---|---|---|
-| 事务与 ACID | 事务范围、隔离级别、读写确认与故障行为；MongoDB 8.0 在副本集和分片集群上支持多文档事务，仍有配置条件与代价 [[21]](#ref-21) | NoSQL 都不支持事务，或支持事务就没有跨系统一致性问题 |
-| 水平扩展 | 分片或分布式执行能力、路由、热点、跨片事务与迁移；PostgreSQL 18 的表分区将逻辑表拆成物理分区，本身不提供跨节点分片 [[22]](#ref-22) | SQL 都不能水平扩展，或分区就等同于分布式分片 |
+| 事务与 ACID | 事务范围、隔离级别、读写确认与故障行为；MongoDB 8.0 在副本集和分片集群上支持多文档事务，仍有配置条件与代价 [[22]](#ref-22) | NoSQL 都不支持事务，或支持事务就没有跨系统一致性问题 |
+| 水平扩展 | 分片或分布式执行能力、路由、热点、跨片事务与迁移；PostgreSQL 18 的表分区将逻辑表拆成物理分区，本身不提供跨节点分片 [[23]](#ref-23) | SQL 都不能水平扩展，或分区就等同于分布式分片 |
 | 可用性与数据持久性 | 副本故障域、写入确认、选主与旧主隔离、切换剩余容量及恢复验证 | NoSQL 或 NewSQL 天然高可用，或多副本就保证已确认数据不丢失 |
 
 上表中的产品行为分别以 MongoDB 8.0 和 PostgreSQL 18 官方文档为核验范围；其他产品或版本需要重新核对，不能把这两个例子推广为类别保证。
@@ -268,11 +270,11 @@ Content-Type: application/problem+json
 
 #### 分区、分片与副本的边界
 
-课件第 24 页的“超过 500 万行就分表”只是经验提示，不是容量标准。先用查询计划与压测识别瓶颈，再比较索引优化、归档、扩容和数据拆分。以 PostgreSQL 为例，表分区用于将逻辑表拆成物理分区，是否受益依赖查询与维护方式；分区本身不等于跨节点分片。[[22]](#ref-22)
+课件第 24 页的“超过 500 万行就分表”只是经验提示，不是容量标准。先用查询计划与压测识别瓶颈，再比较索引优化、归档、扩容和数据拆分。以 PostgreSQL 为例，表分区用于将逻辑表拆成物理分区，是否受益依赖查询与维护方式；分区本身不等于跨节点分片。[[23]](#ref-23)
 
 分片键要同时考虑查询路由、数据倾斜、事务范围与迁移成本。一致性哈希有助于控制节点变化时的键迁移范围，但不能自动消除热点，也不能替代数据迁移协议。
 
-副本设计应回答：从哪里读、复制延迟是否可接受、何时确认写入、谁负责切换、切换后如何避免旧主继续写。课件第 25 页的副本收益需要这些前提；读写分离、跨区恢复与备份恢复应分别验证。PostgreSQL 18 的同步提交、副本配置及切换隔离要求见 [[23]](#ref-23)[[24]](#ref-24)[[25]](#ref-25)。
+副本设计应回答：从哪里读、复制延迟是否可接受、何时确认写入、谁负责切换、切换后如何避免旧主继续写。课件第 25 页的副本收益需要这些前提；读写分离、跨区恢复与备份恢复应分别验证。PostgreSQL 18 的同步提交、副本配置及切换隔离要求见 [[24]](#ref-24)[[25]](#ref-25)[[26]](#ref-26)。
 
 ## 缓存、异步与失败恢复
 
@@ -290,21 +292,21 @@ Content-Type: application/problem+json
 | 共享远程缓存 | 多实例需要复用缓存，网络成本可接受 | 网络延迟、缓存集群故障与源站一致性 |
 | 多级缓存 | 已验证单层缓存无法满足需求 | 多层失效顺序、容量治理与更复杂的故障定位 |
 
-课件第 27 页的“远程缓存一致性好”应限定为共享数据带来的实例间差异减少；共享缓存减少实例间差异，并不保证与数据库一致；本地缓存还会在每个新实例启动时产生冷读。是否采用多级缓存，应结合负载验证。[[26]](#ref-26)
+课件第 27 页的“远程缓存一致性好”应限定为共享数据带来的实例间差异减少；共享缓存减少实例间差异，并不保证与数据库一致；本地缓存还会在每个新实例启动时产生冷读。是否采用多级缓存，应结合负载验证。[[27]](#ref-27)
 
 课件第 28 页的“双 buffer”和 LRU 解决不同问题：前者用于准备新快照并切换读取版本，后者用于容量不足时选择淘汰对象，可以组合使用。LRU 不负责缓存失效通知，也不能保证数据新鲜。
 
 #### 缓存怎样更新
 
-以 Cache-Aside（旁路缓存）为例：读请求先查缓存，未命中时读取数据库并回填；写请求先更新数据库，再使相关缓存失效。即使遵循这个顺序，并发读回填和失效失败仍可能留下旧值，因此旁路缓存不保证强一致性。[[27]](#ref-27)
+以 Cache-Aside（旁路缓存）为例：读请求先查缓存，未命中时读取数据库并回填；写请求先更新数据库，再使相关缓存失效。即使遵循这个顺序，并发读回填和失效失败仍可能留下旧值，因此旁路缓存不保证强一致性。[[28]](#ref-28)
 
 方案需说明失效失败如何重试、旧版本如何识别、TTL 如何兜底，以及关键业务如何核对事实。“延迟双删”不能脱离读写耗时和失败假设被当作通用一致性保证。对于商品详情，可以接受有界陈旧；对于库存扣减、支付确认，应在权威写入路径检查业务约束。
 
-Write-Through 将缓存更新与存储写入串在一条受控路径上，适用于需要读己之写新鲜度的读多场景，但仍需明确中途失败如何处理。Microsoft 缓存指导给出这一适用条件，并提醒不要只在易失缓存中保存重要事实。[[28]](#ref-28) 若自行设计成先确认缓存写入、再异步持久化，本文据此推导：必须另行承担待写事实的可靠保存、顺序与恢复责任。选择读写模式之前，应先说明成功响应究竟确认了什么。
+Write-Through 将缓存更新与存储写入串在一条受控路径上，适用于需要读己之写新鲜度的读多场景，但仍需明确中途失败如何处理。Microsoft 缓存指导给出这一适用条件，并提醒不要只在易失缓存中保存重要事实。[[29]](#ref-29) 若自行设计成先确认缓存写入、再异步持久化，本文据此推导：必须另行承担待写事实的可靠保存、顺序与恢复责任。选择读写模式之前，应先说明成功响应究竟确认了什么。
 
 #### 缓存失效时怎样保护源站
 
-课件第 30 页的保护措施不能单独保证恢复。缓存会降低正常回源量，也可能让数据库容量被低估。应测试冷启动、批量过期和缓存不可用时的行为，并限制最大回源负载。[[26]](#ref-26)
+课件第 30 页的保护措施不能单独保证恢复。缓存会降低正常回源量，也可能让数据库容量被低估。应测试冷启动、批量过期和缓存不可用时的行为，并限制最大回源负载。[[27]](#ref-27)
 
 - **热点失效**：合并同一键的并发回源，必要时按业务允许的范围返回旧值。
 - **集中失效**：错开过期或刷新时间，配合限流与降级；随机 TTL 只能缓解同步过期。
@@ -319,7 +321,7 @@ Write-Through 将缓存更新与存储写入串在一条受控路径上，适用
 
 #### 区分受理、完成与通知
 
-例如支付请求已经被受理，业务处理可能尚未完成；业务已经完成，回调也可能没有送达。接口、任务状态与用户展示应区分这些阶段。HTTP 202 只代表已接受处理，需要另行定义结果查询或通知契约。[[9]](#ref-9)
+例如支付请求已经被受理，业务处理可能尚未完成；业务已经完成，回调也可能没有送达。接口、任务状态与用户展示应区分这些阶段。HTTP 202 只代表已接受处理，需要另行定义结果查询或通知契约。[[10]](#ref-10)
 
 外部调用超时或回调丢失时，先把结果记为待核实，再通过业务操作标识查询权威状态。只有确认失败且满足业务条件时，才能决定重试或补偿；不要因为“没收到成功”就重新支付。
 
@@ -334,13 +336,13 @@ Write-Through 将缓存更新与存储写入串在一条受控路径上，适用
 | 外部操作结果未知 | 查询权威状态、对账，必要时进入人工核实 | 待核实任务的年龄与处理记录 |
 | 永久业务错误 | 进入明确终态或人工处理流程 | 失败原因分布与人工处理进度 |
 
-第一种方式对应 Transactional Outbox：本地事务保证业务事实和待发布事件一起提交，不代表消息只投递一次；发布器仍可能重复发送，消费者仍需幂等。[[29]](#ref-29)
+第一种方式对应 Transactional Outbox：本地事务保证业务事实和待发布事件一起提交，不代表消息只投递一次；发布器仍可能重复发送，消费者仍需幂等。[[30]](#ref-30)
 
 #### 控制重试、顺序与积压
 
-区分可恢复的暂时错误和需要修改输入的业务拒绝。重试应有超时、次数或总时限预算，使用退避和抖动，避免调用链各层同时重试放大流量。重试耗尽后的任务应有可审计的人工处理或补偿入口；跨系统补偿通常是新业务动作，不是数据库回滚。[[20]](#ref-20)
+区分可恢复的暂时错误和需要修改输入的业务拒绝。重试应有超时、次数或总时限预算，使用退避和抖动，避免调用链各层同时重试放大流量。重试耗尽后的任务应有可审计的人工处理或补偿入口；跨系统补偿通常是新业务动作，不是数据库回滚。[[21]](#ref-21)
 
-课件第 33 页的顺序结论需要限定范围：Kafka 4.1 的分区日志提供分区内顺序，不等于所有业务消息全局有序。应用还需检查分区键、消费并发、重试路径与业务版本。Kafka 的事务处理语义也不能直接推导出外部支付、数据库和发货副作用都只执行一次。[[30]](#ref-30)
+课件第 33 页的顺序结论需要限定范围：Kafka 4.1 的分区日志提供分区内顺序，不等于所有业务消息全局有序。应用还需检查分区键、消费并发、重试路径与业务版本。Kafka 的事务处理语义也不能直接推导出外部支付、数据库和发货副作用都只执行一次。[[31]](#ref-31)
 
 监控除了消费 lag，还要覆盖最老任务年龄、处理速率、重试次数、失败终态和业务结果。只有记录异常日志，无法证明任务最终完成。可靠发布、投影和去重的进一步讨论见 {% post_link system-design/02-clean-architecture-ddd-cqrs %}。
 
@@ -362,7 +364,7 @@ Write-Through 将缓存更新与存储写入串在一条受控路径上，适用
 
 如果报价会在有效期内被撤销，首次创单就需要与上游原子确认报价的契约，本例的本地验签方案不能提供这项保证。这里选择不可变快照，是为了明确本地事务能覆盖哪些事实。
 
-下表的目标值全部是教学假设。SLI 分母、统计窗口和故障范围必须与业务及运维确认，不能把“设计了机制”写成“已经达到指标”。[[1]](#ref-1)
+下表的目标值全部是教学假设。SLI 分母、统计窗口和故障范围必须与业务及运维确认，不能把“设计了机制”写成“已经达到指标”。[[2]](#ref-2)
 
 | 指标 | 假设目标与统计口径 | 发布前验证材料 |
 |---|---|---|
@@ -376,7 +378,7 @@ Write-Through 将缓存更新与存储写入串在一条受控路径上，适用
 
 ### 容量估算与资源预算
 
-本例另行假设每日 100 万次首次创单，每单产生一个 `OrderCreated` 事件和一种创建通知；峰值系数按 20。请求平均 2 KiB、响应平均 0.5 KiB；下面的记录大小为假设平均逻辑载荷，不包含索引、WAL、碎片、副本和备份。KiB = 1,024 B，结果 GB 使用十进制。[[2]](#ref-2)[[3]](#ref-3)
+本例另行假设每日 100 万次首次创单，每单产生一个 `OrderCreated` 事件和一种创建通知；峰值系数按 20。请求平均 2 KiB、响应平均 0.5 KiB；下面的记录大小为假设平均逻辑载荷，不包含索引、WAL、碎片、副本和备份。KiB = 1,024 B，结果 GB 使用十进制。[[3]](#ref-3)[[4]](#ref-4)
 
 | 估算项 | 算式 | 结果与边界 |
 |---|---|---|
@@ -427,7 +429,7 @@ graph TD
 
 ### 数据模型、不变量与事务
 
-下面给出 PostgreSQL 18 语境下的关键模型与约束，而不是全量 DDL。金额用最小货币单位整数和币种表达；唯一键中的租户、买家、意图及业务类型字段均要求 `NOT NULL`，避免可空字段绕过预期唯一性。[[18]](#ref-18)
+下面给出 PostgreSQL 18 语境下的关键模型与约束，而不是全量 DDL。金额用最小货币单位整数和币种表达；唯一键中的租户、买家、意图及业务类型字段均要求 `NOT NULL`，避免可空字段绕过预期唯一性。[[19]](#ref-19)
 
 | 模型 | 关键字段与约束 | 查询或更新依据 |
 |---|---|---|
@@ -436,13 +438,13 @@ graph TD
 | `outbox_events` | `event_id` 主键；`UNIQUE(order_id, event_type, aggregate_version)`；载荷、`schema_version`、发布状态、尝试次数、`next_attempt_at`、租约与领取版本 | 按待处理状态和可重试时间扫描；领取与完成都校验领取版本 |
 | `notification_tasks` | `task_id` 主键，按租户、订单和通知类型确定性派生；`UNIQUE(tenant_id, event_id)` 与 `UNIQUE(tenant_id, order_id, notification_kind)`；`event_digest`、供应商业务键、状态、回执、重试预算、租约与领取版本 | 按状态和执行时间调度；同一订单的同类通知只形成一个任务，恢复时不随机生成新的供应商业务键 |
 
-订单、创单回执和初始 Outbox 事件写入**同一个本地事务**：任何一步失败全部回滚，事务外不提前发送消息。历史订单与事件标识不会因为客户端换了幂等键而重新生成。通知任务在另一个本地事务中落库，并在提交后确认消息；这两个数据库之间不宣称原子提交。[[19]](#ref-19)[[29]](#ref-29)
+订单、创单回执和初始 Outbox 事件写入**同一个本地事务**：任何一步失败全部回滚，事务外不提前发送消息。历史订单与事件标识不会因为客户端换了幂等键而重新生成。通知任务在另一个本地事务中落库，并在提交后确认消息；这两个数据库之间不宣称原子提交。[[20]](#ref-20)[[30]](#ref-30)
 
 本例没有单独提交、长期驻留的“创单处理中”回执：处理中只是在尚未提交的数据库事务内占用唯一键；回执对外可见时，订单和事件也必须已经提交。并发请求遇到唯一约束竞争，短暂等待后重新读取结果；等待预算耗尽就返回处理中冲突，不伪装成已接受的异步任务。遇到唯一冲突后，应回滚失败事务，在新事务中读取或关联既有结果。
 
-首次创单只接受有效期内的结算意图；已成功的相同意图在假设的 90 天回执窗口内允许重放，不能因为报价现在过期而重新查价或重建订单。删除回执或归档订单时，要保留业务唯一映射直到意图不再可能被合法受理；超过窗口的旧意图拒绝新建，不能因为找不到去重记录就将它当新意图。幂等键保留时间与业务意图生命周期需要一起设计。[[17]](#ref-17)
+首次创单只接受有效期内的结算意图；已成功的相同意图在假设的 90 天回执窗口内允许重放，不能因为报价现在过期而重新查价或重建订单。删除回执或归档订单时，要保留业务唯一映射直到意图不再可能被合法受理；超过窗口的旧意图拒绝新建，不能因为找不到去重记录就将它当新意图。幂等键保留时间与业务意图生命周期需要一起设计。[[18]](#ref-18)
 
-创单事务采用本地 WAL 持久化及已配置同步副本的确认策略，再向调用方返回成功。以 PostgreSQL 为例，仅设置 `synchronous_commit=on` 而没有配置同步副本，不能保证远端持久化；同步副本失效时，本例暂停成功确认而不是悄悄改为异步提交。切换前必须隔离旧主，并确认接管副本包含应保留的写入。上述机制是恢复目标的前提，不替代故障演练。[[23]](#ref-23)[[24]](#ref-24)[[25]](#ref-25)
+创单事务采用本地 WAL 持久化及已配置同步副本的确认策略，再向调用方返回成功。以 PostgreSQL 为例，仅设置 `synchronous_commit=on` 而没有配置同步副本，不能保证远端持久化；同步副本失效时，本例暂停成功确认而不是悄悄改为异步提交。切换前必须隔离旧主，并确认接管副本包含应保留的写入。上述机制是恢复目标的前提，不替代故障演练。[[24]](#ref-24)[[25]](#ref-25)[[26]](#ref-26)
 
 ### 接口契约与并发处理
 
@@ -459,7 +461,7 @@ Idempotency-Key: checkout-retry-123
 }
 ```
 
-首次成功的示意响应如下。`COMMITTED` 表示创单回执，不是支付状态；查询当前订单和通知结果使用 `GET /v1/orders/order-123`。对同一业务意图重放时，本例返回 200 和相同的订单标识与创单事实，不要求重放响应与首次响应的状态码相同。[[9]](#ref-9)
+首次成功的示意响应如下。`COMMITTED` 表示创单回执，不是支付状态；查询当前订单和通知结果使用 `GET /v1/orders/order-123`。对同一业务意图重放时，本例返回 200 和相同的订单标识与创单事实，不要求重放响应与首次响应的状态码相同。[[10]](#ref-10)
 
 ```http
 HTTP/1.1 201 Created
@@ -474,7 +476,7 @@ Location: /v1/orders/order-123
 }
 ```
 
-19900 与 CNY 均为假设快照值。接口错误采用前文的 Problem Details；错误类型是本例约定，不是 HTTP 标准规定的业务分类。[[16]](#ref-16)
+19900 与 CNY 均为假设快照值。接口错误采用前文的 Problem Details；错误类型是本例约定，不是 HTTP 标准规定的业务分类。[[17]](#ref-17)
 
 | 请求场景 | 本例响应 | 服务端与调用方动作 |
 |---|---|---|
@@ -494,7 +496,7 @@ Location: /v1/orders/order-123
 
 本节应用[可恢复任务](#让任务可以恢复)的判断：可靠移交与防止重复副作用是两项责任。
 
-**决策状态：教学方案拟采用，待故障注入与容量验证后才能用于真实发布。** 背景是订单提交与事件发布的双写缺口；驱动因素是订单正确性、通知可恢复、请求延迟和现有团队的运维能力。以下比较使用同一组维度。[[31]](#ref-31)
+**决策状态：教学方案拟采用，待故障注入与容量验证后才能用于真实发布。** 背景是订单提交与事件发布的双写缺口；驱动因素是订单正确性、通知可恢复、请求延迟和现有团队的运维能力。以下比较使用同一组维度。[[32]](#ref-32)
 
 | 候选方案 | 正确性与恢复 | 请求延迟 | 成本与复杂度 |
 |---|---|---|---|
@@ -502,7 +504,7 @@ Location: /v1/orders/order-123
 | 订单与 Outbox 同事务，发布器恢复 | 保证订单与待发布事实一起提交；允许重复发布，需要消费者和供应商契约继续保护副作用 | 创单只等待本地持久事务；通知有额外排队延迟 | 增加事件表、轮询、清理、告警与对账 |
 | 本地事实经 CDC 发布 | 可从变更流衔接发布，但仍要定义事件模型、重复处理、位点恢复和删除边界 | 不要求请求等待发布 | 团队需维护采集、位点、重放和 schema 演进；本例没有已验证的 CDC 基础设施 |
 
-**决策：选择本地事务加 Outbox。** 获得的是可核对的发布意图、崩溃后恢复发送和较短的创单依赖链；主动牺牲的是立即通知和较低的存储、运维复杂度。接受重复投递、发布延迟、同步数据库故障时暂停创单，以及供应商未知结果需要人工核实的风险。它不提供跨数据库原子提交、全局顺序或所有外部动作恰好执行一次。[[29]](#ref-29)
+**决策：选择本地事务加 Outbox。** 获得的是可核对的发布意图、崩溃后恢复发送和较短的创单依赖链；主动牺牲的是立即通知和较低的存储、运维复杂度。接受重复投递、发布延迟、同步数据库故障时暂停创单，以及供应商未知结果需要人工核实的风险。它不提供跨数据库原子提交、全局顺序或所有外部动作恰好执行一次。[[30]](#ref-30)
 
 后续按创单 p99、最老待发布事件年龄、扫描成本、通知时效、积压恢复速度和运维投入验证。若峰值压测不达标、轮询影响事务负载、通知时效要求明显收紧，或团队已有可验证的 CDC 平台，再重新比较采集与发布方式；不能仅因“CDC 更先进”替换方案。
 
@@ -525,7 +527,7 @@ Location: /v1/orders/order-123
 | 供应商既不支持业务幂等，也无法查询结果 | 保留 `UNKNOWN/MANUAL`，由人工核实；不盲目自动重发 | 明确不能保证不重复且不漏发，业务接受限制或更换供应商 |
 | 队列数据丢失、任务缺失或异常长期积压 | 对账订单、事件与任务；缺失任务时恢复同一事件标识和供应商业务键，先核实是否已受理，控制重放速率；保障窗口已过则人工核实 | 最终结果由业务事实核对，不仅看队列 lag 为零 |
 
-外部供应商必须确认业务键保留时间覆盖自动重试窗口。本文假设自动重试总预算 24 小时，使用退避、抖动及全局限流；永久业务拒绝不自动重试。预算耗尽后转人工，若幂等键保障已过期，不得以“还是同一个 task_id”为由继续自动发送。较旧事件超出任务去重窗口时也应核实，不能在记录清理后当作全新通知。[[20]](#ref-20)[[17]](#ref-17)
+外部供应商必须确认业务键保留时间覆盖自动重试窗口。本文假设自动重试总预算 24 小时，使用退避、抖动及全局限流；永久业务拒绝不自动重试。预算耗尽后转人工，若幂等键保障已过期，不得以“还是同一个 task_id”为由继续自动发送。较旧事件超出任务去重窗口时也应核实，不能在记录清理后当作全新通知。[[21]](#ref-21)[[18]](#ref-18)
 
 订单应用负责人维护创单与事件不变量，通知负责人维护任务和供应商核实，对账任务按假设每分钟检查超时未完成链路，值班人员处理 `UNKNOWN/MANUAL`。对账、重放和人工重发都记录操作人、原因、原事件与新动作关系。通知失败本身不取消订单；需要取消、退款或释放库存时，必须由相应业务系统确认并执行独立的业务动作。
 
@@ -565,17 +567,17 @@ Location: /v1/orders/order-123
 
 评审出口是：每个目标有验证责任人与证据，每个不变量有约束与失败用例，每项跨系统副作用有未知结果处理，每个已接受风险有观测与接管方式。真实方案中容量、供应商能力、恢复与成本证据尚未齐全时，应明确标记待验证，不因表格填满就通过发布评审。
 
-扩展练习可从短链接、文件同步和消息服务中选择一个，复用同样的输出要求；题目与历史案例线索见 System Design Primer。[[32]](#ref-32) 方案进入开发或发布前，可使用 {% post_link system-design/05-architecture-code-review-checklist %} 复核。
+扩展练习可从短链接、文件同步和消息服务中选择一个，复用同样的输出要求；题目与历史案例线索见 System Design Primer。[[33]](#ref-33) 方案进入开发或发布前，可使用 {% post_link system-design/05-architecture-code-review-checklist %} 复核。
 
 ## 评审、发布与持续维护
 
 ### 用场景和决策记录开展评审
 
-课件第 36 页介绍 ATAM。它通过业务驱动、质量属性场景和架构策略识别风险、敏感点与权衡点，还包括利益相关者参与和场景优先级分析。日常评审可以借用这一思路；只有一张评分表不能宣称完成 ATAM。[[33]](#ref-33)
+课件第 36 页介绍 ATAM。它通过业务驱动、质量属性场景和架构策略识别风险、敏感点与权衡点，还包括利益相关者参与和场景优先级分析。日常评审可以借用这一思路；只有一张评分表不能宣称完成 ATAM。[[34]](#ref-34)
 
 把“缓存性能好”改成场景：“峰值读取下缓存不可用，数据库会怎样，哪些请求允许返回旧值？”再核对响应、负载与恢复证据。TTL 是敏感参数：增大它可减少部分回源，也扩大陈旧窗口。是否接受这项代价由业务容忍度和压测决定。
 
-重要取舍记录为 ADR：背景、状态、决策和后果，包含接受的限制与重新评估条件。旧决策被替代时保留历史并链接新记录。[[31]](#ref-31) 订单案例比较同步直发、Outbox 和 CDC，再依据本地事务边界及运维约束作选择；比较表需要导向决定，不能以“都有优缺点”结束。
+重要取舍记录为 ADR：背景、状态、决策和后果，包含接受的限制与重新评估条件。旧决策被替代时保留历史并链接新记录。[[32]](#ref-32) 订单案例比较同步直发、Outbox 和 CDC，再依据本地事务边界及运维约束作选择；比较表需要导向决定，不能以“都有优缺点”结束。
 
 ### 发布出口与维护责任
 
@@ -587,7 +589,7 @@ Location: /v1/orders/order-123
 | 灰度与回滚 | 逐级放量条件、告警、兼容版本及暂停新写方案 | 保留查询和恢复路径，不能删掉已提交事实 |
 | 运行与接管 | 业务指标、最老积压、失败终态、值班责任人与操作记录 | 补齐观测和人工处理入口 |
 
-发布验证以真实场景和证据为准；本文仅验证文章资源和构建，不冒充订单系统的生产验收。进一步复核可使用 {% post_link system-design/05-architecture-code-review-checklist %}。整体质量属性检查可借助 AWS 和 Azure Well-Architected，但仍要落到本方案的场景与证据。[[34]](#ref-34)[[35]](#ref-35)
+发布验证以真实场景和证据为准；本文仅验证文章资源和构建，不冒充订单系统的生产验收。进一步复核可使用 {% post_link system-design/05-architecture-code-review-checklist %}。整体质量属性检查可借助 AWS 和 Azure Well-Architected，但仍要落到本方案的场景与证据。[[35]](#ref-35)[[36]](#ref-36)
 
 方案随代码演进：契约、不变量、版本或关键依赖变化时更新正文和 ADR，故障复盘补充曾被遗漏的失败条件。每项未决问题记录负责人和到期时间；依赖升级、官方文档变化或读者纠错触发复核。这里的文档核验日期为 2026-10-14，访问日期只记录实际检查，产品升级时应重新核对，不能沿用本次日期作为新版本证据。
 
@@ -628,38 +630,41 @@ Location: /v1/orders/order-123
 
 以下来源对应正文判断；版本号表示实际查阅的文档版本，不表示本文部署过该产品。动态文档未锁定发行版本的条目只用于概念解释。
 
-1. <a id="ref-1"></a> [Implementing SLOs](https://sre.google/workbook/implementing-slos/)；Google SRE，2018；访问日期：2026-10-14。
-2. <a id="ref-2"></a> [Architecture strategies for capacity planning](https://learn.microsoft.com/en-us/azure/well-architected/performance-efficiency/capacity-planning)；Microsoft Learn。访问日期：2026-10-14。
-3. <a id="ref-3"></a> [Capacity](https://microsoft.github.io/code-with-engineering-playbook/non-functional-requirements/capacity/)；Microsoft Engineering Fundamentals Playbook。访问日期：2026-10-14。
-4. <a id="ref-4"></a> [The C4 model for visualising software architecture](https://c4model.com/)；Simon Brown，官方文档；访问日期：2026-10-14。
-5. <a id="ref-5"></a> [What are microservices?](https://microservices.io/)；Chris Richardson，Microservices.io；访问日期：2026-10-14。
-6. <a id="ref-6"></a> [Core concepts, architecture and lifecycle](https://grpc.io/docs/what-is-grpc/core-concepts/)；gRPC，官方文档；访问日期：2026-10-14。
-7. <a id="ref-7"></a> [Overview](https://protobuf.dev/overview/)；Protocol Buffers，官方文档；访问日期：2026-10-14。
-8. <a id="ref-8"></a> [RFC 1034: Domain Names — Concepts and Facilities](https://www.rfc-editor.org/rfc/rfc1034.html)；IETF，1987；访问日期：2026-10-14。
-9. <a id="ref-9"></a> [RFC 9110: HTTP Semantics](https://www.rfc-editor.org/rfc/rfc9110.html)；IETF，2022；访问日期：2026-10-14。
-10. <a id="ref-10"></a> [NGINX Reverse Proxy](https://docs.nginx.com/nginx/admin-guide/web-server/reverse-proxy/)；NGINX，官方文档；核验范围：请求转发与头部；未锁定部署版本；访问日期：2026-10-14。
-11. <a id="ref-11"></a> [HTTP Load Balancing](https://docs.nginx.com/nginx/admin-guide/load-balancer/http-load-balancer/)；NGINX，官方文档；未锁定部署版本；访问日期：2026-10-14。
-12. <a id="ref-12"></a> [TCP and UDP Load Balancing](https://docs.nginx.com/nginx/admin-guide/load-balancer/tcp-udp-load-balancer/)；NGINX，官方文档；未锁定部署版本；访问日期：2026-10-14。
-13. <a id="ref-13"></a> [RFC 5789: PATCH Method for HTTP](https://www.rfc-editor.org/rfc/rfc5789.html)；IETF，2010；访问日期：2026-10-14。
-14. <a id="ref-14"></a> [RFC 7396: JSON Merge Patch](https://www.rfc-editor.org/rfc/rfc7396.html)；IETF，2014；访问日期：2026-10-14。
-15. <a id="ref-15"></a> [RFC 6585: Additional HTTP Status Codes](https://www.rfc-editor.org/rfc/rfc6585.html)；IETF，2012；核验范围：429 与 Retry-After；访问日期：2026-10-14。
-16. <a id="ref-16"></a> [RFC 9457: Problem Details for HTTP APIs](https://www.rfc-editor.org/rfc/rfc9457.html)；IETF，2023；访问日期：2026-10-14。
-17. <a id="ref-17"></a> [Making retries safe with idempotent APIs](https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/)；Malcolm Featonby，Amazon Builders’ Library；核验范围：请求标识、参数差异与晚到请求；访问日期：2026-10-14。
-18. <a id="ref-18"></a> [Constraints](https://www.postgresql.org/docs/18/ddl-constraints.html)；PostgreSQL Global Development Group，PostgreSQL 18 文档；核验范围：非空、唯一与检查约束；访问日期：2026-10-14。
-19. <a id="ref-19"></a> [Transactions](https://www.postgresql.org/docs/18/tutorial-transactions.html)；PostgreSQL Global Development Group，PostgreSQL 18 文档；访问日期：2026-10-14。
-20. <a id="ref-20"></a> [Timeouts, retries, and backoff with jitter](https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/)；Amazon，Builders’ Library；访问日期：2026-10-14。
-21. <a id="ref-21"></a> [Transactions](https://www.mongodb.com/docs/v8.0/core/transactions/)；MongoDB，8.0 官方文档；访问日期：2026-10-14。
-22. <a id="ref-22"></a> [Table Partitioning](https://www.postgresql.org/docs/18/ddl-partitioning.html)；PostgreSQL Global Development Group，PostgreSQL 18 文档；访问日期：2026-10-14。
-23. <a id="ref-23"></a> [Write Ahead Log](https://www.postgresql.org/docs/18/runtime-config-wal.html)；PostgreSQL Global Development Group，PostgreSQL 18 文档；核验范围：持久化与同步提交；访问日期：2026-10-14。
-24. <a id="ref-24"></a> [Replication](https://www.postgresql.org/docs/18/runtime-config-replication.html)；PostgreSQL Global Development Group，PostgreSQL 18 文档；核验范围：同步副本配置；访问日期：2026-10-14。
-25. <a id="ref-25"></a> [Failover](https://www.postgresql.org/docs/18/warm-standby-failover.html)；PostgreSQL Global Development Group，PostgreSQL 18 文档；访问日期：2026-10-14。
-26. <a id="ref-26"></a> [Caching challenges and strategies](https://aws.amazon.com/builders-library/caching-challenges-and-strategies/)；Amazon，Builders’ Library；访问日期：2026-10-14。
-27. <a id="ref-27"></a> [Cache-Aside Pattern](https://learn.microsoft.com/en-us/azure/architecture/patterns/cache-aside)；Microsoft，Azure Architecture Center；访问日期：2026-10-14。
-28. <a id="ref-28"></a> [Caching Guidance](https://learn.microsoft.com/en-us/azure/architecture/best-practices/caching)；Microsoft，Azure Architecture Center；核验范围：Write-Through 条件与易失缓存风险；访问日期：2026-10-14。
-29. <a id="ref-29"></a> [Transactional outbox pattern](https://docs.aws.amazon.com/prescriptive-guidance/latest/cloud-design-patterns/transactional-outbox.html)；AWS，Prescriptive Guidance；访问日期：2026-10-14。
-30. <a id="ref-30"></a> [Design: Message Delivery Semantics](https://kafka.apache.org/41/design/design/)；Apache Software Foundation，Kafka 4.1 文档；访问日期：2026-10-14。
-31. <a id="ref-31"></a> [Documenting Architecture Decisions](https://cognitect.com/blog/2011/11/15/documenting-architecture-decisions)；Michael Nygard，Cognitect，2011；访问日期：2026-10-14。
-32. <a id="ref-32"></a> [System Design Primer](https://github.com/donnemartin/system-design-primer)；Donne Martin，持续维护；练习与案例入口；访问日期：2026-10-14。
-33. <a id="ref-33"></a> [ATAM: Method for Architecture Evaluation](https://www.sei.cmu.edu/library/atam-method-for-architecture-evaluation/)；Rick Kazman、Mark Klein、Paul Clements，CMU SEI，2000；访问日期：2026-10-14。
-34. <a id="ref-34"></a> [AWS Well-Architected](https://aws.amazon.com/architecture/well-architected/)；Amazon Web Services。访问日期：2026-10-14。
-35. <a id="ref-35"></a> [Azure Well-Architected Framework](https://learn.microsoft.com/en-us/azure/well-architected/)；Microsoft Learn。访问日期：2026-10-14。
+1. <a id="ref-1"></a> wxquare，《系统设计方法与案例分析》，[第 1 章：系统设计](https://wxquare.github.io/reliable-system-design/01-foundations/01-system-design.html)。
+2. <a id="ref-2"></a> [Implementing SLOs](https://sre.google/workbook/implementing-slos/)；Google SRE，2018；访问日期：2026-10-14。
+3. <a id="ref-3"></a> [Architecture strategies for capacity planning](https://learn.microsoft.com/en-us/azure/well-architected/performance-efficiency/capacity-planning)；Microsoft Learn。访问日期：2026-10-14。
+4. <a id="ref-4"></a> [Capacity](https://microsoft.github.io/code-with-engineering-playbook/non-functional-requirements/capacity/)；Microsoft Engineering Fundamentals Playbook。访问日期：2026-10-14。
+5. <a id="ref-5"></a> [The C4 model for visualising software architecture](https://c4model.com/)；Simon Brown，官方文档；访问日期：2026-10-14。
+6. <a id="ref-6"></a> [What are microservices?](https://microservices.io/)；Chris Richardson，Microservices.io；访问日期：2026-10-14。
+7. <a id="ref-7"></a> [Core concepts, architecture and lifecycle](https://grpc.io/docs/what-is-grpc/core-concepts/)；gRPC，官方文档；访问日期：2026-10-14。
+8. <a id="ref-8"></a> [Overview](https://protobuf.dev/overview/)；Protocol Buffers，官方文档；访问日期：2026-10-14。
+9. <a id="ref-9"></a> [RFC 1034: Domain Names — Concepts and Facilities](https://www.rfc-editor.org/rfc/rfc1034.html)；IETF，1987；访问日期：2026-10-14。
+10. <a id="ref-10"></a> [RFC 9110: HTTP Semantics](https://www.rfc-editor.org/rfc/rfc9110.html)；IETF，2022；访问日期：2026-10-14。
+11. <a id="ref-11"></a> [NGINX Reverse Proxy](https://docs.nginx.com/nginx/admin-guide/web-server/reverse-proxy/)；NGINX，官方文档；核验范围：请求转发与头部；未锁定部署版本；访问日期：2026-10-14。
+12. <a id="ref-12"></a> [HTTP Load Balancing](https://docs.nginx.com/nginx/admin-guide/load-balancer/http-load-balancer/)；NGINX，官方文档；未锁定部署版本；访问日期：2026-10-14。
+13. <a id="ref-13"></a> [TCP and UDP Load Balancing](https://docs.nginx.com/nginx/admin-guide/load-balancer/tcp-udp-load-balancer/)；NGINX，官方文档；未锁定部署版本；访问日期：2026-10-14。
+14. <a id="ref-14"></a> [RFC 5789: PATCH Method for HTTP](https://www.rfc-editor.org/rfc/rfc5789.html)；IETF，2010；访问日期：2026-10-14。
+15. <a id="ref-15"></a> [RFC 7396: JSON Merge Patch](https://www.rfc-editor.org/rfc/rfc7396.html)；IETF，2014；访问日期：2026-10-14。
+16. <a id="ref-16"></a> [RFC 6585: Additional HTTP Status Codes](https://www.rfc-editor.org/rfc/rfc6585.html)；IETF，2012；核验范围：429 与 Retry-After；访问日期：2026-10-14。
+17. <a id="ref-17"></a> [RFC 9457: Problem Details for HTTP APIs](https://www.rfc-editor.org/rfc/rfc9457.html)；IETF，2023；访问日期：2026-10-14。
+18. <a id="ref-18"></a> [Making retries safe with idempotent APIs](https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/)；Malcolm Featonby，Amazon Builders’ Library；核验范围：请求标识、参数差异与晚到请求；访问日期：2026-10-14。
+19. <a id="ref-19"></a> [Constraints](https://www.postgresql.org/docs/18/ddl-constraints.html)；PostgreSQL Global Development Group，PostgreSQL 18 文档；核验范围：非空、唯一与检查约束；访问日期：2026-10-14。
+20. <a id="ref-20"></a> [Transactions](https://www.postgresql.org/docs/18/tutorial-transactions.html)；PostgreSQL Global Development Group，PostgreSQL 18 文档；访问日期：2026-10-14。
+21. <a id="ref-21"></a> [Timeouts, retries, and backoff with jitter](https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/)；Amazon，Builders’ Library；访问日期：2026-10-14。
+22. <a id="ref-22"></a> [Transactions](https://www.mongodb.com/docs/v8.0/core/transactions/)；MongoDB，8.0 官方文档；访问日期：2026-10-14。
+23. <a id="ref-23"></a> [Table Partitioning](https://www.postgresql.org/docs/18/ddl-partitioning.html)；PostgreSQL Global Development Group，PostgreSQL 18 文档；访问日期：2026-10-14。
+24. <a id="ref-24"></a> [Write Ahead Log](https://www.postgresql.org/docs/18/runtime-config-wal.html)；PostgreSQL Global Development Group，PostgreSQL 18 文档；核验范围：持久化与同步提交；访问日期：2026-10-14。
+25. <a id="ref-25"></a> [Replication](https://www.postgresql.org/docs/18/runtime-config-replication.html)；PostgreSQL Global Development Group，PostgreSQL 18 文档；核验范围：同步副本配置；访问日期：2026-10-14。
+26. <a id="ref-26"></a> [Failover](https://www.postgresql.org/docs/18/warm-standby-failover.html)；PostgreSQL Global Development Group，PostgreSQL 18 文档；访问日期：2026-10-14。
+27. <a id="ref-27"></a> [Caching challenges and strategies](https://aws.amazon.com/builders-library/caching-challenges-and-strategies/)；Amazon，Builders’ Library；访问日期：2026-10-14。
+28. <a id="ref-28"></a> [Cache-Aside Pattern](https://learn.microsoft.com/en-us/azure/architecture/patterns/cache-aside)；Microsoft，Azure Architecture Center；访问日期：2026-10-14。
+29. <a id="ref-29"></a> [Caching Guidance](https://learn.microsoft.com/en-us/azure/architecture/best-practices/caching)；Microsoft，Azure Architecture Center；核验范围：Write-Through 条件与易失缓存风险；访问日期：2026-10-14。
+30. <a id="ref-30"></a> [Transactional outbox pattern](https://docs.aws.amazon.com/prescriptive-guidance/latest/cloud-design-patterns/transactional-outbox.html)；AWS，Prescriptive Guidance；访问日期：2026-10-14。
+31. <a id="ref-31"></a> [Design: Message Delivery Semantics](https://kafka.apache.org/41/design/design/)；Apache Software Foundation，Kafka 4.1 文档；访问日期：2026-10-14。
+32. <a id="ref-32"></a> [Documenting Architecture Decisions](https://cognitect.com/blog/2011/11/15/documenting-architecture-decisions)；Michael Nygard，Cognitect，2011；访问日期：2026-10-14。
+33. <a id="ref-33"></a> [System Design Primer](https://github.com/donnemartin/system-design-primer)；Donne Martin，持续维护；练习与案例入口；访问日期：2026-10-14。
+34. <a id="ref-34"></a> [ATAM: Method for Architecture Evaluation](https://www.sei.cmu.edu/library/atam-method-for-architecture-evaluation/)；Rick Kazman、Mark Klein、Paul Clements，CMU SEI，2000；访问日期：2026-10-14。
+35. <a id="ref-35"></a> [AWS Well-Architected](https://aws.amazon.com/architecture/well-architected/)；Amazon Web Services。访问日期：2026-10-14。
+36. <a id="ref-36"></a> [Azure Well-Architected Framework](https://learn.microsoft.com/en-us/azure/well-architected/)；Microsoft Learn。访问日期：2026-10-14。
+
+

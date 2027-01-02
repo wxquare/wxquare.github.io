@@ -25,7 +25,7 @@ function copyPreCommitScript(tempRoot) {
   return tempScript;
 }
 
-test('pre-commit check runs site and book builds for a valid staged Markdown file', () => {
+test('pre-commit check runs site builds for a valid staged Markdown file', () => {
   assert.ok(fs.existsSync(sourceScript), 'tools/pre-commit-check.sh must exist');
 
   const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'wxquare-precommit-'));
@@ -73,21 +73,21 @@ test('pre-commit check runs site and book builds for a valid staged Markdown fil
     assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
     assert.deepEqual(
       fs.readFileSync(callLog, 'utf8').trim().split('\n'),
-      ['run clean', 'test', 'run build', 'run build:books', 'run clean']
+      ['run clean', 'test', 'run build', 'run clean']
     );
   } finally {
     fs.rmSync(tempRoot, { recursive: true, force: true });
   }
 });
 
-test('pre-commit check does not apply blog Front Matter rules to mdBook Markdown', () => {
+test('pre-commit check does not apply blog Front Matter rules to internal documentation', () => {
   const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'wxquare-precommit-book-'));
 
   try {
     runGit(tempRoot, ['init', '-q']);
     const stagedBook = path.join(
       tempRoot,
-      'books/reliable-system-design/src/chapters/01-test.md'
+      'docs/test-note.md'
     );
     fs.mkdirSync(path.dirname(stagedBook), { recursive: true });
     fs.writeFileSync(stagedBook, '# 第 1 章\n\n## 1.1 测试\n');
@@ -120,14 +120,11 @@ test('pre-commit check does not apply blog Front Matter rules to mdBook Markdown
 
     assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
     assert.doesNotMatch(result.stdout, /缺少 Front Matter/);
-    assert.match(result.stdout, /跳过博客 Front Matter 检查/);
-    assert.match(
-      fs.readFileSync(pythonLog, 'utf8'),
-      /tools\/check-reliable-system-design\.py/
-    );
+    assert.match(result.stdout, /按非博客文档规则跳过 Front Matter 检查/);
+    assert.equal(fs.existsSync(pythonLog), false);
     assert.deepEqual(
       fs.readFileSync(npmLog, 'utf8').trim().split('\n'),
-      ['run clean', 'test', 'run build', 'run build:books', 'run clean']
+      ['run clean', 'test', 'run build', 'run clean']
     );
   } finally {
     fs.rmSync(tempRoot, { recursive: true, force: true });

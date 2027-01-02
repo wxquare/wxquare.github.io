@@ -1,5 +1,10 @@
 'use strict';
 
+const bookRedirects = {
+  ...require('../.agents/config/retired-system-design-urls.json'),
+  ...require('../.agents/config/retired-ai-book-urls.json')
+};
+
 function escapeAttribute(value) {
   return value
     .replaceAll('&', '&amp;')
@@ -22,7 +27,7 @@ function redirectHtml(targetUrl) {
 </head>
 <body>
   <p>页面已迁移到 <a href="${escapedUrl}">${escapedUrl}</a>。</p>
-  <script>location.replace(${javascriptUrl});</script>
+  <script>const target = new URL(${javascriptUrl}, location.href); if (location.search) target.search = location.search; if (location.hash) target.hash = location.hash; location.replace(target.href);</script>
 </body>
 </html>
 `;
@@ -33,7 +38,11 @@ function registerLegacyBookAlias(hexoContext) {
     {
       path: 'ecommerce-book/index.html',
       data: redirectHtml('/booklist/')
-    }
+    },
+    ...Object.entries(bookRedirects).filter(([oldPath]) => !['/reliable-system-design/index.html', '/ai-book/index.html'].includes(oldPath)).map(([oldPath, target]) => ({
+      path: oldPath.endsWith('/') ? oldPath.slice(1) + 'index.html' : oldPath.slice(1),
+      data: redirectHtml(target)
+    }))
   ]);
 }
 

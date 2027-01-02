@@ -32,15 +32,14 @@ http://localhost:4000
 - `AGENTS.md` is the normative source for post placement, writing conventions, category mappings, and AI collaboration rules.
 - Use `.agents/config/post-categories.json` only as the machine-readable category directory mapping used by tooling.
 - `source/about/` for the minimal contact page; email only; do not add resumes, phone numbers, or work materials
-- `books/ai-book/src/` for long-form Agent book chapters
-- `books/ai-book/labs/llm-from-scratch/` has moved to `/Users/xianguiwang/Projects/llm-from-scratch/`; do not add runnable experiments under `books/ai-book/labs/`. New experiments must use an independent Git repository under `/Users/xianguiwang/Projects/`, with GitHub visibility Private by default.
+- The AI Engineering and reliable system design manuscripts are maintained in their independent repositories. This blog maintains only links and historical redirects.
+- New runnable experiments must use an independent Git repository under `/Users/xianguiwang/Projects/`, with GitHub visibility Private by default.
 - `docs/` for maintenance notes and internal organization docs
 
 Do not edit generated output directly:
 
 - `public/`
 - `.deploy_git/`
-- `books/ai-book/book/`
 
 ## Writing conventions
 

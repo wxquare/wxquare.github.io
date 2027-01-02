@@ -12,7 +12,7 @@ on:
       - '_config.yml'
       - 'source/**'
       - 'themes/**'
-      - 'books/**'
+      - '.agents/config/**'
       - 'scripts/**'
       - 'tools/**'
       - 'test/**'
@@ -27,24 +27,6 @@ permissions:
 jobs:
   validate:
     runs-on: ubuntu-latest
-    services:
-      mysql:
-        image: mysql:8.0.44
-        env:
-          MYSQL_ALLOW_EMPTY_PASSWORD: 'yes'
-          MYSQL_ROOT_HOST: '%'
-        ports:
-          - 3306:3306
-        options: >-
-          --health-cmd="mysqladmin ping -h 127.0.0.1"
-          --health-interval=5s --health-timeout=5s --health-retries=30
-      redis:
-        image: redis:7.0.8
-        ports:
-          - 6379:6379
-        options: >-
-          --health-cmd="redis-cli ping"
-          --health-interval=5s --health-timeout=5s --health-retries=15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -55,60 +37,14 @@ jobs:
           node-version-file: '.nvmrc'
           cache: npm
 
-      - uses: ruby/setup-ruby@v1
-        with:
-          ruby-version: '3.3'
-
-      - uses: peaceiris/actions-mdbook@v1
-        with:
-          mdbook-version: '0.5.2'
-
       - name: Install dependencies
         run: npm ci
-
-      - name: Check AI book editorial integrity
-        run: npm run check:ai-book
-
-      - name: Check AI book example syntax
-        run: npm run check:ai-book-snippets
-
-      - name: Run AI book checker regression tests
-        run: ruby books/ai-book/scripts/test_verify_editorial_integrity.rb
-
-      - name: Run AI book editorial contracts
-        run: ruby books/ai-book/scripts/test_agent_editorial_contracts.rb
-
-      - name: Run AI governance examples
-        run: python3 -I books/ai-book/scripts/test_governance_examples.py
 
       - name: Run site tests
         run: npm test
 
-      - name: Run book checker regression tests
-        run: python3 -I -m unittest discover -s tools -p 'test_check_reliable_system_design.py'
-
-      - name: Check the active manuscript
-        run: npm run check:reliable-system-design
-
-      - name: Install manuscript example clients
-        run: sudo apt-get update && sudo apt-get install -y default-mysql-client redis-tools
-
-      - name: Test manuscript example extraction
-        run: python3 -I books/reliable-system-design/scripts/test_verify_examples.py
-
-      - name: Verify manuscript examples against isolated services
-        env:
-          RSD_EXAMPLE_SERVICES: isolated
-        run: npm run check:reliable-system-design:examples -- --integration
-
       - name: Build Hexo site
         run: npm run clean && npm run build
-
-      - name: Build books
-        run: npm run build:books
-
-      - name: Stage books in the site output
-        run: npm run stage:books
 
       - name: Check generated internal links
         run: npm run check:links

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-# Repository validation CLI: checks staged Markdown and verifies Hexo/mdBook builds.
+# Repository validation CLI: checks staged Markdown and verifies Hexo builds.
 # It prevents malformed content and broken generated sites from being committed.
 # Invoke it with `bash tools/pre-commit-check.sh`.
 
@@ -13,8 +13,6 @@ ERRORS=0
 WARNINGS=0
 STAGED_MD_FILES="$(git diff --cached --name-only --diff-filter=ACM -- '*.md')"
 BLOG_MD_FILES=""
-BOOK_MD_FILES=""
-SYSTEM_DESIGN_BOOK_MD_FILES=""
 SKIPPED_MD_FILES=""
 
 echo "🔍 开始提交前检查..."
@@ -28,12 +26,6 @@ if [[ -n "$STAGED_MD_FILES" ]]; then
     case "$file" in
       source/_posts/*)
         BLOG_MD_FILES+="$file"$'\n'
-        ;;
-      books/*/src/*)
-        BOOK_MD_FILES+="$file"$'\n'
-        if [[ "$file" == books/reliable-system-design/src/* ]]; then
-          SYSTEM_DESIGN_BOOK_MD_FILES+="$file"$'\n'
-        fi
         ;;
       docs/*|.agents/work/*)
         SKIPPED_MD_FILES+="$file"$'\n'
@@ -96,14 +88,6 @@ if [[ -n "$STAGED_MD_FILES" ]]; then
     done <<< "$BLOG_MD_FILES"
   fi
 
-  if [[ -n "$BOOK_MD_FILES" ]]; then
-    echo "  📚 跳过博客 Front Matter 检查（mdBook 源文件）："
-    while IFS= read -r file; do
-      [[ -z "$file" ]] && continue
-      echo "    - $file"
-    done <<< "$BOOK_MD_FILES"
-  fi
-
   if [[ -n "$SKIPPED_MD_FILES" ]]; then
     echo "  📄 按非博客文档规则跳过 Front Matter 检查："
     while IFS= read -r file; do
@@ -113,13 +97,6 @@ if [[ -n "$STAGED_MD_FILES" ]]; then
   fi
 else
   echo "✓ 没有暂存的 Markdown 文件，跳过文章规范检查"
-fi
-
-if [[ -n "$SYSTEM_DESIGN_BOOK_MD_FILES" ]]; then
-  echo "📘 检查 System Design Primer 书稿结构与篇幅..."
-  if ! python3 tools/check-reliable-system-design.py; then
-    ERRORS=$((ERRORS + 1))
-  fi
 fi
 
 if (( ERRORS > 0 )); then
@@ -139,9 +116,6 @@ npm test
 
 echo "🏗️  测试 Hexo 构建..."
 npm run build
-
-echo "📚 测试 mdBook 构建..."
-npm run build:books
 
 if (( WARNINGS > 0 )); then
   echo "⚠️  发现 $WARNINGS 个警告，但不阻止提交"

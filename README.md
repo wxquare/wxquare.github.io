@@ -8,20 +8,20 @@
 |------|------|
 | [在线博客](https://wxquare.github.io) | 浏览完整博客内容与专题导航 |
 | [公开参考资料库](./source/library/index.md) | 浏览公开且适合公开保存的第三方技术资料及原始来源 |
-| [AI Engineering：大模型与智能体系统工程](./books/ai-book/src/README.md) | 从模型原理、基础设施到 Agent 应用与生产治理的系统化专题 |
+| [AI Engineering：大模型与智能体系统工程](https://wxquare.github.io/ai-engineering/) | 从模型原理、基础设施到 Agent 应用与生产治理的系统化专题 |
 | [AGENTS.md](./AGENTS.md) | 仓库内 Agent 内容开发、维护边界与人机协作规范 |
 | [文章审查与质量评分标准](./docs/review-checklist.md) | Review checklist、发布门槛、六维评分与统一评审报告 |
 | [CONTRIBUTING.md](./CONTRIBUTING.md) | 开源贡献流程与改动边界 |
-| [系统设计方法与案例分析](./books/reliable-system-design/src/README.md) | 系统设计方法、业务建模、架构取舍与案例分析 |
+| [系统设计方法与案例分析](https://wxquare.github.io/reliable-system-design/) | 系统设计方法、业务建模、架构取舍与案例分析 |
 
 ## 精选内容
 
-- [Claude Code 实践：从能写到写对](./source/_posts/AI/01-claude-code-practices.md)
-- [Harness Engineering：把模型放进可验证的工程系统](./source/_posts/AI/06-harness-engineering.md)
-- [系统设计完全指南：从问题定义到架构落地](./source/_posts/system-design/00-system-design-overview.md)
-- [系统可靠性工程：从故障恢复到治理闭环](./source/_posts/system-design/06-system-reliability-engineering.md)
-- [计价系统设计与实现](./source/_posts/system-design/24-ecommerce-pricing-engine.md)
-- [搜索与导购系统设计](./source/_posts/system-design/31-ecommerce-search-discovery.md)
+- [AI Agent 工作流工程实践](./source/_posts/AI/02-ai-agent-workflow-practice.md)
+- [Agent Harness 学习与实践](./source/_posts/AI/09-agent-harness-study.md)
+- [订单技术方案写作与设计评审](./source/_posts/system-design/01-system-design-methodology.md)
+- [系统可靠性工程](./source/_posts/system-design/06-system-reliability-engineering.md)
+- [计价领域的 DDD 实战](./source/_posts/system-design/04-ddd-pricing-practice.md)
+- [搜索系统设计与容量推导](https://wxquare.github.io/reliable-system-design/02-ecommerce/09-search.html)
 
 ## 内容地图
 
@@ -51,20 +51,6 @@
 
 - Node.js 20（`.nvmrc`）
 - npm >= 10
-- mdBook 0.5.2（本地版本应与 CI 保持一致）
-
-安装 mdBook：
-
-```bash
-# macOS
-brew install mdbook
-
-# 或已安装 Rust 时
-cargo install mdbook --version 0.5.2 --locked
-
-mdbook --version
-```
-
 如果使用 nvm，可在仓库根目录执行以下命令切换到项目要求的 Node.js 版本：
 
 ```bash
@@ -83,18 +69,6 @@ npm run server
 # 生成静态文件
 npm run build
 
-# 构建 AI Agent 书籍
-npm run build:ai-book
-
-# 构建系统设计与架构书籍
-npm run build:reliable-system-design
-
-# 构建两本书
-npm run build:books
-
-# 将两本书汇总到 Hexo 发布目录
-npm run stage:books
-
 # 构建完整发布树并启动本地预览（端口 3000）
 npm run server:site
 
@@ -102,10 +76,8 @@ npm run server:site
 npm run clean
 ```
 
-Hexo 输出到 `public/`；两本 mdBook 分别输出到 `books/ai-book/book/` 和
-`books/reliable-system-design/book/`。需要一次构建全部内容时，先运行
-`npm run clean && npm run build && npm run build:books && npm run stage:books`，即可将两本书
-汇总到 `public/ai-book/` 和 `public/reliable-system-design/` 下并预览完整发布树。
+Hexo 输出到 `public/`。运行 `npm run clean && npm run build` 构建完整博客。
+两本书稿已分别独立，旧 `/ai-book/` 与 `/reliable-system-design/` 地址仅由构建期生成兼容跳转。
 
 `npm run server` 访问博客：
 
@@ -113,7 +85,7 @@ Hexo 输出到 `public/`；两本 mdBook 分别输出到 `books/ai-book/book/` �
 http://localhost:4000
 ```
 
-`npm run server:site` 访问包含两本书的完整发布树：
+`npm run server:site` 访问完整博客发布树：
 
 ```text
 http://localhost:3000
@@ -121,18 +93,9 @@ http://localhost:3000
 
 ### GitHub Actions 部署
 
-`.github/workflows/deploy-site.yml` 是唯一的部署 Workflow。它在 `hexo` 分支相关内容
-变更或手动触发时，依次调用 `npm run build`、`npm run build:books` 和 `npm run stage:books`，
-将 Hexo 站点与两本书汇总到同一个 `public/` 目录后一次发布：
+`.github/workflows/deploy-site.yml` 在 `hexo` 推送或手动触发时执行站点测试、Hexo 构建和链接检查，然后发布已验证的 `public/`。不再构建或发布书稿正文。
 
-```text
-public/
-├── index.html
-├── ai-book/
-└── reliable-system-design/
-```
-
-部署后的访问路径分别是 `/`、`/ai-book/` 和 `/reliable-system-design/`。
+旧书稿首页与章节入口分别跳转到 [AI Engineering](https://wxquare.github.io/ai-engineering/) 和 [可靠系统设计](https://wxquare.github.io/reliable-system-design/)，两个独立项目各自维护自动部署。
 
 ## 仓库结构
 
@@ -149,9 +112,6 @@ public/
 │   │   ├── presentations/
 │   │   ├── other/
 │   │   └── index.md
-├── books/
-│   ├── ai-book/                 # AI Engineering：大模型与智能体系统工程
-│   └── reliable-system-design/  # 系统设计方法与案例分析
 ├── scripts/                     # 共用构建、校验与预处理脚本
 ├── docs/                        # 规划、设计与过程文档
 ├── _config.yml                  # Hexo 配置
@@ -162,11 +122,9 @@ public/
 
 根目录 `scripts/` 下的脚本用于仓库级构建和校验，不承担博客业务逻辑：
 
-- `tools/pre-commit-check.sh`：检查暂存 Markdown，并验证 Hexo 与 mdBook 构建，避免错误内容进入提交。
-- `tools/stage-books.js`：将两本 mdBook 的生成结果复制到 `public/`，供 Hexo 统一发布。
-- `tools/mermaid-preprocessor.py`：在 mdBook 构建期间把 Mermaid Markdown 代码块转换成 Mermaid.js 可渲染的 HTML。
+- `tools/pre-commit-check.sh`：检查暂存 Markdown，并验证 Hexo 构建，避免错误内容进入提交。
 
-注意：Hexo 会递归加载 `scripts/` 下的文件，因此非 Hexo 插件脚本统一放在根目录 `tools/`，并通过 npm 或 mdBook 显式调用。
+注意：Hexo 会递归加载 `scripts/` 下的文件，因此非 Hexo 插件脚本统一放在根目录 `tools/`，并通过 npm 显式调用。
 
 ## 写作与维护约定
 
@@ -200,7 +158,7 @@ tags:
 
 1. 修改 `_config.yml` 后必须重启本地服务。
 2. 新增文章后建议先运行 `npm run clean`。
-3. 提交前运行 `npm test`、`npm run build` 和 `npm run build:books`，确认博客与两本书都能构建。
+3. 提交前运行 `npm test`、`npm run build` 和 `npm run check:links`，确认博客与旧入口跳转正常。
 4. Front Matter 中 `date` 必须是字符串，不能写成对象。
 
 ### 相关说明

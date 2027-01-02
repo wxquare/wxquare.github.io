@@ -14,29 +14,14 @@ const packageJson = JSON.parse(
 );
 const workflowDir = path.join(repoRoot, '.github/workflows');
 
-test('package exposes canonical Hexo and mdBook build entrypoints', () => {
+test('package exposes canonical Hexo build entrypoints', () => {
   assert.equal(packageJson.scripts.build, 'hexo generate');
-  assert.equal(packageJson.scripts['build:ai-book'], 'mdbook build books/ai-book');
-  assert.equal(packageJson.scripts['check:ai-book'], 'ruby books/ai-book/scripts/verify-editorial-integrity.rb');
-  assert.equal(packageJson.scripts['check:ai-book-snippets'], 'node tools/check-ai-book-snippets.js');
-  assert.equal(
-    packageJson.scripts['build:reliable-system-design'],
-    'mdbook build books/reliable-system-design'
-  );
-  assert.equal(
-    packageJson.scripts['build:books'],
-    'npm run build:ai-book && npm run build:reliable-system-design'
-  );
-  assert.equal(packageJson.scripts['stage:books'], 'node tools/stage-books.js');
-  assert.equal(
-    packageJson.scripts['check:reliable-system-design'],
-    'python3 tools/check-reliable-system-design.py'
-  );
+  for (const command of ['build:ai-book', 'check:ai-book', 'check:ai-book-snippets', 'build:books', 'stage:books']) assert.equal(packageJson.scripts[command], undefined);
   assert.equal(
     packageJson.scripts['server:site'],
-    'npm run clean && npm run build && npm run build:books && npm run stage:books && hexo server -p 3000'
+    'npm run clean && npm run build && hexo server -p 3000'
   );
-  assert.equal(packageJson.scripts['server:reliable-system-design'], 'npm run server:site');
+  assert.equal(packageJson.scripts['server:reliable-system-design'], undefined);
 });
 
 test('one GitHub Actions workflow builds and publishes all site areas', () => {
@@ -59,7 +44,7 @@ test('every hexo push can publish its full tree; PRs validate relevant paths', (
   assert.deepEqual(workflow.on.pull_request.branches, ['hexo']);
   for (const input of [
     '.nvmrc', 'test/**', 'AGENTS.md', 'docs/review-checklist.md', '_config.yml',
-    'source/**', 'themes/**', 'books/**', 'scripts/**', 'tools/**',
+    'source/**', 'themes/**', '.agents/config/**', 'scripts/**', 'tools/**',
     'package.json', 'package-lock.json', '.github/workflows/deploy-site.yml'
   ]) {
     assert.ok(workflow.on.pull_request.paths.includes(input), `missing PR trigger for ${input}`);
@@ -68,8 +53,7 @@ test('every hexo push can publish its full tree; PRs validate relevant paths', (
   assert.deepEqual(Object.keys(workflow.jobs).sort(), ['deploy', 'validate']);
   const { validate, deploy } = workflow.jobs;
   assert.equal(validate.if, undefined);
-  assert.equal(validate.services.mysql.image, 'mysql:8.0.44');
-  assert.equal(validate.services.redis.image, 'redis:7.0.8');
+  assert.equal(validate.services, undefined);
   assert.deepEqual(validate.permissions ?? workflow.permissions, { contents: 'read' });
   assert.deepEqual(deploy.permissions, { contents: 'write' });
   assert.equal(deploy.if, publishCondition);
@@ -104,32 +88,16 @@ test('validation checks the complete public artifact before handing it to the pu
   const steps = validate.steps;
   const setup = steps.find(step => step.uses === 'actions/setup-node@v4');
   assert.equal(setup.with['node-version-file'], '.nvmrc');
-  const rubyIndex = steps.findIndex(step => step.uses === 'ruby/setup-ruby@v1');
-  const bookCheckIndex = steps.findIndex(step => step.run === 'npm run check:ai-book');
-  assert.ok(rubyIndex >= 0 && rubyIndex < bookCheckIndex, 'Ruby must be installed before the mandatory AI book gate');
-  assert.equal(steps[rubyIndex].with['ruby-version'], '3.3');
-  assert.equal(steps.find(step => step.uses === 'peaceiris/actions-mdbook@v1').with['mdbook-version'], '0.5.2');
+  assert.ok(!steps.some(step => /ruby|mdbook/.test(step.uses || '')));
   const commands = steps.filter(step => step.run).map(step => step.run);
   assert.deepEqual(commands, [
-    'npm ci', 'npm run check:ai-book', 'npm run check:ai-book-snippets',
-    'ruby books/ai-book/scripts/test_verify_editorial_integrity.rb',
-    'ruby books/ai-book/scripts/test_agent_editorial_contracts.rb',
-    'python3 -I books/ai-book/scripts/test_governance_examples.py',
-    'npm test', "python3 -I -m unittest discover -s tools -p 'test_check_reliable_system_design.py'",
-    'npm run check:reliable-system-design',
-    'sudo apt-get update && sudo apt-get install -y default-mysql-client redis-tools',
-    'python3 -I books/reliable-system-design/scripts/test_verify_examples.py',
-    'npm run check:reliable-system-design:examples -- --integration',
-    'npm run clean && npm run build', 'npm run build:books',
-    'npm run stage:books', 'npm run check:links'
+    'npm ci', 'npm test', 'npm run clean && npm run build', 'npm run check:links'
   ]);
   for (const step of steps.filter(step => step.run)) {
     assert.equal(step.if, undefined, `all validation events must run ${step.run}`);
     assert.equal(step['continue-on-error'], undefined);
   }
   const upload = steps.at(-1);
-  const examples = steps.find(step => step.run === 'npm run check:reliable-system-design:examples -- --integration');
-  assert.equal(examples.env.RSD_EXAMPLE_SERVICES, 'isolated');
   assert.equal(upload.uses, 'actions/upload-artifact@v4');
   assert.equal(upload.if, publishCondition);
   assert.equal(upload.with.path, './public');
